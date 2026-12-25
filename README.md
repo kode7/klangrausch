@@ -71,7 +71,7 @@ Alles geht auch ganz ohne Controller:
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
 | Zweimal klatschen | Nächstes Visual |
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
-| Im Menü kneifen und ziehen | Listen scrollen |
+| Im Menü kneifen und ziehen, oder mit dem Finger wischen | Listen bewegen (oder mit den Pfeilen daneben) |
 
 Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Ein Lichtpunkt an der Hand zeigt, dass eine Geste erkannt ist, beim Menü schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
 
@@ -119,7 +119,9 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 
 ### Audius
 
-- `app/scripts/audius.gd`: Listen, Suche und Reihenfolge, `audius_shelf.gd`: das Feld im Menü
+Je Genre bis zu 300 Titel, eine Zeile je Titel. Ein Druck auf eine Spalte sortiert: Wiedergaben, Herzen, Kommentare, Tempo, Länge, Datum. Noch einmal dreht die Reihenfolge um, beim dritten Mal gilt wieder die von Audius. „Filter“ grenzt nach Zeitraum, Länge, Tempo, Wiedergaben, Herzen und Kommentaren ein. Sterne oder Noten gibt es bei Audius nicht, am nächsten kommen die Herzen.
+
+- `app/scripts/audius.gd`: Listen, Suche, Sortieren und Filtern, `audius_shelf.gd`: das Feld im Menü, `track_table.gd`: die Tabelle darin
 - `tools/audiustest.sh` prüft Listen, Ton, Pause, Verbindungsabbruch und Titelwechsel gegen das echte Netzwerk
 - Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher. Auf der Platte stehen nur die Nummern der Titel in den Playlists.
 - Wer Audius darüber nutzt, für den gelten dessen [API-Bedingungen](https://audius.co/legal/api-terms) und [Datenschutzhinweise](https://audius.co/legal/privacy-policy).

@@ -28,6 +28,7 @@ var _roll: ScrollContainer  # the list under it
 var _pulling := false
 var _pulled := 0.0  # how far that list is scrolled, with fractions
 var _glide := 0.0  # pixels per second, once let go
+var _let_go := 0  # when, in milliseconds
 
 
 func setup(px: Vector2i) -> void:
@@ -77,7 +78,8 @@ func _process(delta: float) -> void:
 
 
 ## A fingertip at the pane: 0 away, 1 close by, 2 pressing. It can only press after it came
-## close from the front, and lets go a little later than it began.
+## close from the front, and lets go a little later than it began, much later while it pulls a list:
+## a finger that wipes moves in a curve.
 func poke(tip: Vector3, was: int) -> int:
 	if not is_visible_in_tree():
 		return 0
@@ -86,10 +88,10 @@ func poke(tip: Vector3, was: int) -> int:
 	var depth := o.z * global_basis.z.length()
 	if absf(p.x) > _px.x * 0.5 or p.y < 0.0 or p.y > height or depth > 0.06 or depth < -0.08 or (was == 0 and depth < 0.0):
 		return 0
-	return 2 if was > 0 and depth < (0.018 if was == 2 else 0.006) else 1
+	return 2 if was > 0 and depth < ((0.05 if _pulling else 0.018) if was == 2 else 0.006) else 1
 
 
-func point(origin: Vector3, dir: Vector3, pressed: bool, scroll: float) -> float:
+func point(origin: Vector3, dir: Vector3, pressed: bool) -> float:
 	if not is_visible_in_tree():
 		return -1.0
 	var o := global_transform.affine_inverse() * origin
@@ -106,7 +108,16 @@ func point(origin: Vector3, dir: Vector3, pressed: bool, scroll: float) -> float
 		_glide = lerpf(_glide, (_from.y - at.y) / maxf(get_process_delta_time(), 0.004), 0.3)
 		_from = at
 		return t
-	_pulling = false
+	if _pulling:
+		_pulling = false
+		_let_go = Time.get_ticks_msec()
+	# Cameras lose a pinch for a moment, and a list on the move is stopped by touching it.
+	# Neither is meant for the track that happens to be there.
+	elif pressed and not _down and is_instance_valid(_roll) and (absf(_glide) > 60.0 or Time.get_ticks_msec() - _let_go < 200):
+		_pulling = true
+		_from = at
+		_glide = 0.0
+		return t
 	if at.distance_to(_last) > 0.5:
 		_move(at)
 	if pressed != _down:
@@ -121,11 +132,21 @@ func point(origin: Vector3, dir: Vector3, pressed: bool, scroll: float) -> float
 		_pulling = true
 		_pulled = _roll.scroll_vertical
 		_from = at
-	if absf(scroll) > 0.5 and Engine.get_process_frames() % 5 == 0:
-		var b := MOUSE_BUTTON_WHEEL_UP if scroll > 0.0 else MOUSE_BUTTON_WHEEL_DOWN
-		_button(b, true)
-		_button(b, false)
 	return t
+
+
+## Rolls the list under the pointer by so many pixels, or the one there is.
+func wheel(by: float) -> void:
+	var under := _list_at(_last)
+	if under == null:
+		for other: ScrollContainer in _content.find_children("*", "ScrollContainer", true, false):
+			under = other if other.is_visible_in_tree() else under
+	if under == null or _pulling:
+		return
+	_roll = under
+	_pulled = under.scroll_vertical
+	_glide = 0.0
+	_slide(by)
 
 
 func _list_at(at: Vector2) -> ScrollContainer:

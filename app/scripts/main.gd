@@ -182,7 +182,7 @@ func _ready() -> void:
 		_test_audius.call_deferred()
 	elif "--test-pointer" in shots:
 		_test_pointer.call_deferred()
-	elif "--test-clicks" in shots or "--test-lists" in shots:
+	elif "--test-clicks" in shots or "--test-lists" in shots or "--test-shelf" in shots:
 		_test_clicks.call_deferred()
 	elif "--test-ui" in shots:
 		_test_ui.call_deferred()
@@ -231,6 +231,7 @@ func _first_visual() -> void:
 ## What the playlist wants to hear. Without a wish, or without a track, it is the genre chosen last.
 func _ask_music() -> void:
 	var p := playlists.now
+	audius.clear_view()  # filters are for looking, not for this
 	if p.music == Playlists.TRACKS and not p.tracks.is_empty():
 		audius.browse_kept(p.tracks)
 	else:
@@ -782,7 +783,7 @@ func _process(delta: float) -> void:
 		_travel(1)
 	_pointers()
 	_auto_hide(delta)
-	_sticks()
+	_sticks(delta)
 	_grips(delta)
 	_reach_in(delta)
 	_govern(delta)
@@ -853,7 +854,7 @@ func _pointers() -> void:
 		var c := hands[i]
 		states.append({"active": xr != null and ui_open and c.get_is_active(),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
-			"pressed": _trigger(i), "scroll": 0.0 if gestures.bare[i] else c.get_vector2("primary").y, "touch": false})
+			"pressed": _trigger(i), "touch": false})
 		var was := _poke[i]
 		_poke[i] = 0
 		if not states[i].active or not gestures.bare[i]:
@@ -863,15 +864,17 @@ func _pointers() -> void:
 			if near > 0:
 				_poke[i] = near
 				var out := target.global_basis.z.normalized()
-				states[i] = {"active": true, "from": gestures.tips[i] + out * 0.1, "dir": -out, "pressed": near == 2, "scroll": 0.0, "touch": true}
+				states[i] = {"active": true, "from": gestures.tips[i] + out * 0.1, "dir": -out, "pressed": near == 2, "touch": true}
 				if _poke[1 - i] < 2:
 					_lead = i
 				break
 	if xr == null and ui_open and _mouse.x >= 0.0:
 		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
-			"pressed": _mouse_down or _mouse_press > 0, "scroll": float(signi(_wheel)), "touch": false}
+			"pressed": _mouse_down or _mouse_press > 0, "touch": false}
 		_mouse_press = maxi(_mouse_press - 1, 0)
-		_wheel -= signi(_wheel)
+		if _wheel != 0:
+			menu.leaf.wheel(-24.0 * signi(_wheel))
+			_wheel -= signi(_wheel)
 	_point_with(states)
 
 
@@ -912,7 +915,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 			if hit > 0.0:
 				target.leave()
 				continue
-			hit = target.point(h.from, h.dir, h.pressed, h.scroll)
+			hit = target.point(h.from, h.dir, h.pressed)
 		_draw_ray(i, h, hit)
 
 
@@ -1162,9 +1165,9 @@ func _test_mouse() -> void:
 	await move.call(menu.leaf, keys.call(menu.leaf)[1])
 	await press.call(MOUSE_BUTTON_LEFT)
 	print("MAUSTEST %s: Audius geöffnet, %d Titel" % ["ok" if audius.list.size() > 0 else "FEHLER", audius.list.size()])
-	var shown: Array[Node] = keys.call(menu.leaf)
-	await move.call(menu.leaf, shown[-2 * audius.list.size() + 4])
-	var roll := menu._sheet.find_children("*", "ScrollContainer", true, false).filter(func(k: Control) -> bool: return k.is_visible_in_tree())[0] as ScrollContainer
+	var table := menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is TrackTable)[0] as TrackTable
+	await move.call(menu.leaf, table._lines[2].get_child(0))
+	var roll := table.roll
 	await press.call(MOUSE_BUTTON_WHEEL_DOWN)
 	print("MAUSTEST %s: gescrollt um %d" % ["ok" if roll.scroll_vertical > 0 else "FEHLER", roll.scroll_vertical])
 	roll.scroll_vertical = 0
@@ -1199,6 +1202,13 @@ func _test_audius() -> void:
 	expect.call("Charts: %d Titel, längstes Bild %.1f ms" % [audius.list.size(), hitch], audius.list.size() > 30)
 	for t: Dictionary in audius.list.slice(0, 6):
 		print("    %s  ·  %s  (%s)" % [t.artist, t.title, Audius.clock(t.seconds)])
+	audius.sort_by("comments")
+	var t1 := Time.get_ticks_msec()
+	while (audius.loading or audius.more) and Time.get_ticks_msec() - t1 < 30000:
+		await get_tree().process_frame
+	expect.call("Nach Kommentaren sortiert, dafür alles geladen: %d Titel in %.1f s, oben %d Kommentare, unten %d" % [audius.list.size(),
+		(Time.get_ticks_msec() - t1) / 1000.0, audius.list[0].comments, audius.list[-1].comments], audius.list.size() > 200 and audius.list[0].comments > audius.list[-1].comments)
+	audius.clear_view()
 	audius.words = "progressive house "
 	audius.search()
 	await fetched.call()
@@ -1246,10 +1256,12 @@ func _test_audius() -> void:
 	await pause.call(5.0)
 	expect.call("Verbindung gekappt: gespielt %+.1f s, Lücken %d, neu verbunden %s" % [net.position() - from, net._out.get_skips() - skips, not net._pipe.is_empty()],
 		absf(net.position() - from - 5.0) < 0.8 and net._out.get_skips() == skips and not net._pipe.is_empty())
+	audius.list = audius.list.filter(func(t: Dictionary) -> bool: return t.seconds > 90.0 and t.seconds < 200.0)
+	audius.play(0)
 	net.open(Audius.API + str(audius.current.id) + "/stream?" + Audius.APP, audius.current.seconds, audius.current.seconds - 3.0)
 	var before: String = audius.current.id
 	var t0 := Time.get_ticks_msec()
-	while audius.current.id == before and Time.get_ticks_msec() - t0 < 30000:  # ffmpeg first reads all 14 minutes
+	while audius.current.id == before and Time.get_ticks_msec() - t0 < 30000:  # ffmpeg first reads all that comes before
 		await get_tree().process_frame
 	expect.call("Titel zu Ende nach %.1f s, nächster läuft: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, audius.title()],
 		audius.current.id != before and audius._at == 1)
@@ -1313,7 +1325,7 @@ func _test_pointer() -> void:
 	await get_tree().create_timer(1.2).timeout
 	var eye := camera.global_position
 	var ray := func(at: Vector3, pressed: bool) -> Dictionary:
-		return {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": pressed, "scroll": 0.0}
+		return {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": pressed}
 	var log: Array[String] = []
 	var spot := func(panel: Panel3D, n: int, name: String) -> Vector3:
 		var k := panel._content.find_children("*", "BaseButton", true, false).filter(func(b: Node) -> bool: return (b as Control).is_visible_in_tree())[n] as BaseButton
@@ -1433,7 +1445,7 @@ func _test_menu() -> void:
 		var below := rad_to_deg(atan2(-seen.y, -seen.z))
 		var aside := rad_to_deg(atan2(absf(seen.x), -seen.z))
 		var tilt := rad_to_deg(absf((camera.global_basis.inverse() * ui_root.global_basis).get_euler().z))
-		var hit := menu.dock.point(camera.global_position, menu.dock.global_transform * Vector3(0, 0.07, 0) - camera.global_position, false, 0.0)
+		var hit := menu.dock.point(camera.global_position, menu.dock.global_transform * Vector3(0, 0.07, 0) - camera.global_position, false)
 		var good: bool = ui_open and below > 20.0 and below < 32.0 and aside < 6.0 and tilt <= pose[4] and hit > 0.0
 		print("MENUTEST %s: Blick %s -> Leiste %.0f Grad unter der Blickmitte, %.0f seitlich, %.0f gekippt" % ["ok" if good else "FEHLER", pose[0], below, aside, tilt])
 	camera.global_basis = Basis.IDENTITY
@@ -1618,11 +1630,17 @@ func _squeezed(delta: float, pull: Array[float], moved := 0.0) -> bool:
 	return tapped
 
 
-func _sticks() -> void:
+## To the sides: another visual. Up and down: rolls the list in the menu, whichever hand does it
+## and wherever it points.
+func _sticks(delta: float) -> void:
 	var x := 0.0
+	var y := 0.0
 	for i in 2:
-		var v := 0.0 if gestures.bare[i] else hands[i].get_vector2("primary").x
-		x = v if absf(v) > absf(x) else x
+		var v := Vector2.ZERO if gestures.bare[i] else hands[i].get_vector2("primary")
+		x = v.x if absf(v.x) > absf(x) else x
+		y = v.y if absf(v.y) > absf(y) else y
+	if ui_open and absf(y) > 0.2 and absf(y) > absf(x):
+		menu.leaf.wheel(-y * absf(y) * 1400.0 * delta)
 	if absf(x) < 0.4:
 		_stick_ready = true
 	elif absf(x) > 0.8 and _stick_ready:
@@ -1897,7 +1915,7 @@ func _test_hands() -> void:
 	var aim := func(way: Array) -> void:  # heights to pass through while pressing
 		for n in way.size() + 4:
 			var y: float = way[clampi(n - 2, 0, way.size() - 1)]
-			panel.point(panel.global_transform * Vector3(0, (500.0 - y) * Panel3D.METRES, 1), Vector3.FORWARD, n >= 2 and n < way.size() + 2, 0.0)
+			panel.point(panel.global_transform * Vector3(0, (500.0 - y) * Panel3D.METRES, 1), Vector3.FORWARD, n >= 2 and n < way.size() + 2)
 			await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1973,8 +1991,8 @@ func _test_clicks() -> void:
 		for frame in 12:
 			_inform()
 			var use := {"active": true, "from": eye, "dir": ((spot.call(panel, at) as Vector3) - eye).normalized(),
-				"pressed": frame >= 4 and frame < 8, "scroll": 0.0}
-			var idle := {"active": true, "from": eye, "pressed": false, "scroll": 0.0,
+				"pressed": frame >= 4 and frame < 8}
+			var idle := {"active": true, "from": eye, "pressed": false,
 				"dir": ((spot.call(menu.dock, Vector2(500, 60)) as Vector3) - eye).normalized()}
 			var pair: Array[Dictionary] = [idle, use]
 			_point_with(pair)
@@ -2001,6 +2019,10 @@ func _test_clicks() -> void:
 	await click.call(menu.dock, middle.call(dock[4]))
 	await wait.call()
 	expect.call("Visuals aufgeklappt", menu.section == 1)
+	if "--test-shelf" in OS.get_cmdline_user_args():
+		await _test_shelf(click, wait, expect, spot, eye)
+		get_tree().quit()
+		return
 	if "--test-lists" in OS.get_cmdline_user_args():
 		await _test_lists(click, wait, keys, expect)
 		get_tree().quit()
@@ -2028,10 +2050,10 @@ func _test_clicks() -> void:
 			_inform()
 			var at: Vector2 = from.lerp(on_map.call(to), smoothstep(8.0, 28.0, frame))
 			var use := {"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(),
-				"pressed": frame >= 4 and frame < 34, "scroll": 0.0}
+				"pressed": frame >= 4 and frame < 34}
 			if frame == 18 and OS.has_environment("KR_BLUR"):
 				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
-			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false, "scroll": 0.0}, use]
+			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false}, use]
 			_point_with(pair)
 			await get_tree().process_frame
 		_inform()
@@ -2124,53 +2146,8 @@ func _test_clicks() -> void:
 	expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
 	await click.call(menu.leaf, middle.call(many[few + 1]))
 	expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
-	await click.call(menu.leaf, middle.call(many[1]))
-	await wait.call()
-	var net: Array[Node] = keys.call()
-	var pills := Audius.SHELVES.size() + 2
-	expect.call("Audius auf, Radio zu, %d Titel" % audius.list.size(), menu._folds[1].open and not menu._folds[0].open
-		and audius.list.size() == 24 and net.size() == few + pills + 48)
-	expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
-	await click.call(menu.leaf, middle.call(net[few + pills + 2]))
-	expect.call("zweiter Titel", done[-1] == 'picked { "audius": 1 }')
-	# The plus beside a track.
-	for i: int in [4, 1]:
-		await click.call(menu.leaf, middle.call(net[few + pills + 2 * i + 1]))
-	expect.call("Zwei Titel in die Playlist: %s" % [playlists.now.tracks],
-		playlists.now.tracks == ([audius.list[4].id, audius.list[1].id] as Array[String]) and playlists.now.music == Playlists.TRACKS)
-	await click.call(menu.leaf, middle.call(net[few]))
-	await wait.call()
-	expect.call("Fach Playlist, in dieser Reihenfolge", audius.shelf == Audius.KEPT and audius.list.map(func(t: Dictionary) -> String: return t.id) == Array(playlists.now.tracks))
-	net = keys.call()
-	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
-	expect.call("Einer raus, bleibt zum Zurücklegen stehen", playlists.now.tracks.size() == 1 and audius.list.size() == 2)
-	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
-	expect.call("Wieder drin", playlists.now.tracks.size() == 2)
-	for i in 2:
-		await click.call(menu.leaf, middle.call(net[few + pills + 2 * i + 1]))
-	expect.call("Ohne Titel wieder freie Musik", playlists.now.music == Playlists.FREE)
-	await click.call(menu.leaf, middle.call(net[few]))
-	await wait.call()
-	expect.call("Leeres Fach sagt, was zu tun ist", audius.list.is_empty() and "Plus" in audius.note)
-	net = keys.call()
-	await click.call(menu.leaf, middle.call(net[few + 3]))
-	await wait.call()
-	expect.call("Techno", audius.shelf == 1)
-	net = keys.call()
-	await click.call(menu.leaf, middle.call(net[few + 1]))
-	await wait.call()
-	net = keys.call()
-	for at: int in [10, 24, 0]:  # ü is the 11th letter of the second row
-		await click.call(menu.leaf, middle.call(net[few + pills + 12 + at]))
-	await click.call(menu.leaf, middle.call(net[-2]))
-	expect.call("Getippt und gelöscht: %s" % audius.words, audius.words == "üy")
-	await click.call(menu.leaf, middle.call(net[-1]))
-	await wait.call()
-	expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 48)
-	audius.words = ""
-	audius.shelf = 0
 	menu.picked.connect(_pick)
-	await click.call(menu.leaf, middle.call(many[1]))
+	await click.call(menu.leaf, middle.call(many[0]))
 	await wait.call()
 	expect.call("alles zugeklappt", keys.call().size() == few)
 	# Settings.
@@ -2273,6 +2250,138 @@ func _test_long() -> void:
 
 
 ## Pictures of the menu in both looks.
+## The tracks of Audius: played, kept, rolled in every way there is, sorted, narrowed down, searched.
+func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callable, eye: Vector3) -> void:
+	var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
+	var picked: Array[int] = []
+	menu.picked.disconnect(_pick)
+	menu.picked.connect(func(what: Dictionary) -> void: picked.append(what.get("audius", -1)))
+	menu.choose(0)
+	await wait.call()
+	audius.wake()
+	menu._swing(menu._folds[1])
+	await wait.call()
+	var shelf: AudiusShelf = menu._sheet.find_children("*", "VBoxContainer", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0]
+	var press := func(k: Control) -> void:
+		await click.call(menu.leaf, middle.call(k))
+		await wait.call()
+	var pill := func(i: int) -> Control: return shelf.get_child(1).get_child(i)  # Playlist, then the genres
+	var line := func(i: int) -> Control: return shelf.table._lines[shelf.table._shows.find(i)]
+	var ids := func() -> Array: return audius.list.map(func(t: Dictionary) -> String: return t.id)
+	var rolled := func() -> int: return shelf.table.roll.scroll_vertical
+	var n := audius.list.size()
+	expect.call("Audius auf, %d Titel, passt aufs Blatt: %d" % [n, menu._sheet.get_combined_minimum_size().y],
+		menu._folds[1].open and n == 24 and menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
+	await press.call(line.call(1).get_child(0))
+	expect.call("Zweiter Titel gewählt", picked == [1])
+	# Rolling: pulled, wiped with a finger, with the stick, the arrows and the bar.
+	var steer := func(from: Vector2, to: Vector2, pressed: Callable) -> void:
+		for frame in 40:
+			_inform()
+			var at := from.lerp(to, smoothstep(8.0, 28.0, frame))
+			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false},
+				{"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(), "pressed": pressed.call(frame)}]
+			_point_with(pair)
+			await get_tree().process_frame
+	var centre: Vector2 = middle.call(shelf.table.roll) - Vector2(100, 0)
+	await steer.call(centre + Vector2(0, 120), centre - Vector2(0, 120), func(f: int) -> bool: return f >= 4 and f < 34)
+	expect.call("Gezogen: %d" % rolled.call(), rolled.call() > 150 and picked.size() == 1)
+	await wait.call()
+	shelf.table.roll.scroll_vertical = 0
+	await steer.call(centre + Vector2(0, 120), centre - Vector2(0, 120), func(f: int) -> bool: return f >= 4 and f < 34 and f not in [18, 19, 20])
+	expect.call("Gezogen, Kniff kurz verloren: %d, nichts gewählt" % rolled.call(), rolled.call() > 100 and picked.size() == 1)
+	await wait.call()
+	shelf.table.roll.scroll_vertical = 0
+	menu.leaf._glide = 0.0
+	menu.leaf.leave()
+	for i in 20:
+		menu.leaf.wheel(10.0)
+		await get_tree().process_frame
+	expect.call("Mit dem Stick, ohne hinzuzeigen: %d" % rolled.call(), rolled.call() == 200)
+	shelf.table.roll.scroll_vertical = 0
+	var side: Node = shelf.table.get_child(2)
+	await press.call(side.get_child(2))
+	expect.call("Pfeil blättert: %d" % rolled.call(), rolled.call() == int(5 * TrackTable.LINE))
+	await press.call(line.call(8).get_child(0))
+	expect.call("Der neunte Titel lässt sich wählen", picked == [1, 8])
+	for i in 4:
+		await press.call(side.get_child(2))
+	expect.call("Bis ans Ende: %d, letzter Titel in Sicht" % rolled.call(), rolled.call() == int(shelf.table._farthest()) and line.call(23).visible)
+	var bar: Rect2 = (side.get_child(1) as Control).get_global_rect()
+	await click.call(menu.leaf, Vector2(bar.get_center().x, bar.position.y + 10))
+	await wait.call()
+	expect.call("Druck auf den Balken oben führt zum Anfang", rolled.call() == 0)
+	# Sorting. The titles of the columns: title, plays, hearts, comments, tempo, length, date.
+	var heads: Node = shelf._body.get_child(0).get_child(0)
+	var ranks: Array = ids.call()
+	shelf.table.roll.scroll_vertical = 500
+	await press.call(heads.get_child(1))
+	expect.call("Sortiert beginnt die Liste oben", rolled.call() == 0)
+	var plays := audius.list.map(func(t: Dictionary) -> float: return t.plays)
+	var falling := plays.duplicate()
+	falling.sort()
+	falling.reverse()
+	expect.call("Nach Wiedergaben: %s zuerst" % plays[0], plays == falling and plays[0] > 70000)
+	await press.call(heads.get_child(1))
+	falling.reverse()
+	expect.call("Umgekehrt", audius.list.map(func(t: Dictionary) -> float: return t.plays) == falling)
+	await press.call(heads.get_child(1))
+	expect.call("Beim dritten Mal wieder wie bei Audius", ids.call() == ranks and audius.order == "")
+	await press.call(heads.get_child(0))
+	expect.call("Nach Titel: %s" % audius.list[0].title, audius.list[0].title.to_lower() <= audius.list[1].title.to_lower() and audius.order == "title")
+	audius.clear_view()
+	audius._sift_again()
+	# Filters.
+	await press.call(shelf.get_child(0).get_child(1))
+	expect.call("Filter offen, passen aufs Blatt", shelf.page == AudiusShelf.FILTER and shelf._body.get_child(0).get_combined_minimum_size().y <= AudiusShelf.BODY)
+	var rows: Array[Node] = shelf._body.get_child(0).get_children()  # time, length, tempo, plays, hearts, comments, keys
+	await press.call(rows[3].get_child(3))
+	expect.call("Ab 10.000 mal gehört: %d" % audius.list.size(), audius.list.size() > 0 and audius.list.size() < n and audius.list.all(func(t: Dictionary) -> bool: return t.plays >= 10000))
+	await press.call(rows[2].get_child(2))
+	expect.call("Dazu ruhiges Tempo: keiner, und es wird gesagt: %s" % audius.note, audius.list.is_empty() and "Filter" in audius.note)
+	await press.call(rows[2].get_child(1))
+	await press.call(rows[0].get_child(3))
+	expect.call("Zeitraum immer, der Filter bleibt", audius.span == "allTime" and "allTime" in audius._what and audius.sieve.size() == 1)
+	await press.call(rows[6].get_child(2))
+	expect.call("Zu den Titeln", shelf.page == AudiusShelf.LIST and shelf.table != null)
+	await press.call(shelf.get_child(0).get_child(1))
+	await press.call((shelf._body.get_child(0).get_child(6) as Node).get_child(1))
+	expect.call("Zurückgesetzt", audius.list.size() == n and audius.sieve.is_empty() and audius.span == "month")
+	# The plus beside a track.
+	await press.call(shelf.get_child(0).get_child(1))
+	for i: int in [4, 1]:
+		await press.call(line.call(i).get_child(1))
+	expect.call("Zwei Titel in die Playlist: %s" % [playlists.now.tracks], playlists.now.tracks == ([ranks[4], ranks[1]] as Array[String]) and playlists.now.music == Playlists.TRACKS)
+	await press.call(pill.call(0))
+	expect.call("Fach Playlist, in dieser Reihenfolge", audius.shelf == Audius.KEPT and ids.call() == Array(playlists.now.tracks))
+	await press.call(line.call(0).get_child(1))
+	expect.call("Einer raus, bleibt zum Zurücklegen stehen", playlists.now.tracks.size() == 1 and audius.list.size() == 2)
+	await press.call(line.call(0).get_child(1))
+	expect.call("Wieder drin", playlists.now.tracks.size() == 2)
+	for i in 2:
+		await press.call(line.call(i).get_child(1))
+	expect.call("Ohne Titel wieder freie Musik", playlists.now.music == Playlists.FREE)
+	await press.call(pill.call(0))
+	expect.call("Leeres Fach sagt, was zu tun ist", audius.list.is_empty() and "Plus" in audius.note)
+	await press.call(pill.call(2))
+	expect.call("Techno", audius.shelf == 1 and audius.list.size() == n)
+	# Searching.
+	audius.words = "alt"
+	await press.call(shelf.get_child(0).get_child(0))
+	var key := func(word: String) -> Control:
+		return shelf._body.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool: return k.has_meta("text") and k.get_meta("text") == word)[0]
+	for word: String in ["ü", "y", "q", "Löschen"]:
+		await press.call(key.call(word))
+	expect.call("Getippt und gelöscht, die alte Suche ist weg: %s" % audius.words, audius.words == "üy")
+	await press.call(key.call("Suchen"))
+	expect.call("Gesucht: %s" % audius._what, audius.shelf == -1 and shelf.page == AudiusShelf.LIST and "relevant" in audius._what)
+	await press.call(shelf._body.get_child(0).get_child(0).get_child(2))
+	expect.call("Nach Herzen: Audius sucht nach Beliebtheit", "popular" in audius._what and audius.list[0].hearts == 622.0)
+	_ask_music()
+	expect.call("Für die Playlist gelten Filter und Reihenfolge nicht", audius.order == "" and audius.sieve.is_empty())
+
+
 ## Playlists: a new one, its page, its name, switching, music, and what is left after a restart.
 func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callable) -> void:
 	var all: Array[int] = []
@@ -2491,7 +2600,18 @@ func _test_ui() -> void:
 			_inform()
 			await snap.call("1_audius")
 			audius.words = "Progressive"
-			(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0] as AudiusShelf)._start_typing()
+			var shelf := (menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0] as AudiusShelf)
+			audius.sort_by("plays")
+			shelf.table.turn(3.0)
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("1_sortiert")
+			audius.narrow("bpm", 3)
+			audius.narrow("plays", 1)
+			shelf.turn(AudiusShelf.FILTER)
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("1_filter")
+			audius.clear_view()
+			shelf.turn(AudiusShelf.SEARCH)
 			await get_tree().create_timer(0.4).timeout
 			await snap.call("1_suche")
 			audius.current = {}

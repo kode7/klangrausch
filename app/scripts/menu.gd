@@ -413,9 +413,19 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 	return k
 
 
+## A row that begins with a word. What is added to it comes after.
+func labelled(text: String) -> HBoxContainer:
+	var line := UI.row(8)
+	var label := _key(Vector2(210, 48), func(k: UI.Tap) -> void:
+		Look.now.write(k, Vector2(0, 32), text, 23, Look.now.dim))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(label)
+	return line
+
+
 ## A small key with a word, one of several to choose from. They share the row by the length of
-## their words.
-func pill(text: String, active: Callable, action: Callable) -> UI.Tap:
+## their words, or evenly.
+func pill(text: String, active: Callable, action: Callable, even := false) -> UI.Tap:
 	var k := _key(Vector2(40, 48), func(k: UI.Tap) -> void:
 		var look := Look.now
 		k.chosen = active.call()
@@ -426,7 +436,7 @@ func pill(text: String, active: Callable, action: Callable) -> UI.Tap:
 			HORIZONTAL_ALIGNMENT_CENTER), action)
 	k.alive = true
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.size_flags_stretch_ratio = Look.now.wide(text, 20) + 20.0
+	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 20) + 20.0
 	return k
 
 

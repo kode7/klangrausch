@@ -1,331 +1,461 @@
 {
-"data": [
-{
-"id": "probe0",
-"title": "Nordlicht Kollektiv - Gezeiten",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe1",
-"title": "Lange Nacht am Hafen (Extended Mix, live aus dem alten Speicher, zweiter Teil)",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe2",
-"title": "Stille",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe3",
-"title": "Sommerset 2026 🌞🔥",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe4",
-"title": "Probestück 5",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe5",
-"title": "Probestück 6",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe6",
-"title": "Probestück 7",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe7",
-"title": "Probestück 8",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe8",
-"title": "Probestück 9",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe9",
-"title": "Probestück 10",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe10",
-"title": "Probestück 11",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe11",
-"title": "Probestück 12",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe12",
-"title": "Probestück 13",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe13",
-"title": "Probestück 14",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe14",
-"title": "Probestück 15",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe15",
-"title": "Probestück 16",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe16",
-"title": "Probestück 17",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe17",
-"title": "Probestück 18",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe18",
-"title": "Probestück 19",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe19",
-"title": "Probestück 20",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe20",
-"title": "Probestück 21",
-"user": {
-"name": "Nordlicht Kollektiv"
-},
-"duration": 412,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe21",
-"title": "Probestück 22",
-"user": {
-"name": "Mira Falk"
-},
-"duration": 7384,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe22",
-"title": "Probestück 23",
-"user": {
-"name": "Ö"
-},
-"duration": 95,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "probe23",
-"title": "Probestück 24",
-"user": {
-"name": "DJ Beispiel"
-},
-"duration": 3617,
-"is_streamable": true,
-"is_delete": false,
-"access": {
-"stream": true
-}
-},
-{
-"id": "gesperrt",
-"title": "Nur gegen Bezahlung",
-"user": {
-"name": "X"
-},
-"duration": 60,
-"access": {
-"stream": false
-}
-},
-{
-"id": null
-},
-"Unsinn"
-]
+ "data": [
+  {
+   "id": "probe0",
+   "title": "Nordlicht Kollektiv - Gezeiten",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 120,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-12-01T07:42:58Z"
+  },
+  {
+   "id": "probe1",
+   "title": "Lange Nacht am Hafen (Extended Mix, live aus dem alten Speicher, zweiter Teil)",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 8140,
+   "favorite_count": 176,
+   "comment_count": 61,
+   "bpm": 128,
+   "release_date": "2026-11-02T07:42:58Z"
+  },
+  {
+   "id": "probe2",
+   "title": "Stille",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 72791,
+   "favorite_count": 622,
+   "comment_count": 9,
+   "bpm": 144.5,
+   "release_date": "2026-10-03T07:42:58Z"
+  },
+  {
+   "id": "probe3",
+   "title": "Sommerset 2026 🌞🔥",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 43,
+   "favorite_count": 0,
+   "comment_count": 0,
+   "bpm": 90,
+   "release_date": "2026-09-04T07:42:58Z"
+  },
+  {
+   "id": "probe4",
+   "title": "Probestück 5",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 1504,
+   "favorite_count": 60,
+   "comment_count": 2,
+   "bpm": 124,
+   "release_date": "2026-08-05T07:42:58Z"
+  },
+  {
+   "id": "probe5",
+   "title": "Probestück 6",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 125,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-07-06T07:42:58Z"
+  },
+  {
+   "id": "probe6",
+   "title": "Probestück 7",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 8145,
+   "favorite_count": 176,
+   "comment_count": 61,
+   "bpm": 128,
+   "release_date": "2026-06-07T07:42:58Z"
+  },
+  {
+   "id": "probe7",
+   "title": "Probestück 8",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 72796,
+   "favorite_count": 622,
+   "comment_count": 9,
+   "bpm": 144.5,
+   "release_date": "2026-05-08T07:42:58Z"
+  },
+  {
+   "id": "probe8",
+   "title": "Probestück 9",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 48,
+   "favorite_count": 0,
+   "comment_count": 0,
+   "bpm": 90,
+   "release_date": "2026-04-09T07:42:58Z"
+  },
+  {
+   "id": "probe9",
+   "title": "Probestück 10",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 1509,
+   "favorite_count": 60,
+   "comment_count": 2,
+   "bpm": 124,
+   "release_date": "2026-03-10T07:42:58Z"
+  },
+  {
+   "id": "probe10",
+   "title": "Probestück 11",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 130,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-02-11T07:42:58Z"
+  },
+  {
+   "id": "probe11",
+   "title": "Probestück 12",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 8150,
+   "favorite_count": 176,
+   "comment_count": 61,
+   "bpm": 128,
+   "release_date": "2026-01-12T07:42:58Z"
+  },
+  {
+   "id": "probe12",
+   "title": "Probestück 13",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 72801,
+   "favorite_count": 622,
+   "comment_count": 9,
+   "bpm": 144.5,
+   "release_date": "2026-12-13T07:42:58Z"
+  },
+  {
+   "id": "probe13",
+   "title": "Probestück 14",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 53,
+   "favorite_count": 0,
+   "comment_count": 0,
+   "bpm": 90,
+   "release_date": "2026-11-14T07:42:58Z"
+  },
+  {
+   "id": "probe14",
+   "title": "Probestück 15",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 1514,
+   "favorite_count": 60,
+   "comment_count": 2,
+   "bpm": 124,
+   "release_date": "2026-10-15T07:42:58Z"
+  },
+  {
+   "id": "probe15",
+   "title": "Probestück 16",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 135,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-09-16T07:42:58Z"
+  },
+  {
+   "id": "probe16",
+   "title": "Probestück 17",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 8155,
+   "favorite_count": 176,
+   "comment_count": 61,
+   "bpm": 128,
+   "release_date": "2026-08-17T07:42:58Z"
+  },
+  {
+   "id": "probe17",
+   "title": "Probestück 18",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 72806,
+   "favorite_count": 622,
+   "comment_count": 9,
+   "bpm": 144.5,
+   "release_date": "2026-07-18T07:42:58Z"
+  },
+  {
+   "id": "probe18",
+   "title": "Probestück 19",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 58,
+   "favorite_count": 0,
+   "comment_count": 0,
+   "bpm": 90,
+   "release_date": "2026-06-19T07:42:58Z"
+  },
+  {
+   "id": "probe19",
+   "title": "Probestück 20",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 1519,
+   "favorite_count": 60,
+   "comment_count": 2,
+   "bpm": 124,
+   "release_date": "2026-05-20T07:42:58Z"
+  },
+  {
+   "id": "probe20",
+   "title": "Probestück 21",
+   "user": {
+    "name": "Nordlicht Kollektiv"
+   },
+   "duration": 412,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 140,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-04-21T07:42:58Z"
+  },
+  {
+   "id": "probe21",
+   "title": "Probestück 22",
+   "user": {
+    "name": "Mira Falk"
+   },
+   "duration": 7384,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 8160,
+   "favorite_count": 176,
+   "comment_count": 61,
+   "bpm": 128,
+   "release_date": "2026-03-22T07:42:58Z"
+  },
+  {
+   "id": "probe22",
+   "title": "Probestück 23",
+   "user": {
+    "name": "Ö"
+   },
+   "duration": 95,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 72811,
+   "favorite_count": 622,
+   "comment_count": 9,
+   "bpm": 144.5,
+   "release_date": "2026-02-23T07:42:58Z"
+  },
+  {
+   "id": "probe23",
+   "title": "Probestück 24",
+   "user": {
+    "name": "DJ Beispiel"
+   },
+   "duration": 3617,
+   "is_streamable": true,
+   "is_delete": false,
+   "access": {
+    "stream": true
+   },
+   "play_count": 63,
+   "favorite_count": 0,
+   "comment_count": 0,
+   "bpm": 90,
+   "release_date": "2026-01-24T07:42:58Z"
+  },
+  {
+   "id": "gesperrt",
+   "title": "Nur gegen Bezahlung",
+   "user": {
+    "name": "X"
+   },
+   "duration": 60,
+   "access": {
+    "stream": false
+   },
+   "play_count": 1524,
+   "favorite_count": 60,
+   "comment_count": 2,
+   "bpm": 124,
+   "release_date": "2026-12-25T07:42:58Z"
+  },
+  {
+   "id": null,
+   "play_count": 145,
+   "favorite_count": 3,
+   "comment_count": 0,
+   "bpm": null,
+   "release_date": "2026-11-26T07:42:58Z"
+  },
+  "Unsinn"
+ ]
 }

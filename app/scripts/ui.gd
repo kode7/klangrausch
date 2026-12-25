@@ -138,8 +138,8 @@ static func word_key(text: String, area: Vector2, action: Callable, size := 24) 
 	return key
 
 
-## Emits single characters, or "\b" / "\n", to `typed`.
-static func keyboard(typed: Callable) -> VBoxContainer:
+## Emits single characters, or "\b" / "\n", to `typed`. `done` is what the last key says.
+static func keyboard(typed: Callable, done := "Enter") -> VBoxContainer:
 	var box := column(6)
 	var letters: Array[Tap] = []
 	var shift := [false]
@@ -163,7 +163,7 @@ static func keyboard(typed: Callable) -> VBoxContainer:
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	last.add_child(space)
 	last.add_child(word_key("Löschen", Vector2(150, 56), func() -> void: typed.call("\b")))
-	last.add_child(word_key("Enter", Vector2(150, 56), func() -> void: typed.call("\n")))
+	last.add_child(word_key(done, Vector2(150, 56), func() -> void: typed.call("\n")))
 	box.add_child(last)
 	return box
 
@@ -241,6 +241,9 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 			path.call([Vector2(0.18, -0.66), Vector2(0.66, -0.18)])
 		"check":
 			path.call([Vector2(-0.85, 0.05), Vector2(-0.25, 0.65), Vector2(0.9, -0.6)])
+		"search":
+			arc.call(Vector2(-0.2, -0.2), 0.72, 0.0, TAU)
+			path.call([Vector2(0.34, 0.34), Vector2(1.0, 1.0)])
 		"radio":
 			arc.call(Vector2(0, -0.35), 0.16, 0.0, TAU)
 			path.call([Vector2(-0.5, 1.05), Vector2(0, -0.15), Vector2(0.5, 1.05)])

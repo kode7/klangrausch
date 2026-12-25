@@ -3,7 +3,6 @@ extends VBoxContainer
 ## The page of the playlist that runs: its name, the order, when the next visual comes and what
 ## there is to hear. It decides nothing: every choice leaves through a signal of the menu.
 
-const LABEL := 210.0
 
 var menu: Menu
 var _naming: UI.Fold
@@ -20,26 +19,23 @@ func _init(m: Menu) -> void:
 	add_child(_head())
 	var pad := UI.column(8)
 	pad.add_child(menu.field(func() -> String: return _list().name, "Name der Playlist"))
-	pad.add_child(UI.keyboard(_typed))
+	pad.add_child(UI.keyboard(_typed, "Fertig"))
 	_naming = UI.Fold.new(UI.inset(pad, 0, 14))
 	add_child(_naming)
 	add_child(_choice("Reihenfolge", [["Wie auf der Linie", "shuffle", false], ["Zufällig", "shuffle", true]]))
 	var next := _row("Nächstes Visual")
-	next.add_child(_even(menu.pill("Von Hand", func() -> bool: return not menu.auto, func() -> void: menu.auto_set.emit(false))))
+	next.add_child(menu.pill("Von Hand", func() -> bool: return not menu.auto, func() -> void: menu.auto_set.emit(false), true))
 	for c: Array in [["Nach Zeit", false], ["Mit jedem Titel", true]]:
-		next.add_child(_even(menu.pill(c[0], func() -> bool: return menu.auto and _list().by_track == c[1], func() -> void:
+		next.add_child(menu.pill(c[0], func() -> bool: return menu.auto and _list().by_track == c[1], func() -> void:
 			menu.list_set.emit("by_track", c[1])
-			menu.auto_set.emit(true))))
+			menu.auto_set.emit(true), true))
 	add_child(next.get_parent())
 	if Audius.available():
 		var music := _row("Musik")
-		music.add_child(_music_pill("Frei wählen", func() -> bool: return _list().music == Playlists.FREE, func() -> String: return Playlists.FREE))
+		music.add_child(_music_pill("Frei wählen", func() -> bool: return _list().music == Playlists.FREE, func() -> String: return Playlists.FREE, true))
 		music.add_child(_music_pill("Genre von Audius", func() -> bool: return Playlists.genre(_list().music) >= 0,
-			func() -> String: return _list().music if Playlists.genre(_list().music) >= 0 else Audius.SHELVES[0][0]))
-		music.add_child(_music_pill("Feste Titel", func() -> bool: return _list().music == Playlists.TRACKS, func() -> String: return Playlists.TRACKS))
-		for k in music.get_children():
-			if k is UI.Tap and k.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-				_even(k)
+			func() -> String: return _list().music if Playlists.genre(_list().music) >= 0 else Audius.SHELVES[0][0], true))
+		music.add_child(_music_pill("Feste Titel", func() -> bool: return _list().music == Playlists.TRACKS, func() -> String: return Playlists.TRACKS, true))
 		add_child(music.get_parent())
 		var shelf := UI.row(8)
 		for s: Array in Audius.SHELVES:
@@ -126,11 +122,7 @@ func _remove() -> void:
 
 
 func _row(text: String) -> HBoxContainer:
-	var line := UI.row(8)
-	var label := menu._key(Vector2(LABEL, 48), func(k: UI.Tap) -> void:
-		Look.now.write(k, Vector2(0, 32), text, 23, Look.now.dim))
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(label)
+	var line := menu.labelled(text)
 	UI.inset(line, 0, 8)
 	return line
 
@@ -138,25 +130,19 @@ func _row(text: String) -> HBoxContainer:
 func _choice(text: String, choices: Array) -> Control:
 	var line := _row(text)
 	for c: Array in choices:
-		line.add_child(_even(menu.pill(c[0], func() -> bool: return _list()[c[1]] == c[2], func() -> void: menu.list_set.emit(c[1], c[2]))))
+		line.add_child(menu.pill(c[0], func() -> bool: return _list()[c[1]] == c[2], func() -> void: menu.list_set.emit(c[1], c[2]), true))
 	return line.get_parent()
 
 
-## As wide as its neighbours.
-func _even(k: UI.Tap) -> UI.Tap:
-	k.size_flags_stretch_ratio = 1.0
-	return k
-
-
-func _music_pill(text: String, active: Callable, value: Callable) -> UI.Tap:
-	return menu.pill(text, active, func() -> void: menu.list_set.emit("music", value.call()))
+func _music_pill(text: String, active: Callable, value: Callable, even := false) -> UI.Tap:
+	return menu.pill(text, active, func() -> void: menu.list_set.emit("music", value.call()), even)
 
 
 func _said() -> Control:
 	var k := menu._key(Vector2(200, 48), func(k: UI.Tap) -> void:
 		var n: int = _list().tracks.size()
 		var text := "Noch kein Titel. Unter Audius legt das Plus neben einem Titel ihn hierher." if n == 0 else "1 Titel in dieser Playlist" if n == 1 else "%d Titel, mehr passen nicht hinein" % n if n >= Playlists.MOST_TRACKS else "%d Titel in dieser Playlist" % n
-		Look.now.write(k, Vector2(LABEL + 8, 31), text, 20, Look.now.dim, Look.now.text, k.size.x - LABEL - 8))
+		Look.now.write(k, Vector2(218, 31), text, 20, Look.now.dim, Look.now.text, k.size.x - 218))
 	k.alive = true
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL

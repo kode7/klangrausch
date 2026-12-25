@@ -8,16 +8,34 @@ signal changed  # the list, or why there is none
 
 const API := "https://api.audius.co/v1/tracks/"
 const APP := "app_name=Klangrausch"
-const MANY := 60
+const PAGE := 100  # tracks in one answer
+const PAGES := 3  # Audius tells no more of its charts
 const SHELVES: Array[Array] = [["Charts", ""], ["Techno", "Techno"], ["Trance", "Trance"],
 	["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
 	["Downtempo", "Downtempo"], ["Ambient", "Ambient"]]  # name, genre
 
 const KEPT := -2  # the shelf with the tracks of the playlist
+const SPANS: Array[Array] = [["Woche", "week"], ["Monat", "month"], ["Immer", "allTime"]]
+# What a list can be narrowed down to: from, up to. There are no ratings at Audius, only hearts.
+const SIEVES := {
+	"seconds": ["Länge", [["Alle", 0.0, INF], ["Bis 10 Minuten", 1.0, 600.0], ["Sets ab 20 Minuten", 1200.0, INF]]],
+	"bpm": ["Tempo", [["Alle", 0.0, INF], ["Bis 100", 1.0, 100.0], ["100 bis 125", 100.0, 125.0], ["125 bis 140", 125.0, 140.0], ["Ab 140", 140.0, INF]]],
+	"plays": ["Gehört", [["Alle", 0.0, INF], ["Ab 1.000", 1000.0, INF], ["Ab 10.000", 10000.0, INF], ["Ab 50.000", 50000.0, INF]]],
+	"hearts": ["Herzen", [["Alle", 0.0, INF], ["Ab 50", 50.0, INF], ["Ab 200", 200.0, INF], ["Ab 500", 500.0, INF]]],
+	"comments": ["Kommentare", [["Alle", 0.0, INF], ["Mit Kommentar", 1.0, INF], ["Ab 5", 5.0, INF], ["Ab 20", 20.0, INF]]],
+}
 
 var shelf := -1  # -1: search results
 var words := ""  # what is being searched for
-var list: Array[Dictionary] = []  # id, title, artist, seconds
+var all: Array[Dictionary] = []  # id, title, artist, seconds, plays, hearts, comments, bpm, date
+var list: Array[Dictionary] = []  # those that pass the sieve, in the order asked for
+var span := "month"  # of the charts
+var order := ""  # what it is sorted by, empty: as Audius ranks them
+var upwards := false
+var sieve := {}  # the choice in SIEVES, where it is not all
+var more := false  # Audius has further ones
+var loading := false
+var asked := 0  # counts the questions: another number, another list
 var note := ""  # shown when the list is empty
 var current := {}  # the track being played, or empty
 
@@ -26,6 +44,8 @@ var _at := 0
 var _misses := 0
 var _http := HTTPRequest.new()
 var _ticket := 0
+var _what := ""  # the last question, for its further pages
+var _pages := 0  # that have come
 var _task := -1
 var _kept := {}  # lists fetched since the start
 
@@ -43,20 +63,20 @@ func _ready() -> void:
 			_parse(body)
 		else:
 			print("%s Audius: Ergebnis %d, Antwort %d" % [Time.get_time_string_from_system(), result, code])
-			_say("Zu viele Anfragen, gleich nochmal versuchen" if code == 429 else "Audius ist gerade nicht erreichbar"))
+			_failed("Zu viele Anfragen, gleich nochmal versuchen" if code == 429 else "Audius ist gerade nicht erreichbar"))
 	Audio.net.ended.connect(_on_ended)
 
 
 ## Fetches the charts the first time someone looks.
 func wake() -> void:
-	if list.is_empty() and note != "Lädt …":
+	if all.is_empty() and note != "Lädt …":
 		browse(maxi(shelf, 0))
 
 
 func browse(i: int) -> void:
 	shelf = i
 	var genre: String = SHELVES[i][1]
-	_ask("trending?time=month&limit=%d%s" % [MANY, "&genre=" + genre.uri_encode() if genre != "" else ""])
+	_ask("trending?time=" + span + ("&genre=" + genre.uri_encode() if genre != "" else ""))
 
 
 ## The tracks with these numbers, in this order. What else there is to know about them is
@@ -66,6 +86,10 @@ func browse_kept(ids: Array) -> void:
 	if ids.is_empty():
 		_ticket += 1
 		_http.cancel_request()
+		asked += 1
+		loading = false
+		more = false
+		all = []
 		list = []
 		_say("Noch leer: Das Plus neben einem Titel legt ihn hierher")
 		return
@@ -76,23 +100,124 @@ func search() -> void:
 	words = words.strip_edges()
 	if words != "":
 		shelf = -1
-		_ask("search?limit=%d&query=%s" % [MANY, words.uri_encode()])
+		_ask("search?query=%s&sort_method=%s" % [words.uri_encode(),
+			"popular" if order in ["plays", "hearts", "comments"] else "recent" if order == "date" else "relevant"])
+
+
+## Sorts by a column. The same once more turns it round, and a third time brings back the order
+## of Audius.
+func sort_by(what: String) -> void:
+	var first := what in ["title", "seconds"]  # upwards comes first
+	if order != what:
+		order = what
+		upwards = first
+	elif upwards == first:
+		upwards = not first
+	else:
+		order = ""
+	if shelf == -1 and words != "":
+		search()  # Audius then looks for others
+	else:
+		_sift_again()
+
+
+func narrow(what: String, choice: int) -> void:
+	if choice == 0:
+		sieve.erase(what)
+	else:
+		sieve[what] = choice
+	_sift_again()
+
+
+## Everything again, in the order of Audius.
+func clear_view() -> void:
+	sieve.clear()
+	order = ""
+	span = "month"
+
+
+func set_span(which: String) -> void:
+	span = which
+	if shelf >= 0:
+		browse(shelf)
+
+
+## The next hundred. The list asks for it near its end, and so does whoever sorts or narrows down,
+## since that means little for the first hundred alone.
+func further() -> void:
+	if more and not loading:
+		_request(_what, _pages * PAGE)
+
+
+func _sift_again() -> void:
+	_view()
+	_say(_why_empty())
+
+
+func _why_empty() -> String:
+	if not list.is_empty():
+		return ""
+	if loading and (all.is_empty() or more):
+		return "Lädt …"
+	return "Nichts gefunden" if all.is_empty() else "Kein Titel passt zu den Filtern"
+
+
+func _view() -> void:
+	list = all.filter(func(t: Dictionary) -> bool:
+		return sieve.keys().all(func(what: String) -> bool:
+			var choice: Array = SIEVES[what][1][sieve[what]]
+			return t[what] >= choice[1] and t[what] <= choice[2]))
+	if order != "":
+		var rank := {}  # sorting is not stable by itself
+		for i in all.size():
+			rank[all[i].id] = i
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var x: Variant = a[order]
+			var y: Variant = b[order]
+			if x is String:
+				x = x.to_lower()
+				y = y.to_lower()
+			if x == y:
+				return rank[a.id] < rank[b.id]
+			return x < y if upwards else x > y)
+	if order != "" or not sieve.is_empty():
+		further()
 
 
 func _ask(what: String) -> void:
 	_ticket += 1
+	asked += 1
 	_http.cancel_request()
+	_what = what
+	loading = false
+	more = false
+	all = []
+	_pages = 0
 	if _kept.has(what):
-		list = _kept[what]
-		_say("")
-		return
-	list = []
-	_say("Lädt …")
+		all = _kept[what].all
+		more = _kept[what].more
+		_pages = _kept[what].pages
+	else:
+		_request(what, 0)
+	_sift_again()
+
+
+func _request(what: String, from: int) -> void:
+	loading = true
 	_http.set_meta("what", what)
 	if OS.has_environment("KR_AUDIUS"):  # test hook: a file with an answer
 		_parse(FileAccess.get_file_as_bytes(OS.get_environment("KR_AUDIUS")))
-	elif _http.request(API + what + "&" + APP) != OK:
-		_say("Audius ist gerade nicht erreichbar")
+		return
+	var pages := "" if what.begins_with("?") else "&limit=%d&offset=%d" % [PAGE, from]
+	if _http.request(API + what + pages + "&" + APP) != OK:
+		_failed("Audius ist gerade nicht erreichbar")
+
+
+## What is there already stays.
+func _failed(why: String) -> void:
+	loading = false
+	more = false
+	_say(why if all.is_empty() else _why_empty())
 
 
 func _say(what: String) -> void:
@@ -106,20 +231,29 @@ func _parse(body: PackedByteArray) -> void:
 	var what: String = _http.get_meta("what")
 	_tidy()
 	_task = WorkerThreadPool.add_task(func() -> void:
-		var found := sift(JSON.parse_string(body.get_string_from_utf8()))
+		var answer: Variant = JSON.parse_string(body.get_string_from_utf8())
+		var full: bool = answer is Dictionary and answer.get("data") is Array and answer.data.size() >= PAGE
+		var found := sift(answer)
 		if what.begins_with("?"):  # they come in any order
 			var ids := Array(what.trim_prefix("?").split("&")).map(func(s: String) -> String: return s.trim_prefix("id=").uri_decode())
 			found = found.filter(func(t: Dictionary) -> bool: return t.id in ids)
 			found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ids.find(a.id) < ids.find(b.id))
-		_show.call_deferred(ticket, what, found))
+		_show.call_deferred(ticket, what, found, full and not what.begins_with("?")))
 
 
-func _show(ticket: int, what: String, found: Array[Dictionary]) -> void:
-	if not found.is_empty():
-		_kept[what] = found
-	if ticket == _ticket:
-		list = found
-		_say("Nichts gefunden" if found.is_empty() else "")
+func _show(ticket: int, what: String, found: Array[Dictionary], full: bool) -> void:
+	if ticket != _ticket:
+		return
+	loading = false
+	var known := {}
+	for t in all:
+		known[t.id] = true
+	all = all + found.filter(func(t: Dictionary) -> bool: return not known.has(t.id))  # `all` may lie in _kept
+	_pages += 1
+	more = full and _pages < PAGES
+	if not all.is_empty():
+		_kept[what] = {"all": all, "more": more, "pages": _pages}
+	_sift_again()
 
 
 func _tidy() -> void:
@@ -145,9 +279,11 @@ static func sift(answer: Variant) -> Array[Dictionary]:
 		for dash: String in [" - ", " – ", " — "]:
 			if title.to_lower().begins_with((artist + dash).to_lower()):
 				title = title.substr(artist.length() + dash.length()).strip_edges()
-		var seconds: Variant = t.get("duration")
-		out.append({"id": t.id, "title": title if title != "" else "Ohne Titel", "artist": artist,
-			"seconds": float(seconds) if seconds is float or seconds is int else 0.0})
+		var number := func(key: String) -> float: return float(t[key]) if t.get(key) is float or t.get(key) is int else 0.0
+		var date: Variant = t.get("release_date")
+		out.append({"id": t.id, "title": title if title != "" else "Ohne Titel", "artist": artist, "seconds": number.call("duration"),
+			"plays": number.call("play_count"), "hearts": number.call("favorite_count"), "comments": number.call("comment_count"),
+			"bpm": number.call("bpm"), "date": date.left(10) if date is String else ""})
 	return out
 
 
