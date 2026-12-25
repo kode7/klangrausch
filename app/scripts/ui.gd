@@ -92,7 +92,7 @@ class Ticker:
 	func _draw() -> void:
 		var look := Look.now
 		var y := size.y * 0.5 + points * 0.36
-		var tone := look.ink if not second else (look.lit2 if look.neon else look.dim.lerp(look.ink, 0.45))
+		var tone := look.ink if not second else look.lit2
 		var long := look.wide(text, points)
 		if long <= size.x:
 			look.write(self, Vector2(0, y), text, points, tone)
@@ -131,10 +131,7 @@ static func word_key(text: String, area: Vector2, action: Callable, size := 24) 
 		var look := Look.now
 		var r := Rect2(Vector2.ONE * 2.0, k.size - Vector2.ONE * 4.0)
 		look.fill(k, r, look.tile.lerp(look.tile_hot, k.heat), 10.0)
-		if look.neon:
-			look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, k.heat), 1.5, k.heat)
-		elif k.button_pressed:
-			look.fill(k, r, look.faint, 10.0)
+		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, k.heat), 1.5, k.heat)
 		look.write(k, Vector2(0, k.size.y * 0.5 + size * 0.36), k.get_meta("text"), size,
 			look.ink, look.text, k.size.x, HORIZONTAL_ALIGNMENT_CENTER), action)
 	key.set_meta("text", text)
@@ -194,7 +191,7 @@ static func symbol(c: CanvasItem, what: String, at: Vector2, r: float, color: Co
 				c.draw_line(at + Vector2(0, -0.8) * r, at + Vector2(0, 0.8) * r, color, 3.0, true)
 
 
-## Pictograms of thin lines, tubes in neon. Some live: the bars follow the music and the
+## Pictograms of thin glowing tubes. Some live: the bars follow the music and the
 ## swirl turns with it.
 static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Color, power := 0.0) -> void:
 	var look := Look.now
@@ -266,7 +263,6 @@ static func switch(c: CanvasItem, at: Vector2, on: float) -> void:
 	var look := Look.now
 	var r := Rect2(at - Vector2(29, 15), Vector2(58, 30))
 	var color := look.faint.lerp(look.lit, on)
-	look.fill(c, r, Color(color, 0.25 if look.neon else maxf(color.a, on)), 15.0 if not look.neon else 8.0)
-	if look.neon:
-		look.line(c, look.field(r, 8.0), color, 2.0, on)
-	c.draw_circle(at + Vector2(lerpf(-14.0, 14.0, on), 0), 9.0, look.ink if on > 0.5 or not look.neon else look.dim, true, -1.0, true)
+	look.fill(c, r, Color(color, 0.25), 8.0)
+	look.line(c, look.field(r, 8.0), color, 2.0, on)
+	c.draw_circle(at + Vector2(lerpf(-14.0, 14.0, on), 0), 9.0, look.ink if on > 0.5 else look.dim, true, -1.0, true)

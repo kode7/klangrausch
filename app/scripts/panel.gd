@@ -56,7 +56,6 @@ func fill(content: Control) -> void:
 	_down = false
 	content.size = _px
 	viewport.add_child(content)
-	pane.set_shader_parameter("neon", Look.now.neon)
 	pane.set_shader_parameter("lit", Look.now.lit)
 	pane.set_shader_parameter("lit2", Look.now.lit2)
 

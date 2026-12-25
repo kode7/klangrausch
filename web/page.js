@@ -7,19 +7,12 @@ const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => 
 const expired = (m) => m.expires !== null && m.expires < today;
 const file = (m) => `${encodeURIComponent(m.id)}-${encodeURIComponent(m.version)}.png`;
 const pcOnly = (m) => m.needs.includes("compute");
-const LOOKS = { lack: "Klavierlack", neon: "Tokyo Neon" };  // the ones of the app's menu
 let all = [], chosen = "", questOnly = false;
 
 function add(parent, tag, text) {
 	const e = parent.appendChild(document.createElement(tag));
 	if (text !== undefined) e.textContent = text;
 	return e;
-}
-
-function wear(look) {
-	document.documentElement.dataset.look = look;
-	for (const id in LOOKS) $(id).setAttribute("aria-pressed", id === look);
-	localStorage.setItem("look", look);
 }
 
 function show(m) {
@@ -84,9 +77,6 @@ async function load() {
 	$("note").textContent = "Noch keine Module im Katalog.";
 }
 
-const worn = localStorage.getItem("look");
-wear(worn in LOOKS ? worn : "lack");
-for (const id in LOOKS) $(id).onclick = () => wear(id);
 $("all").onclick = () => { questOnly = false; fill(); };
 $("quest").onclick = () => { questOnly = true; fill(); };
 load().catch(() => { $("note").textContent = "Der Katalog ist nicht erreichbar. Läuft der Modulserver noch?"; });

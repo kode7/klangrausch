@@ -55,9 +55,9 @@ Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 
 Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
 Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu.
-Zwei Themen (Einstellungen, Menü-Stil): Klavierlack und Tokyo Neon. Gespeichert in `user://klangrausch.cfg`.
+Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
-- `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Themen, `app/shaders/panel.gdshader`: Lack und Neonröhren
+- `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
 - Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL
 
@@ -84,7 +84,7 @@ Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden k
 
 - `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
-- `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Im Browser zeigt <http://localhost:8750> sie als Übersicht mit denselben zwei Stilen wie das Menü (`web/`), bisher nur zum Ansehen. Auf dem PC startet `klangrausch.sh` diesen Server mit.
+- `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Im Browser zeigt <http://localhost:8750> sie als Übersicht im Stil des Menüs (`web/`), bisher nur zum Ansehen. Auf dem PC startet `klangrausch.sh` diesen Server mit.
 - Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
 - `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
 

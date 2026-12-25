@@ -12,7 +12,6 @@ signal visual_picked(i: int)
 signal auto_set(on: bool)
 signal line_laid(line: Array[int])
 signal offset_moved(by: float)
-signal look_set(i: int)
 signal level_set(i: int)
 signal traced_set(on: bool)
 signal quit_pressed
@@ -49,7 +48,6 @@ var _wanted := -1
 var _lid := 0.0  # 0 folded away, 1 upright
 var _here := 1.0  # the whole menu fading in and out
 var _leaving := false
-var _dressing := false
 var _sheet: Control
 var _title: UI.Ticker
 var _seen: UI.Ticker
@@ -67,16 +65,7 @@ func _ready() -> void:
 	dock.rotation.x = -0.36
 	hinge.position = Vector3(0, -0.355, 0.03)
 	leaf.fade = 0.0
-	dress()
-
-
-## Builds everything anew in the current look.
-func dress() -> void:
 	dock.fill(_dock())
-	if section >= 0:
-		_dressing = true  # the choice of looks stays open while one is tried
-		_unfold(section)
-		_dressing = false
 
 
 func targets() -> Array[Node3D]:
@@ -149,13 +138,9 @@ func _dock() -> Control:
 	var play := _key(Vector2(88, DOCK), func(k: UI.Tap) -> void:
 		var look := Look.now
 		var c := k.size * 0.5
-		if look.neon:
-			look.ring(k, c, 34.0, look.lit2.lerp(look.ink, k.heat * 0.4), 2.5, 0.6 + 0.4 * k.heat)
-		else:
-			k.draw_circle(c, 35.0, Color(look.ink, lerpf(0.0, 1.0, k.heat)), true, -1.0, true)
-			k.draw_circle(c, 35.0, look.ink, false, 2.0, true)
+		look.ring(k, c, 34.0, look.lit2.lerp(look.ink, k.heat * 0.4), 2.5, 0.6 + 0.4 * k.heat)
 		UI.symbol(k, "pause" if playing else "play", c + Vector2(1, 0), 14.0,
-			look.ink if look.neon else look.ink.lerp(Color("101113"), k.heat)), play_pressed.emit)
+			look.ink), play_pressed.emit)
 	play.alive = true
 	line.add_child(play)
 	line.add_child(_sign_key("next", 64, 13.0, skipped.emit.bind(1)))
@@ -167,7 +152,7 @@ func _dock() -> Control:
 	for i in 2:
 		var mark := _key(Vector2(34, 40), func(k: UI.Tap) -> void:
 			var look := Look.now
-			UI.icon(k, ICONS[i], k.size * 0.5, 13.0, look.lit if look.neon and i == 0 else (look.lit2 if look.neon else look.dim), 0.4))
+			UI.icon(k, ICONS[i], k.size * 0.5, 13.0, look.lit if i == 0 else look.lit2, 0.4))
 		mark.alive = true
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mark.position = Vector2(18, 21 + i * 45)
@@ -200,19 +185,11 @@ func _paint_tab(k: UI.Tap, i: int) -> void:
 	var power := maxf(k.heat * 0.6, k.on)
 	var wide := k.size.x
 	var y := k.size.y * 0.5 + 36.0
-	var tone := look.dim.lerp((look.lit if i % 2 == 0 else look.lit2) if look.neon else look.ink, power)
+	var tone := look.dim.lerp(look.lit if i % 2 == 0 else look.lit2, power)
 	UI.icon(k, ICONS[i], Vector2(wide * 0.5, 47), 19.0, tone, power)
-	if look.neon:
-		var color := look.lit if i % 2 == 0 else look.lit2
-		look.shine(k, Vector2(0, y), TABS[i][0], 22, look.dim.lerp(color, power), look.title, power, wide,
-			HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		look.write(k, Vector2(0, y), TABS[i][0], 21, look.dim.lerp(look.ink, power), look.text, wide,
-			HORIZONTAL_ALIGNMENT_CENTER)
-		# The line that leads up into the leaf.
-		var half := (wide * 0.5 - 14.0) * k.on
-		if half > 0.5:
-			k.draw_rect(Rect2(wide * 0.5 - half, 0, half * 2.0, 5), look.lit)
+	var color := look.lit if i % 2 == 0 else look.lit2
+	look.shine(k, Vector2(0, y), TABS[i][0], 22, look.dim.lerp(color, power), look.title, power, wide,
+		HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # --- Leaf ---------------------------------------------------------------------------------
@@ -278,12 +255,9 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		k.chosen = active.call()
 		var r := Rect2(Vector2(3, 3), k.size - Vector2(6, 6))
 		look.fill(k, r, look.tile.lerp(look.tile_hot, k.heat), 14.0)
-		if look.neon:
-			look.line(k, look.field(r, 14.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 2.0, maxf(k.heat * 0.6, k.on))
-		else:
-			k.draw_rect(Rect2(r.position.x + 14, r.end.y - 3, (r.size.x - 28) * k.on, 3), look.lit)
+		look.line(k, look.field(r, 14.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 2.0, maxf(k.heat * 0.6, k.on))
 		var power := maxf(k.heat * 0.6, k.on)
-		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2 if look.neon else look.ink, power), power)
+		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2, power), power)
 		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
 		look.write(k, Vector2(64, 70), small, 19, look.dim, look.text, k.size.x - 74)
 		if fold:
@@ -374,7 +348,7 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 			var need := look.wide(small, 20)
 			look.write(k, Vector2(k.size.x - 14 - need, 37), small, 20, look.dim)
 			room -= need + 16.0
-		look.write(k, Vector2(58, 38), text, 25, look.lit2 if look.neon and k.chosen else look.ink,
+		look.write(k, Vector2(58, 38), text, 25, look.lit2 if k.chosen else look.ink,
 			look.strong if k.chosen else look.text, room), action)
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return k
@@ -417,15 +391,14 @@ class LoopMap:
 	func build() -> void:
 		var look := Look.now
 		var r := TRACK
-		# Clockwise from the start of the upper side. Neon bends sharply, lacquer softly.
+		# Clockwise from the start of the upper side. The corners are cut.
 		for q in 4:
 			var middle := Vector2(r.end.x - TURN if q in [0, 1] else r.position.x + TURN,
 				r.end.y - TURN if q in [1, 2] else r.position.y + TURN)
-			var steps := 1 if look.neon else 14
-			for i in steps + 1:
-				_curve.add_point(middle + Vector2.from_angle((q - 1 + float(i) / steps) * PI * 0.5) * TURN)
+			for i in 2:
+				_curve.add_point(middle + Vector2.from_angle((q - 1 + i) * PI * 0.5) * TURN)
 		_curve.add_point(_curve.get_point_position(0))
-		_path = _curve.get_baked_points() if not look.neon else PackedVector2Array(
+		_path = PackedVector2Array(
 			range(_curve.point_count).map(func(i: int) -> Vector2: return _curve.get_point_position(i)))
 		_laid = menu.line.duplicate()
 		for i in menu.names.size():
@@ -590,25 +563,19 @@ class LoopMap:
 
 	func _draw() -> void:
 		var look := Look.now
-		if look.neon:
-			look.line(self, _path, look.lit2.lerp(look.faint, 0.35), 3.0, 0.45)
-		else:
-			draw_polyline(_path, Color(look.ink, 0.85), 5.0, true)
+		look.line(self, _path, look.lit2.lerp(look.faint, 0.35), 3.0, 0.45)
 		if changing or _laid.size() < menu.names.size():
 			draw_rect(Rect2(8, DEPOT - 32.0, AREA.x - 16.0, 1), look.faint)
 			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet"
-			look.write(self, Vector2(24, DEPOT - 6.0), text, 18, look.lit2 if changing and look.neon else look.dim)
+			look.write(self, Vector2(24, DEPOT - 6.0), text, 18, look.lit2 if changing else look.dim)
 		if menu.shown < 0:
 			return
 		var name: String = menu.names[menu.shown]
-		if look.neon:
-			look.shine(self, Vector2(0, 186), name, 54, look.lit, look.title, 1.0, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
-		else:
-			look.write(self, Vector2(0, 184), name, 52, look.ink, look.title, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
+		look.shine(self, Vector2(0, 186), name, 54, look.lit, look.title, 1.0, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 	func _word(k: UI.Tap, icon: String, text: String) -> void:
 		var look := Look.now
-		var tone := look.dim.lerp(look.lit2 if look.neon else look.ink, maxf(k.heat, k.on))
+		var tone := look.dim.lerp(look.lit2, maxf(k.heat, k.on))
 		var left := (k.size.x - look.wide(text, 21) - 38.0) * 0.5
 		UI.icon(k, icon, Vector2(left + 12.0, 26), 11.0, tone, maxf(k.heat, k.on))
 		look.write(k, Vector2(left + 38.0, 33), text, 21, tone)
@@ -632,24 +599,16 @@ class LoopMap:
 		var c := _ring(i)
 		var power := maxf(k.heat, k.on)
 		var r := (13.0 if changing else (10.0 if on else 8.0)) + 2.5 * k.heat
-		var tone := (look.lit2.lerp(look.lit, k.on) if look.neon else look.ink) if on else look.dim.lerp(look.ink, power)
-		if look.neon:
-			k.draw_circle(c, r, Color("0a0618"), true, -1.0, true)
-			look.ring(k, c, r, tone, 2.5, (0.35 if on else 0.0) + 0.65 * power)
-		else:
-			k.draw_circle(c, r, Color("141518"), true, -1.0, true)
-			k.draw_circle(c, r, tone, false, 4.0 if on else 2.5, true)
+		var tone := look.lit2.lerp(look.lit, k.on) if on else look.dim.lerp(look.ink, power)
+		k.draw_circle(c, r, Color("0a0618"), true, -1.0, true)
+		look.ring(k, c, r, tone, 2.5, (0.35 if on else 0.0) + 0.65 * power)
 		# The train passes underneath the rings, so it is drawn with each stop it is near.
 		var train := _curve.sample_baked(_train) - k.position if _train >= 0.0 else (c if k.chosen else Vector2(-999, 0))
 		if train.distance_to(c) < STATION.x and (on or k.chosen):
 			var big := 9.0 + 2.0 * Audio.calm
-			if look.neon:
-				for ring: Array in [[3.0, 0.06], [2.0, 0.14], [1.4, 0.3]]:
-					k.draw_circle(train, big * ring[0], Color(look.lit, ring[1]), true, -1.0, true)
-				k.draw_circle(train, big * 0.8, look.lit.lerp(Color.WHITE, 0.6), true, -1.0, true)
-			else:
-				k.draw_circle(train, big + 6.0, look.ink, true, -1.0, true)
-				k.draw_circle(train, big + 2.0, look.lit, true, -1.0, true)
+			for ring: Array in [[3.0, 0.06], [2.0, 0.14], [1.4, 0.3]]:
+				k.draw_circle(train, big * ring[0], Color(look.lit, ring[1]), true, -1.0, true)
+			k.draw_circle(train, big * 0.8, look.lit.lerp(Color.WHITE, 0.6), true, -1.0, true)
 		if changing:
 			UI.symbol(k, "minus" if on else "plus", c, 7.0, Color("141518") if k.chosen else look.ink)
 		var name: String = menu.names[i]
@@ -665,13 +624,7 @@ class LoopMap:
 
 func _settings() -> Control:
 	var col := UI.column(0)
-	var cards := UI.row(20)
-	for i in Look.NAMES.size():
-		cards.add_child(_card(i))
-	var style := _fold(UI.inset(cards, 0, 16), _dressing)
 	var beat := _fold(_ruler())
-	col.add_child(_setting("Menü-Stil", func() -> String: return Look.NAMES[Look.now.id], style))
-	col.add_child(style)
 	col.add_child(_setting("Takt", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat))
 	col.add_child(beat)
 	col.add_child(_setting("Effektstärke", func() -> String: return ["Niedrig", "Mittel", "Ultrahoch"][level],
@@ -719,36 +672,6 @@ func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable()
 	return k
 
 
-## A theme, shown in its own clothes.
-func _card(i: int) -> UI.Tap:
-	var own := Look.new(i)
-	var k := _key(Vector2(200, 140), func(k: UI.Tap) -> void:
-		k.chosen = Look.now.id == i
-		var r := Rect2(Vector2(8, 8), k.size - Vector2(16, 16))
-		var edge := maxf(k.heat * 0.7, k.on)
-		if own.neon:
-			own.fill(k, r, Color("0d0720"), 22.0)
-			own.line(k, own.field(r, 22.0), own.lit.lerp(own.lit2, 0.0), 2.5, 0.35 + 0.65 * edge)
-			own.shine(k, Vector2(38, r.get_center().y + 13), Look.NAMES[i], 36, own.lit, own.title, 0.7)
-		else:
-			own.fill(k, r, Color("17181b"), 14.0)
-			own.fill(k, Rect2(r.position + Vector2(1, 1), Vector2(r.size.x - 2, r.size.y * 0.4)), Color("202226"), 14.0)
-			k.draw_polyline(own.field(r, 14.0), Color(own.ink, 0.25 + 0.75 * edge), 2.0, true)
-			own.write(k, Vector2(38, r.get_center().y + 12), Look.NAMES[i], 34, own.ink, own.text)
-		# A piece of line with the station that is in use.
-		var y := r.get_center().y
-		var from := r.end.x - 190.0
-		own.line(k, PackedVector2Array([Vector2(from, y), Vector2(r.end.x - 36, y)]), own.lit2 if own.neon else own.ink, 3.5, 0.5)
-		for n in 3:
-			var c := Vector2(from + 26 + n * 56.0, y)
-			k.draw_circle(c, 9.0, Color("0d0720") if own.neon else Color("17181b"), true, -1.0, true)
-			k.draw_circle(c, 9.0, own.lit2 if own.neon else own.ink, false, 3.0, true)
-		k.draw_circle(Vector2(from + 26 + 56.0 * k.on, y), 13.0, own.lit, true, -1.0, true),
-		look_set.emit.bind(i))
-	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return k
-
-
 ## Shifts the visuals against the sound. The mark beats along, to compare with the ear.
 func _ruler() -> Control:
 	var col := UI.column(4)
@@ -780,8 +703,5 @@ func _step_key(what: String, by: float) -> UI.Tap:
 	return _key(Vector2(84, 84), func(k: UI.Tap) -> void:
 		var look := Look.now
 		var c := k.size * 0.5
-		if look.neon:
-			look.ring(k, c, 32.0, look.faint.lerp(look.lit2, 0.4 + 0.6 * k.heat), 2.0, k.heat)
-		else:
-			k.draw_circle(c, 32.0, look.tile.lerp(look.tile_hot, k.heat), true, -1.0, true)
+		look.ring(k, c, 32.0, look.faint.lerp(look.lit2, 0.4 + 0.6 * k.heat), 2.0, k.heat)
 		UI.symbol(k, what, c, 13.0, look.ink), offset_moved.emit.bind(by))

@@ -94,7 +94,6 @@ func _ready() -> void:
 		visuals.level = int(OS.get_environment("KR_LEVEL"))
 	menu.level = visuals.level
 	menu.traced = visuals.traced
-	Look.wear(_cfg.get_value("menue", "stil", 0))
 	origin.add_child(ui_root)
 	ui_root.add_child(menu)
 	_make_hands()
@@ -228,6 +227,7 @@ func _make_hands() -> void:
 		box.size = Vector3(0.003, 0.003, 1.0)
 		ray.mesh = box
 		ray.material_override = _beam()
+		(ray.material_override as ShaderMaterial).set_shader_parameter("color", Look.now.lit2)
 		c.add_child(ray)
 		rays.append(ray)
 		var dot := MeshInstance3D.new()
@@ -294,22 +294,9 @@ func _wire_menu() -> void:
 	menu.offset_moved.connect(func(by: float) -> void:
 		Audio.offset = clampf(snappedf(Audio.offset + by, 0.01), -0.3, 0.3)
 		_keep("takt", "versatz", Audio.offset))
-	menu.look_set.connect(func(i: int) -> void:
-		_keep("menue", "stil", i)
-		_wear(i))
 	menu.touched.connect(func() -> void:
 		if xr:
 			hands[_lead].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.012, 0.0))
-	_wear(Look.now.id)
-
-
-func _wear(i: int) -> void:
-	Look.wear(i)
-	for k in 2:
-		(dots[k].material_override as StandardMaterial3D).albedo_color = Look.now.lit
-		(rays[k].material_override as ShaderMaterial).set_shader_parameter("color",
-			Look.now.lit2 if Look.now.neon else Color.WHITE)
-	menu.dress()
 
 
 func _keep(section: String, key: String, value: Variant) -> void:
@@ -434,8 +421,6 @@ func _place_ui() -> void:
 		if level.angle_to(up) < deg_to_rad(25.0):
 			up = level
 	var room := Basis.looking_at(fwd, up)
-	for p: Panel3D in [menu.dock, menu.leaf]:
-		p.pane.set_shader_parameter("room", room)
 	var facing := room * Basis(Vector3.RIGHT, deg_to_rad(-6.0))
 	ui_root.global_transform = Transform3D(facing, camera.global_position - facing.z * 1.7)
 
@@ -1382,7 +1367,7 @@ func _test_clicks() -> void:
 	var done: Array[String] = []
 	var note := func(what: Variant) -> void: done.append(str(what))
 	for link: Array in [[menu.picked, "picked"], [menu.skipped, "skipped"], [menu.visual_picked, "visual"],
-			[menu.auto_set, "auto"], [menu.offset_moved, "takt"], [menu.look_set, "stil"]]:
+			[menu.auto_set, "auto"], [menu.offset_moved, "takt"]]:
 		(link[0] as Signal).connect(func(v: Variant) -> void: note.call("%s %s" % [link[1], v]))
 	for link: Array in [[menu.play_pressed, "play"], [menu.hide_pressed, "zu"], [menu.quit_pressed, "beenden"]]:
 		(link[0] as Signal).connect(func() -> void: note.call(link[1]))
@@ -1411,180 +1396,168 @@ func _test_clicks() -> void:
 	var keys := func() -> Array[Node]:
 		return menu.leaf._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
 			return (k as Control).is_visible_in_tree() and (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
-	for stil in Look.NAMES.size():
-		if OS.has_environment("ONLY") and int(OS.get_environment("ONLY")) != stil:
-			continue
-		_wear(stil)
-		await wait.call()
-		var dock := menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
-			return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
-		var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
-		for step: Array in [[0, "skipped -1"], [1, "play"], [2, "skipped 1"]]:
-			await click.call(menu.dock, middle.call(dock[step[0]]))
-			expect.call(step[1], done.size() > 0 and done[-1] == step[1])
-		# Visuals: every station.
-		await click.call(menu.dock, middle.call(dock[4]))
-		await wait.call()
-		expect.call("Visuals aufgeklappt", menu.section == 1)
-		var stops: Array[Node] = keys.call()
-		var hits := 0
-		for i in visuals.count():
-			await click.call(menu.leaf, middle.call(stops[i]))
-			hits += int(done[-1] == "visual %d" % i)
-		expect.call("%d von %d Stationen" % [hits, visuals.count()], hits == visuals.count())
-		var before := _auto
-		await click.call(menu.leaf, middle.call(stops[-1]))
-		expect.call("Automatik umgeschaltet", _auto != before)
-		await click.call(menu.leaf, middle.call(stops[-1]))
-		# The line: out, in again, moved, into the depot, out of it, and shuffled.
-		var all: Array[int] = []
-		all.assign(range(visuals.count()))
-		_lay_line(all.duplicate())
-		var map: Menu.LoopMap = menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0]
-		var on_map := func(at: Vector2) -> Vector2: return map.get_global_transform() * at
-		var ring := func(i: int) -> Vector2: return on_map.call(map._at[i])
-		var pull := func(i: int, to: Vector2) -> void:
-			var from: Vector2 = ring.call(i)
-			for frame in 40:
-				_inform()
-				var at: Vector2 = from.lerp(on_map.call(to), smoothstep(8.0, 28.0, frame))
-				var use := {"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(),
-					"pressed": frame >= 4 and frame < 34, "scroll": 0.0}
-				if frame == 18 and OS.has_environment("KR_BLUR"):
-					get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
-				var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false, "scroll": 0.0}, use]
-				_point_with(pair)
-				await get_tree().process_frame
+	await wait.call()
+	var dock := menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+		return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+	var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
+	for step: Array in [[0, "skipped -1"], [1, "play"], [2, "skipped 1"]]:
+		await click.call(menu.dock, middle.call(dock[step[0]]))
+		expect.call(step[1], done.size() > 0 and done[-1] == step[1])
+	# Visuals: every station.
+	await click.call(menu.dock, middle.call(dock[4]))
+	await wait.call()
+	expect.call("Visuals aufgeklappt", menu.section == 1)
+	var stops: Array[Node] = keys.call()
+	var hits := 0
+	for i in visuals.count():
+		await click.call(menu.leaf, middle.call(stops[i]))
+		hits += int(done[-1] == "visual %d" % i)
+	expect.call("%d von %d Stationen" % [hits, visuals.count()], hits == visuals.count())
+	var before := _auto
+	await click.call(menu.leaf, middle.call(stops[-1]))
+	expect.call("Automatik umgeschaltet", _auto != before)
+	await click.call(menu.leaf, middle.call(stops[-1]))
+	# The line: out, in again, moved, into the depot, out of it, and shuffled.
+	var all: Array[int] = []
+	all.assign(range(visuals.count()))
+	_lay_line(all.duplicate())
+	var map: Menu.LoopMap = menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0]
+	var on_map := func(at: Vector2) -> Vector2: return map.get_global_transform() * at
+	var ring := func(i: int) -> Vector2: return on_map.call(map._at[i])
+	var pull := func(i: int, to: Vector2) -> void:
+		var from: Vector2 = ring.call(i)
+		for frame in 40:
 			_inform()
-			await wait.call()
-		await pull.call(0, Menu.LoopMap._slot(3, all.size()))
-		expect.call("Ziehen ohne \"Ändern\" verschiebt nichts", _line == all)
-		await click.call(menu.leaf, middle.call(stops[-2]))
-		await wait.call()
-		expect.call("Ändern an, Depot sichtbar", map.changing and map.size.y > 480.0)
-		await click.call(menu.leaf, ring.call(3))
-		await wait.call()
-		expect.call("Station 3 raus", 3 not in _line and _line.size() == all.size() - 1)
-		visuals.show_visual(2)
+			var at: Vector2 = from.lerp(on_map.call(to), smoothstep(8.0, 28.0, frame))
+			var use := {"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(),
+				"pressed": frame >= 4 and frame < 34, "scroll": 0.0}
+			if frame == 18 and OS.has_environment("KR_BLUR"):
+				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false, "scroll": 0.0}, use]
+			_point_with(pair)
+			await get_tree().process_frame
 		_inform()
-		_travel(1)
-		expect.call("Weiter überspringt sie", visuals.shown() == 4)
-		await click.call(menu.leaf, ring.call(3))
 		await wait.call()
-		expect.call("Station 3 wieder drin, am Ende", _line.size() == all.size() and _line[-1] == 3)
-		_lay_line(all.duplicate())
-		await wait.call()
-		await pull.call(0, Menu.LoopMap._slot(3, all.size()))
-		expect.call("0 an Platz 3 gezogen", _line.find(0) == 3 and _line.size() == all.size())
-		await pull.call(0, Vector2(500, -400))
-		expect.call("Neben dem Menü losgelassen ändert nichts", _line.find(0) == 3 and not map._pulling)
-		await pull.call(5, Vector2(500, Menu.LoopMap.DEPOT + 30))
-		expect.call("5 ins Depot gezogen", 5 not in _line)
-		await pull.call(5, Menu.LoopMap._slot(1, all.size()))
-		expect.call("5 aus dem Depot an Platz 1 gezogen", _line.find(5) == 1)
-		expect.call("Reihenfolge übersteht einen Neustart", _read_line() == _line)
-		var line := _line.duplicate()
-		await click.call(menu.leaf, middle.call(stops[-3]))
-		var a := line.duplicate()
-		var b := _line.duplicate()
-		a.sort()
-		b.sort()
-		expect.call("Gemischt, nichts verloren", line != _line and a == b)
-		_lay_line([7] as Array[int])
-		await wait.call()
-		await click.call(menu.leaf, ring.call(7))
-		expect.call("Die letzte Station bleibt", _line == ([7] as Array[int]))
-		_lay_line(all.duplicate())
-		await wait.call()  # the stations glide across the key on their way
-		await click.call(menu.leaf, middle.call(stops[-2]))
-		await wait.call()
-		expect.call("Fertig", not map.changing)
-		# Music: the fields open and close, one at a time.
-		await click.call(menu.dock, middle.call(dock[3]))
-		await wait.call()
-		var chips: Array[Node] = keys.call()
-		var few := chips.size()
-		await click.call(menu.leaf, middle.call(chips[0]))
-		await wait.call()
-		var many: Array[Node] = keys.call()
-		expect.call("Radio aufgeklappt, %d Tasten" % many.size(), menu._folds[0].open and many.size() == few + Radio.STATIONS.size())
-		menu.picked.disconnect(_pick)
-		await click.call(menu.leaf, middle.call(many[few]))
-		expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
-		await click.call(menu.leaf, middle.call(many[few + 1]))
-		expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
-		await click.call(menu.leaf, middle.call(many[1]))
-		await wait.call()
-		var net: Array[Node] = keys.call()
-		var pills := Audius.SHELVES.size() + 1
-		expect.call("Audius auf, Radio zu, %d Titel" % audius.list.size(), menu._folds[1].open and not menu._folds[0].open
-			and audius.list.size() == 24 and net.size() == few + pills + 24)
-		expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
-		await click.call(menu.leaf, middle.call(net[few + pills + 1]))
-		expect.call("zweiter Titel", done[-1] == 'picked { "audius": 1 }')
-		await click.call(menu.leaf, middle.call(net[few + 2]))
-		await wait.call()
-		expect.call("Techno", audius.shelf == 1)
-		net = keys.call()
-		await click.call(menu.leaf, middle.call(net[few]))
-		await wait.call()
-		net = keys.call()
-		for at: int in [10, 24, 0]:  # ü is the 11th letter of the second row
-			await click.call(menu.leaf, middle.call(net[few + pills + 12 + at]))
-		await click.call(menu.leaf, middle.call(net[-2]))
-		expect.call("Getippt und gelöscht: %s" % audius.words, audius.words == "üy")
-		await click.call(menu.leaf, middle.call(net[-1]))
-		await wait.call()
-		expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 24)
-		audius.words = ""
-		audius.shelf = 0
-		menu.picked.connect(_pick)
-		await click.call(menu.leaf, middle.call(many[1]))
-		await wait.call()
-		expect.call("alles zugeklappt", keys.call().size() == few)
-		# Settings.
-		await click.call(menu.dock, middle.call(dock[5]))
-		await wait.call()
-		var rows: Array[Node] = keys.call()
-		await click.call(menu.leaf, middle.call(rows[1]))
-		await wait.call()
-		var offset := Audio.offset
-		var ruler: Array[Node] = keys.call()
-		await click.call(menu.leaf, middle.call(ruler[3]))
-		expect.call("Takt +", absf(Audio.offset - offset + 0.02) < 0.001)
-		await click.call(menu.leaf, middle.call(ruler[2]))
-		expect.call("Takt –", absf(Audio.offset - offset) < 0.001)
-		var level := visuals.level
-		await click.call(menu.leaf, middle.call(ruler[4]))
-		expect.call("Effektstärke %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
-		await click.call(menu.leaf, middle.call(ruler[4]))
-		await click.call(menu.leaf, middle.call(ruler[4]))
-		var traced := visuals.traced
-		await click.call(menu.leaf, middle.call(ruler[5]))
-		expect.call("Raytracing umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
-		await click.call(menu.leaf, middle.call(ruler[5]))
-		expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
-		await click.call(menu.leaf, middle.call(ruler[7]))
-		expect.call("Beenden", done[-1] == "beenden")
-		await click.call(menu.leaf, middle.call(rows[0]))
-		await wait.call()
-		var cards: Array[Node] = keys.call()
-		await click.call(menu.leaf, middle.call(cards[2 - stil]))
-		await wait.call()
-		expect.call("Stil gewechselt, Kapitel bleibt offen", Look.now.id == 1 - stil and menu.section == 2)
-		_wear(stil)
-		await wait.call()
-		dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
-			return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
-		await click.call(menu.dock, middle.call(dock[5]))
-		await wait.call()
-		expect.call("Kapitel zu", menu.section == -1)
-		await click.call(menu.dock, middle.call(dock[6]))
-		await wait.call()
-		expect.call("ausgeblendet", not ui_open and not menu.visible)
-		_toggle_menu()
-		await wait.call()
-		expect.call("wieder da, nur die Leiste", menu.visible and menu.section == -1)
+	await pull.call(0, Menu.LoopMap._slot(3, all.size()))
+	expect.call("Ziehen ohne \"Ändern\" verschiebt nichts", _line == all)
+	await click.call(menu.leaf, middle.call(stops[-2]))
+	await wait.call()
+	expect.call("Ändern an, Depot sichtbar", map.changing and map.size.y > 480.0)
+	await click.call(menu.leaf, ring.call(3))
+	await wait.call()
+	expect.call("Station 3 raus", 3 not in _line and _line.size() == all.size() - 1)
+	visuals.show_visual(2)
+	_inform()
+	_travel(1)
+	expect.call("Weiter überspringt sie", visuals.shown() == 4)
+	await click.call(menu.leaf, ring.call(3))
+	await wait.call()
+	expect.call("Station 3 wieder drin, am Ende", _line.size() == all.size() and _line[-1] == 3)
+	_lay_line(all.duplicate())
+	await wait.call()
+	await pull.call(0, Menu.LoopMap._slot(3, all.size()))
+	expect.call("0 an Platz 3 gezogen", _line.find(0) == 3 and _line.size() == all.size())
+	await pull.call(0, Vector2(500, -400))
+	expect.call("Neben dem Menü losgelassen ändert nichts", _line.find(0) == 3 and not map._pulling)
+	await pull.call(5, Vector2(500, Menu.LoopMap.DEPOT + 30))
+	expect.call("5 ins Depot gezogen", 5 not in _line)
+	await pull.call(5, Menu.LoopMap._slot(1, all.size()))
+	expect.call("5 aus dem Depot an Platz 1 gezogen", _line.find(5) == 1)
+	expect.call("Reihenfolge übersteht einen Neustart", _read_line() == _line)
+	var line := _line.duplicate()
+	await click.call(menu.leaf, middle.call(stops[-3]))
+	var a := line.duplicate()
+	var b := _line.duplicate()
+	a.sort()
+	b.sort()
+	expect.call("Gemischt, nichts verloren", line != _line and a == b)
+	_lay_line([7] as Array[int])
+	await wait.call()
+	await click.call(menu.leaf, ring.call(7))
+	expect.call("Die letzte Station bleibt", _line == ([7] as Array[int]))
+	_lay_line(all.duplicate())
+	await wait.call()  # the stations glide across the key on their way
+	await click.call(menu.leaf, middle.call(stops[-2]))
+	await wait.call()
+	expect.call("Fertig", not map.changing)
+	# Music: the fields open and close, one at a time.
+	await click.call(menu.dock, middle.call(dock[3]))
+	await wait.call()
+	var chips: Array[Node] = keys.call()
+	var few := chips.size()
+	await click.call(menu.leaf, middle.call(chips[0]))
+	await wait.call()
+	var many: Array[Node] = keys.call()
+	expect.call("Radio aufgeklappt, %d Tasten" % many.size(), menu._folds[0].open and many.size() == few + Radio.STATIONS.size())
+	menu.picked.disconnect(_pick)
+	await click.call(menu.leaf, middle.call(many[few]))
+	expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
+	await click.call(menu.leaf, middle.call(many[few + 1]))
+	expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
+	await click.call(menu.leaf, middle.call(many[1]))
+	await wait.call()
+	var net: Array[Node] = keys.call()
+	var pills := Audius.SHELVES.size() + 1
+	expect.call("Audius auf, Radio zu, %d Titel" % audius.list.size(), menu._folds[1].open and not menu._folds[0].open
+		and audius.list.size() == 24 and net.size() == few + pills + 24)
+	expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
+	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
+	expect.call("zweiter Titel", done[-1] == 'picked { "audius": 1 }')
+	await click.call(menu.leaf, middle.call(net[few + 2]))
+	await wait.call()
+	expect.call("Techno", audius.shelf == 1)
+	net = keys.call()
+	await click.call(menu.leaf, middle.call(net[few]))
+	await wait.call()
+	net = keys.call()
+	for at: int in [10, 24, 0]:  # ü is the 11th letter of the second row
+		await click.call(menu.leaf, middle.call(net[few + pills + 12 + at]))
+	await click.call(menu.leaf, middle.call(net[-2]))
+	expect.call("Getippt und gelöscht: %s" % audius.words, audius.words == "üy")
+	await click.call(menu.leaf, middle.call(net[-1]))
+	await wait.call()
+	expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 24)
+	audius.words = ""
+	audius.shelf = 0
+	menu.picked.connect(_pick)
+	await click.call(menu.leaf, middle.call(many[1]))
+	await wait.call()
+	expect.call("alles zugeklappt", keys.call().size() == few)
+	# Settings.
+	await click.call(menu.dock, middle.call(dock[5]))
+	await wait.call()
+	var rows: Array[Node] = keys.call()
+	await click.call(menu.leaf, middle.call(rows[0]))
+	await wait.call()
+	var offset := Audio.offset
+	var ruler: Array[Node] = keys.call()
+	await click.call(menu.leaf, middle.call(ruler[2]))
+	expect.call("Takt +", absf(Audio.offset - offset + 0.02) < 0.001)
+	await click.call(menu.leaf, middle.call(ruler[1]))
+	expect.call("Takt –", absf(Audio.offset - offset) < 0.001)
+	var level := visuals.level
+	await click.call(menu.leaf, middle.call(ruler[3]))
+	expect.call("Effektstärke %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
+	await click.call(menu.leaf, middle.call(ruler[3]))
+	await click.call(menu.leaf, middle.call(ruler[3]))
+	var traced := visuals.traced
+	await click.call(menu.leaf, middle.call(ruler[4]))
+	expect.call("Raytracing umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
+	await click.call(menu.leaf, middle.call(ruler[4]))
+	expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
+	await click.call(menu.leaf, middle.call(ruler[6]))
+	expect.call("Beenden", done[-1] == "beenden")
+	dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+		return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+	await click.call(menu.dock, middle.call(dock[5]))
+	await wait.call()
+	expect.call("Kapitel zu", menu.section == -1)
+	await click.call(menu.dock, middle.call(dock[6]))
+	await wait.call()
+	expect.call("ausgeblendet", not ui_open and not menu.visible)
+	_toggle_menu()
+	await wait.call()
+	expect.call("wieder da, nur die Leiste", menu.visible and menu.section == -1)
 	get_tree().quit()
 
 
@@ -1650,54 +1623,50 @@ func _test_ui() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/ui_%s.png" % [OS.get_environment("SHOT_DIR"), n])
 	await get_tree().create_timer(4.0).timeout
-	for i in Look.NAMES.size():
-		if OS.has_environment("ONLY") and int(OS.get_environment("ONLY")) != i:
-			continue
-		_wear(i)
-		await get_tree().create_timer(0.8).timeout
-		await snap.call("%d_0_leiste" % i)
-		for section in 3:
-			menu.choose(section)
-			if section == 1:
-				visuals.show_visual(4 + i * 3)
-			await get_tree().create_timer(0.16).timeout
-			if section == 1 and OS.has_environment("KR_LINE"):  # three taken out, then being changed
-				await get_tree().create_timer(0.9).timeout
-				await snap.call("%d_linie" % i)
-				_lay_line([10, 4, 11, 1, 6, 5, 3, 7, 9] as Array[int])
-				await get_tree().create_timer(1.2).timeout
-				await snap.call("%d_linie_kurz" % i)
-				(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0] as Menu.LoopMap)._change()
-			if section == 0:
-				await snap.call("%d_auf" % i)
+	await get_tree().create_timer(0.8).timeout
+	await snap.call("0_leiste")
+	for section in 3:
+		menu.choose(section)
+		if section == 1:
+			visuals.show_visual(4)
+		await get_tree().create_timer(0.16).timeout
+		if section == 1 and OS.has_environment("KR_LINE"):  # three taken out, then being changed
 			await get_tree().create_timer(0.9).timeout
-			if section != 1:
-				await snap.call("%d_%d_zu" % [i, section + 1])
-				menu._swing(menu._folds[0])
-				await get_tree().create_timer(0.8).timeout
-			await snap.call("%d_%d_offen" % [i, section + 1])
-			if section == 0:
-				Audio.current = -1
-				audius.wake()
-				menu._swing(menu._folds[1])
-				var until := Time.get_ticks_msec() + 8000
-				while audius.note != "" and Time.get_ticks_msec() < until:
-					await get_tree().process_frame
-				audius.current = audius.list[2] if audius.list.size() > 2 else {}
-				await get_tree().create_timer(0.8).timeout
-				_inform()
-				await snap.call("%d_1_audius" % i)
-				audius.words = "Progressive"
-				(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0] as AudiusShelf)._start_typing()
-				await get_tree().create_timer(0.4).timeout
-				await snap.call("%d_1_suche" % i)
-				audius.current = {}
-		menu._swing(menu._folds[1])
-		await get_tree().create_timer(0.8).timeout
-		await snap.call("%d_4_takt" % i)
-		menu._swing(menu._folds[2])
-		await get_tree().create_timer(0.8).timeout
-		await snap.call("%d_5_steuerung" % i)
-		menu.choose(2)
-		await get_tree().create_timer(0.5).timeout
+			await snap.call("linie")
+			_lay_line([10, 4, 11, 1, 6, 5, 3, 7, 9] as Array[int])
+			await get_tree().create_timer(1.2).timeout
+			await snap.call("linie_kurz")
+			(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0] as Menu.LoopMap)._change()
+		if section == 0:
+			await snap.call("auf")
+		await get_tree().create_timer(0.9).timeout
+		if section != 1:
+			await snap.call("%d_zu" % (section + 1))
+			menu._swing(menu._folds[0])
+			await get_tree().create_timer(0.8).timeout
+		await snap.call("%d_offen" % (section + 1))
+		if section == 0:
+			Audio.current = -1
+			audius.wake()
+			menu._swing(menu._folds[1])
+			var until := Time.get_ticks_msec() + 8000
+			while audius.note != "" and Time.get_ticks_msec() < until:
+				await get_tree().process_frame
+			audius.current = audius.list[2] if audius.list.size() > 2 else {}
+			await get_tree().create_timer(0.8).timeout
+			_inform()
+			await snap.call("1_audius")
+			audius.words = "Progressive"
+			(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0] as AudiusShelf)._start_typing()
+			await get_tree().create_timer(0.4).timeout
+			await snap.call("1_suche")
+			audius.current = {}
+	menu._swing(menu._folds[0])
+	await get_tree().create_timer(0.8).timeout
+	await snap.call("4_takt")
+	menu._swing(menu._folds[1])
+	await get_tree().create_timer(0.8).timeout
+	await snap.call("5_steuerung")
+	menu.choose(2)
+	await get_tree().create_timer(0.5).timeout
 	get_tree().quit()

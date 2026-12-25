@@ -43,10 +43,7 @@ func _pill(text: String, active: Callable, action: Callable) -> UI.Tap:
 		k.chosen = active.call()
 		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
-		if look.neon:
-			look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
-		else:
-			k.draw_rect(Rect2(r.position.x + 10, r.end.y - 3, (r.size.x - 20) * k.on, 3), look.lit)
+		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
 		look.write(k, Vector2(0, 31), text, 20, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER), action)
 	k.alive = true
@@ -102,7 +99,7 @@ func _track(i: int, t: Dictionary) -> UI.Tap:
 		var need := look.wide(time, 20)
 		look.write(k, Vector2(k.size.x - 14 - need, 41), time, 20, look.dim)
 		var room := k.size.x - 90.0 - need
-		look.write(k, Vector2(58, 31), t.title, 24, look.lit2 if look.neon and k.chosen else look.ink,
+		look.write(k, Vector2(58, 31), t.title, 24, look.lit2 if k.chosen else look.ink,
 			look.strong if k.chosen else look.text, room)
 		look.write(k, Vector2(58, 54), t.artist, 19, look.dim, look.text, room),
 		menu.picked.emit.bind({"audius": i}))
@@ -116,8 +113,7 @@ func _pad() -> Control:
 		var look := Look.now
 		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
 		look.fill(k, r, look.tile, 10.0)
-		if look.neon:
-			look.line(k, look.field(r, 10.0), look.lit2, 1.5, 0.5)
+		look.line(k, look.field(r, 10.0), look.lit2, 1.5, 0.5)
 		var s := audius.words
 		while look.wide(s, 26) > k.size.x - 60.0:
 			s = s.substr(1)  # the end is what is being written
