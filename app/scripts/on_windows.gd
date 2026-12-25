@@ -16,7 +16,12 @@ static func restarted() -> bool:
 		return false
 	print("Nicht SteamVR ist als OpenXR eingestellt, starte mit SteamVR neu")
 	OS.set_environment("XR_RUNTIME_JSON", runtime.replace("/", "\\"))
+	# Godot keeps its own options to itself, so the ones that matter are read off their effect.
 	var args := OS.get_cmdline_args()
+	if DisplayServer.get_name() == "headless":
+		args.append("--headless")
+	else:
+		args.append_array(["--rendering-method", RenderingServer.get_current_rendering_method()])
 	if not OS.get_cmdline_user_args().is_empty():
 		args.append("--")
 		args.append_array(OS.get_cmdline_user_args())

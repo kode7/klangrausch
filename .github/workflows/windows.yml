@@ -94,6 +94,7 @@ jobs:
           $said = $logs | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName }
           $said
           if (-not ($said | Select-String "starte mit SteamVR neu")) { throw "kept the other runtime" }
+          if ($said | Select-String "Using Device") { throw "forgot --headless on the way" }
           if (($said | Select-String "RADIOTEST ok").Count -lt 2 -or ($said | Select-String "SCRIPT ERROR")) { throw "no sound" }
       - name: Uninstall
         run: |
