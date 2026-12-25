@@ -17,7 +17,7 @@ void vertex() {
 	float kind = fix(uid, 0u), life = 25.0 + 50.0 * fix(uid, 2u), pick = fix(uid, 3u);
 	VERTEX = p.xyz;
 	float d = length((MODELVIEW_MATRIX * vec4(p.xyz, 1.0)).xyz - EYE_OFFSET);
-	float unit = PROJECTION_MATRIX[1][1] * 0.5 * VIEWPORT_SIZE.y;
+	float unit = abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y;  // some renderers turn the picture upside down
 	float grain = 0.0030;
 	vec3 c;
 	hard = 0.0;
