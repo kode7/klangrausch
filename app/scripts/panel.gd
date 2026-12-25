@@ -65,6 +65,19 @@ func _process(_delta: float) -> void:
 		else SubViewport.UPDATE_DISABLED
 
 
+## A fingertip at the pane: 0 away, 1 close by, 2 pressing. It can only press after it came
+## close from the front, and lets go a little later than it began.
+func poke(tip: Vector3, was: int) -> int:
+	if not is_visible_in_tree():
+		return 0
+	var o := global_transform.affine_inverse() * tip
+	var p := o / METRES
+	var depth := o.z * global_basis.z.length()
+	if absf(p.x) > _px.x * 0.5 or p.y < 0.0 or p.y > height or depth > 0.06 or depth < -0.08 or (was == 0 and depth < 0.0):
+		return 0
+	return 2 if was > 0 and depth < (0.018 if was == 2 else 0.006) else 1
+
+
 func point(origin: Vector3, dir: Vector3, pressed: bool, scroll: float) -> float:
 	if not is_visible_in_tree():
 		return -1.0

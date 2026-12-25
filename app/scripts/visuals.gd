@@ -178,6 +178,11 @@ func blending() -> bool:
 	return _mix < 1.0
 
 
+## How far one can walk about in it, see Visual.roam.
+func roam() -> float:
+	return _now.roam if _now else 2.0
+
+
 ## Is this the visual that is staying, not the one on its way out?
 func leading(v: Visual) -> bool:
 	return v == _now

@@ -86,6 +86,7 @@ Diese Werte setzt du in `build()`:
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
 | `whole` | `true`: Die Hände drehen das ganze Visual. Sonst drehen die Shader selbst mit `grab` |
 | `pinned` | dieser Teil bleibt an seinem Platz und dreht sich um die eigene Mitte |
+| `roam` | wie viele Meter man sich im Stehmodus von der Mitte entfernen kann, bevor das Visual mitkommt, sonst 2. Kleiner setzen, wenn es von der Seite zerfällt. Prüfen mit `KR_HEAD=1.1,-0.35,-0.9` vor dem Bildtest |
 | `settles` | wie schnell ein Schubs der Hände ausläuft |
 
 Diese Werte bekommst du:

@@ -8,6 +8,7 @@ var _breath := 0.0
 
 func build() -> void:
 	sharpness = 1.0
+	roam = 0.5  # its innermost shell is 1.3 m away
 	lasting = ["_time", "_drift", "_breath"]
 	mesh(ball(40.0), "trance").get_surface_override_material(0) \
 		.set_shader_parameter("shells", 14.0 if rich else 5.0)

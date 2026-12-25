@@ -18,6 +18,7 @@ var sharpness := 1.0  # share of the full resolution it needs; soft pictures get
 var lasting: Array[String] = []  # numbers that go on where they were when the visual comes back
 var whole := false  # the hands turn all of it; otherwise the shaders do it with `grab`
 var pinned: Node3D  # this part stays where it is and turns around its own middle, like a globe
+var roam := 2.0  # metres one can walk away from the middle; farther out it comes along
 var settles := 0.7  # how fast a push of the hands dies down, per second
 var feels_grip := false  # the simulation wants to know about a held grip (hands[i].on is 2 then)
 var tells := false  # it has an end of its own, see ended()

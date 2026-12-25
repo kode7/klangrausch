@@ -1,5 +1,19 @@
 extends Visual
-## The paths of Lorenz and Aizawa, one changing into the other.
+## The paths of Lorenz and Aizawa, one changing into the other. Raised hands hold the ball
+## between them: apart they draw it out, together they press it small, and it turns with them.
+## It stays an arm's length beyond the hands, so that it keeps its depth. Let go, it stays
+## where it is, and one can walk around it.
+
+const FAR := 1.5  # metres from the listener to its middle
+const REACH := 1.5  # its radius as the mesh is made
+const LEAST := 0.2
+const MOST := 3.3
+
+var _radius := 1.0
+var _place := Vector3(0, 0, -FAR)
+var _hold := 0.0  # 0 hands down, 1 it is held
+var _line := Vector3.ZERO  # from the left hand to the right
+var _twist := Quaternion.IDENTITY  # still to be turned
 
 
 ## Half a second of arithmetic.
@@ -9,14 +23,54 @@ func ahead() -> Dictionary:
 
 func build() -> void:
 	settles = 1.2
+	lasting = ["_radius", "_place"]
 	pinned = mesh(once("paths", _attractor_mesh), "attractor")
-	pinned.position = Vector3(0, 0, -2.2)
+	_put()
 	mats[0].set_shader_parameter("thin", 0.55 if rich else 1.0)
 
 
-func step(_delta: float) -> void:
+func step(delta: float) -> void:
+	_between_hands(minf(delta, 0.05))
 	var cycle := pingpong(Audio.phase * 0.045, 1.0)
 	mats[0].set_shader_parameter("morph", clampf(cycle * 1.8 - 0.4, 0.0, 1.0))
+
+
+func _between_hands(delta: float) -> void:
+	var h := GpuSim.hands
+	var both: bool = h.size() == 2 and h[0].on > 0.0 and h[1].on > 0.0 and host.leading(self)
+	var eyes := get_viewport().get_camera_3d()
+	var head := eyes.global_position if eyes else host.global_position
+	var a: Vector3 = h[0].from - head if both else Vector3.ZERO
+	var b: Vector3 = h[1].from - head if both else Vector3.ZERO
+	# Hands in the lap hold nothing.
+	var raised := smoothstep(-0.55, -0.42, minf(a.y, b.y)) if both else 0.0
+	_hold = lerpf(_hold, raised, 1.0 - exp(-delta * 8.0))
+	if raised < 0.05 or not (a + b).is_finite():
+		_line = Vector3.ZERO
+		return
+	var middle := (a + b) * 0.5
+	var ease: float = raised * _hold
+	# As large as it has to be to fill the gap between the hands, seen from here.
+	var goal := clampf(a.distance_to(b) * 0.5 * FAR / maxf(middle.length(), 0.35), LEAST, MOST)
+	_radius = lerpf(_radius, goal, (1.0 - exp(-delta * 9.0)) * ease)
+	# Arms spread wide have their middle in the chest: then it keeps its direction.
+	var ahead := smoothstep(0.15, 0.35, Vector2(middle.x, middle.z).length())
+	_place = _place.lerp(head - host.global_position + middle.normalized() * FAR, (1.0 - exp(-delta * 5.0)) * ease * ahead)
+	var line := b - a
+	if line.length() > 0.1 and _line.length() > 0.1 and not (host.grips[0] or host.grips[1]):
+		_twist = Quaternion(_line.normalized(), line.normalized()) * _twist
+	_line = line
+
+
+func turned(delta: float) -> void:
+	var part := Quaternion.IDENTITY.slerp(_twist, 1.0 - exp(-delta * 14.0))
+	_twist = (part.inverse() * _twist).normalized()
+	grab = (Basis(part) * grab).orthonormalized()
+	_put()
+
+
+func _put() -> void:
+	pinned.transform = Transform3D(grab.scaled(Vector3.ONE * _radius / REACH), _place)
 
 
 func _attractor_mesh() -> ArrayMesh:

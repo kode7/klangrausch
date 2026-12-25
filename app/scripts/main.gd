@@ -37,6 +37,11 @@ var _last_look := -1.0
 var _reach: Array[Dictionary] = []
 var _slow_checks := 0
 var _placed := false
+var gestures := Gestures.new()
+var _hand_log: HandLog
+var _standing := true  # 6 DOF: the visuals stay in the room
+var _steady := 0.0  # seconds since the headset is on and the room is set
+var _poke: Array[int] = [0, 0]  # see Panel3D.poke
 var _genre := 0  # the one last looked at on Audius
 var _menu_idle := 0.0
 var _lead := 1
@@ -89,6 +94,10 @@ func _ready() -> void:
 	_line = _read_line()
 	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
 	audius.changed.connect(_note_genre)
+	gestures.read(_cfg)
+	_standing = _cfg.get_value("raum", "stehen", true) == true
+	menu.standing = _standing
+	menu.gestures = gestures
 	visuals.level = _cfg.get_value("grafik", "staerke", 1)
 	visuals.traced = _cfg.get_value("grafik", "raytracing", false)
 	if OS.has_environment("KR_RAYS"):
@@ -111,11 +120,11 @@ func _ready() -> void:
 			xr.session_begun.connect(func() -> void: xr.set("display_refresh_rate", 72.0))
 		else:
 			get_viewport().msaa_3d = Viewport.MSAA_4X
-		xr.pose_recentered.connect(_place_ui)
+		xr.pose_recentered.connect(func() -> void:
+			_steady = 0.0
+			_place_ui())
 		if OS.has_environment("KR_STATS"):
-			var log := HandLog.new()
-			log.head = camera
-			add_child(log)
+			_hand_log = HandLog.new()
 		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
 			if xr.has_signal(event):
 				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
@@ -244,8 +253,11 @@ func _intro_facing() -> Basis:
 ## Until the name begins to rise it follows the head slowly; then it stays where it is.
 func _during_intro(delta: float) -> void:
 	var down := false
-	for c in hands:
-		if c.get_is_active():
+	for i in 2:
+		var c := hands[i]
+		if gestures.bare[i]:
+			down = down or gestures.on("trigger", i)  # a fist or a clap may be mere fidgeting
+		elif c.get_is_active():
 			for b: String in ["trigger_click", "grip_click", "ax_button", "by_button", "primary_click"]:
 				down = down or c.is_button_pressed(b)
 	if down and not _intro_held and _intro.visible:
@@ -263,7 +275,7 @@ func _make_hands() -> void:
 		var c := XRController3D.new()
 		c.tracker = side
 		c.pose = "aim"
-		c.button_pressed.connect(_on_button)
+		c.button_pressed.connect(_on_button.bind(hands.size()))
 		origin.add_child(c)
 		hands.append(c)
 		var ray := MeshInstance3D.new()
@@ -335,6 +347,14 @@ func _wire_menu() -> void:
 		visuals.traced = on
 		menu.traced = on
 		_keep("grafik", "raytracing", on))
+	menu.standing_set.connect(func(on: bool) -> void:
+		_standing = on
+		menu.standing = on
+		_steady = 0.0
+		_keep("raum", "stehen", on))
+	menu.gesture_changed.connect(func(action: String) -> void:
+		gestures.change(action)
+		_keep("gesten", action, gestures.uses[action]))
 	menu.offset_moved.connect(func(by: float) -> void:
 		Audio.offset = clampf(snappedf(Audio.offset + by, 0.01), -0.3, 0.3)
 		_keep("takt", "versatz", Audio.offset))
@@ -466,10 +486,16 @@ func _place_ui() -> void:
 			up = level
 	var room := Basis.looking_at(fwd, up)
 	var facing := room * Basis(Vector3.RIGHT, deg_to_rad(-6.0))
-	ui_root.global_transform = Transform3D(facing, camera.global_position - facing.z * 1.7)
+	# For bare hands within reach, so that a finger can press; it looks as large as before.
+	var far := 0.6 if gestures.bare[0] or gestures.bare[1] else 1.7
+	ui_root.global_transform = Transform3D(facing.scaled(Vector3.ONE * far / 1.7), camera.global_position - facing.z * far)
 
 
-func _on_button(action: String) -> void:
+## SteamVR also presses buttons for bare hands, the B key for the little finger. Here the
+## gestures decide.
+func _on_button(action: String, hand := 0) -> void:
+	if gestures.bare[hand]:
+		return
 	if _intro:
 		return  # there every button skips, see _during_intro
 	match action:
@@ -536,13 +562,18 @@ func _check_quit() -> void:
 
 func _process(delta: float) -> void:
 	_check_quit()
-	# Visuals are centred on the head's position, but never follow its rotation.
+	if xr:
+		_sense(delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()
 	if xr and _placed and camera.global_position.is_finite():
-		visuals.global_position = visuals.global_position.lerp(
-			camera.global_position, 1.0 if visuals.position == Vector3.ZERO else 1.0 - exp(-delta * 0.8))
+		if _taken_off() or (_steady == 0.0 and not _watched()):
+			_steady = 0.0  # whoever puts it on next may stand somewhere else
+		else:
+			_steady += delta
+		visuals.global_position = camera.global_position if visuals.position == Vector3.ZERO \
+			else _centre(visuals.global_position, camera.global_position, visuals.roam() if _standing and _steady > 1.5 else 0.0, delta)
 	elif not xr:
 		visuals.position.y = HEIGHT
 	if _intro:
@@ -550,6 +581,12 @@ func _process(delta: float) -> void:
 		_reach_in(delta)
 		_govern(delta)
 		return
+	if gestures.fired("menu"):
+		_log_event("Menü umgeschaltet durch Handgeste")
+		_toggle_menu()
+	if gestures.fired("next") and not ui_open and _held < 0:
+		_log_event("Weiter durch Handgeste")
+		_travel(1)
 	_pointers()
 	_auto_hide(delta)
 	_sticks()
@@ -565,15 +602,72 @@ func _process(delta: float) -> void:
 	_inform()
 
 
+## Where the visuals have their middle. They never follow the turning of the head. Standing
+## (6 DOF) they stay in the room, and one walks about in them; only who walks
+## farther than `leash` pulls them along. Seated (3 DOF, no leash) they come with the head.
+## Some visuals allow only half a metre, see Visual.roam.
+static func _centre(at: Vector3, head: Vector3, leash: float, delta: float) -> Vector3:
+	if leash <= 0.0:
+		return at.lerp(head, 1.0 - exp(-delta * 8.0))
+	var off := head - at
+	return at + off.limit_length(maxf(off.length() - leash, 0.0)) * (1.0 - exp(-delta * 2.0))
+
+
+## Feeds the gestures with what the cameras see.
+func _sense(delta: float) -> void:
+	var seen: Array[Dictionary] = [{}, {}]
+	var sources: Array[String] = ["", ""]
+	for i in 2:
+		var t := XRServer.get_tracker(["/user/hand_tracker/left", "/user/hand_tracker/right"][i]) as XRHandTracker
+		if t and t.has_tracking_data:
+			var at := func(joint: int) -> Vector3: return origin.global_transform * t.get_hand_joint_transform(joint).origin
+			seen[i] = {"wrist": at.call(XRHandTracker.HAND_JOINT_WRIST), "palm": at.call(XRHandTracker.HAND_JOINT_PALM),
+				"thumb": at.call(XRHandTracker.HAND_JOINT_THUMB_TIP),
+				"tips": [XRHandTracker.HAND_JOINT_INDEX_FINGER_TIP, XRHandTracker.HAND_JOINT_MIDDLE_FINGER_TIP,
+					XRHandTracker.HAND_JOINT_RING_FINGER_TIP, XRHandTracker.HAND_JOINT_PINKY_FINGER_TIP].map(at),
+				"knuckles": [XRHandTracker.HAND_JOINT_INDEX_FINGER_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_MIDDLE_FINGER_PHALANX_PROXIMAL,
+					XRHandTracker.HAND_JOINT_RING_FINGER_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_PINKY_FINGER_PHALANX_PROXIMAL].map(at)}
+		# SteamVR invents joints for a hand on a controller too. Where the source is not told,
+		# the profile tells: bare hands come as a generic controller.
+		var c := XRServer.get_tracker(["left_hand", "right_hand"][i]) as XRPositionalTracker
+		var profile := c.profile if c else ""
+		var source: int = t.hand_tracking_source if t else 0
+		var free := source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED \
+			or (source == XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN and ("generic" in profile or "hand_interaction" in profile))
+		gestures.feed(i, seen[i] if free else {}, camera.global_position, delta)
+		sources[i] = "%d %s" % [source, profile.get_file()]
+	gestures.settle(delta)
+	if _hand_log:
+		_hand_log.note(gestures, seen, sources, delta)
+
+
+func _trigger(i: int) -> bool:
+	return gestures.on("trigger", i) if gestures.bare[i] else hands[i].is_button_pressed("trigger_click")
+
+
 func _pointers() -> void:
 	var states: Array[Dictionary] = []
-	for c in hands:
+	for i in 2:
+		var c := hands[i]
 		states.append({"active": xr != null and ui_open and c.get_is_active(),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
-			"pressed": c.is_button_pressed("trigger_click"), "scroll": c.get_vector2("primary").y})
+			"pressed": _trigger(i), "scroll": 0.0 if gestures.bare[i] else c.get_vector2("primary").y, "touch": false})
+		var was := _poke[i]
+		_poke[i] = 0
+		if not states[i].active or not gestures.bare[i]:
+			continue
+		for target: Panel3D in menu.targets():
+			var near := target.poke(gestures.tips[i], was)
+			if near > 0:
+				_poke[i] = near
+				var out := target.global_basis.z.normalized()
+				states[i] = {"active": true, "from": gestures.tips[i] + out * 0.1, "dir": -out, "pressed": near == 2, "scroll": 0.0, "touch": true}
+				if _poke[1 - i] < 2:
+					_lead = i
+				break
 	if xr == null and ui_open and _mouse.x >= 0.0:
 		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
-			"pressed": _mouse_down or _mouse_press > 0, "scroll": float(signi(_wheel))}
+			"pressed": _mouse_down or _mouse_press > 0, "scroll": float(signi(_wheel)), "touch": false}
 		_mouse_press = maxi(_mouse_press - 1, 0)
 		_wheel -= signi(_wheel)
 	_point_with(states)
@@ -607,7 +701,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 	for i in 2:
 		_was_pressed[i] = states[i].active and states[i].pressed
 		var h := states[i]
-		rays[i].visible = h.active and i == _lead and (xr != null or _mouse.x < 0.0)
+		rays[i].visible = h.active and i == _lead and not h.get("touch", false) and (xr != null or _mouse.x < 0.0)
 		dots[i].visible = false
 		if not h.active or i != _lead:
 			continue
@@ -993,8 +1087,8 @@ func _auto_hide(delta: float) -> void:
 		return
 	var down := 0
 	for c in hands:
-		if visuals.holding(hands.find(c)):
-			continue  # a ball in each hand is no gesture
+		if visuals.holding(hands.find(c)) or gestures.bare[hands.find(c)]:
+			continue  # a ball in each hand is no gesture, and two fists only hold
 		if c.get_is_active() and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
 			down += 1
 	_menu_gesture(delta, down)
@@ -1013,6 +1107,16 @@ func _menu_gesture(delta: float, down: int) -> void:
 
 func _test_menu() -> void:
 	set_process(false)
+	var walk := func(leash: float, head: Vector3) -> Vector3:
+		var at := Vector3(0, 1.6, 0)
+		for n in 450:
+			at = _centre(at, head, leash, 1.0 / 90.0)
+		return at
+	var near := Vector3(1.2, 1.3, -0.8)
+	print("MENUTEST %s: Stehen: Bild bleibt im Raum, Sitzen: es kommt mit" % ["ok" if walk.call(2.0, near) == Vector3(0, 1.6, 0)
+		and (walk.call(0.0, near) as Vector3).distance_to(near) < 0.01 else "FEHLER"])
+	var far := (walk.call(2.0, Vector3(5, 1.6, 0)) as Vector3).distance_to(Vector3(5, 1.6, 0))
+	print("MENUTEST %s: weit weggegangen: Mitte %.2f m entfernt" % ["ok" if absf(far - 2.0) < 0.05 else "FEHLER", far])
 	var play := func(down: int, seconds: float) -> void:
 		for i in int(seconds * 90.0):
 			if not ui_open:
@@ -1081,15 +1185,19 @@ func _reach_in(delta: float) -> void:
 		var live := xr != null and hands[i].get_is_active() and not ui_open
 		var from := hands[i].global_position
 		var to := from - hands[i].global_basis.z.normalized() * 4.5
-		var grab := hands[i].get_float("trigger")
-		if hands[i].is_button_pressed("trigger_click"):
-			grab = 1.0
+		var grab := 1.0 if _trigger(i) else (0.0 if gestures.bare[i] else hands[i].get_float("trigger"))
 		if xr == null and i == 1 and OS.has_environment("KR_HAND"):  # a swiping robot arm for tests
 			var a := sin(Time.get_ticks_msec() * 0.0035) * 0.8
 			live = true
 			from = camera.global_position + Vector3(0.2, -0.3, -0.3)
 			to = from + Vector3(sin(a), 0.05, -cos(a)) * 4.5
 			grab = float(OS.get_environment("KR_HAND"))
+		if xr == null and OS.has_environment("KR_SPREAD"):  # two robot hands: how far apart, how far ahead, how tilted
+			var v := OS.get_environment("KR_SPREAD").split_floats(",")
+			live = true
+			from = camera.global_position + Vector3(0, -0.2, -v[1]) + Vector3(v[0] * (i - 0.5), v[2] * (i - 0.5), 0)
+			to = from + Vector3(0, 0, -4.5)
+			grab = 0.0
 		if xr == null and i == 1 and OS.has_environment("KR_THROW"):  # blows up a ball, takes it and throws it
 			var t := fposmod(Time.get_ticks_msec() * 0.001, 6.0)
 			var swing := smoothstep(3.0, 3.35, t)
@@ -1123,7 +1231,7 @@ func _grips(delta: float) -> void:
 	var pull: Array[float] = [0.0, 0.0]
 	for i in 2:
 		if xr and hands[i].get_is_active():
-			pull[i] = 1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip")
+			pull[i] = float(gestures.on("grab", i)) if gestures.bare[i] else (1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip"))
 	var now := hands[_grip_hand].global_transform
 	var moved := 0.0
 	if _grip_wait >= 0.0:
@@ -1132,7 +1240,7 @@ func _grips(delta: float) -> void:
 	var before := _held
 	var was := _grip.duplicate()
 	# Someone who has just turned something wants to take hold again, not to move on.
-	if _squeezed(delta, pull, moved) and _since_grab > 1.2:
+	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand]:
 		_log_event("Weiter durch kurzen Griffdruck")
 		_travel(1)
 		hands[_grip_hand].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
@@ -1213,8 +1321,8 @@ func _squeezed(delta: float, pull: Array[float], moved := 0.0) -> bool:
 
 func _sticks() -> void:
 	var x := 0.0
-	for c in hands:
-		var v := c.get_vector2("primary").x
+	for i in 2:
+		var v := 0.0 if gestures.bare[i] else hands[i].get_vector2("primary").x
 		x = v if absf(v) > absf(x) else x
 	if absf(x) < 0.4:
 		_stick_ready = true
@@ -1398,6 +1506,9 @@ func _shoot() -> void:
 	var out := ProjectSettings.globalize_path("res://").path_join("../shots")
 	if OS.has_environment("SHOT_DIR"):
 		out = OS.get_environment("SHOT_DIR")
+	if OS.has_environment("KR_HEAD"):  # somebody who has walked away from the middle
+		var v := OS.get_environment("KR_HEAD").split_floats(",")
+		camera.position += Vector3(v[0], v[1], v[2])
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(out)
 	for i in visuals.names.size():
@@ -1605,7 +1716,24 @@ func _test_clicks() -> void:
 	expect.call("Raytracing umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
 	await click.call(menu.leaf, middle.call(ruler[4]))
 	expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
+	await click.call(menu.leaf, middle.call(ruler[5]))
+	expect.call("Haltung: Sitzen", not _standing and not menu.standing)
+	await click.call(menu.leaf, middle.call(ruler[5]))
+	expect.call("Haltung: Stehen", _standing)
 	await click.call(menu.leaf, middle.call(ruler[6]))
+	await wait.call()
+	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	ruler = keys.call()
+	await click.call(menu.leaf, middle.call(ruler[-2]))
+	await wait.call()
+	expect.call("Handgesten passen aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	ruler = keys.call()
+	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap"}
+	await click.call(menu.leaf, middle.call(ruler[-2]))
+	expect.call("Geste abgeschaltet, dann die nächste freie", gestures.uses.next == "")
+	await click.call(menu.leaf, middle.call(ruler[-2]))
+	expect.call("Ringfinger", gestures.uses.next == "ring")
+	await click.call(menu.leaf, middle.call(ruler[-1]))
 	expect.call("Beenden", done[-1] == "beenden")
 	dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
 		return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)

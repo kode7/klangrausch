@@ -15,11 +15,13 @@ signal offset_moved(by: float)
 signal level_set(i: int)
 signal traced_set(on: bool)
 signal quit_pressed
+signal gesture_changed(action: String)
+signal standing_set(on: bool)
 signal touched  # the pointer reached something new
 
 const W := 1180
 const DOCK := 128
-const LEAF := 640
+const LEAF := 720
 const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
@@ -42,6 +44,8 @@ var track := -1
 var quit_asked := false
 var level := 1  # effect strength
 var traced := false
+var gestures: Gestures
+var standing := true  # see _centre in main.gd
 
 var section := -1
 var _wanted := -1
@@ -631,9 +635,17 @@ func _settings() -> Control:
 		null, func() -> void: level_set.emit((level + 1) % 3)))
 	col.add_child(_setting("Raytracing", func() -> String: return "An – Lichtrenner, Metaballs, Funkenflug" if traced else "Aus",
 		null, func() -> void: traced_set.emit(not traced)))
+	col.add_child(_setting("Haltung", func() -> String: return "Stehen, 6 DOF – im Raum bewegen" if standing else "Sitzen, 3 DOF – das Bild bleibt bei dir",
+		null, func() -> void: standing_set.emit(not standing)))
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)
+	var deeds := UI.column(0)
+	for a: Array in Gestures.ACTIONS:
+		deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0]), false, 54.0))
+	var by_hand := _fold(UI.inset(deeds, 24, 6))
+	col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
+	col.add_child(by_hand)
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return col
@@ -642,30 +654,31 @@ func _settings() -> Control:
 ## What the hands can do while the menu is closed.
 func _help() -> Control:
 	const LINES := [["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
-		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["Beide Griffe eine Sekunde", "Menü"]]
+		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["Beide Griffe eine Sekunde", "Menü"],
+		["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]
 	var sheet := Control.new()
-	sheet.custom_minimum_size = Vector2(200, LINES.size() * 40.0 + 6.0)
+	sheet.custom_minimum_size = Vector2(200, LINES.size() * 36.0 + 6.0)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.draw.connect(func() -> void:
 		for i in LINES.size():
-			Look.now.write(sheet, Vector2(20, 30 + i * 40), LINES[i][0], 23, Look.now.ink, Look.now.text)
-			Look.now.write(sheet, Vector2(350, 30 + i * 40), LINES[i][1], 23, Look.now.dim, Look.now.text))
+			Look.now.write(sheet, Vector2(20, 28 + i * 36), LINES[i][0], 23, Look.now.ink, Look.now.text)
+			Look.now.write(sheet, Vector2(390, 28 + i * 36), LINES[i][1], 23, Look.now.dim, Look.now.text))
 	return sheet
 
 
-func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false) -> UI.Tap:
-	var k := _key(Vector2(200, 76), func(k: UI.Tap) -> void:
+func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 60.0) -> UI.Tap:
+	var k := _key(Vector2(200, high), func(k: UI.Tap) -> void:
 		var look := Look.now
 		look.fill(k, Rect2(0, 4, k.size.x, k.size.y - 8), Color(look.tile_hot, k.heat), 12.0)
 		if fold:
 			k.draw_rect(Rect2(14, k.size.y - 1, k.size.x - 28, 1), look.faint)
 		var warn := quits and quit_asked
-		look.write(k, Vector2(20, 48), text, 27, look.lit if warn else look.ink, look.strong if warn else look.text)
-		look.write(k, Vector2(k.size.x - 640, 47), value.call(), 23, look.lit if warn else look.dim, look.text, 570.0,
+		look.write(k, Vector2(20, high * 0.5 + 10), text, 27, look.lit if warn else look.ink, look.strong if warn else look.text)
+		look.write(k, Vector2(k.size.x - 640, high * 0.5 + 9), value.call(), 23, look.lit if warn else look.dim, look.text, 570.0,
 			HORIZONTAL_ALIGNMENT_RIGHT)
 		if fold:
-			UI.chevron(k, Vector2(k.size.x - 34, 39), 9.0, look.dim.lerp(look.ink, k.heat), 1.0 if fold.open else 0.0))
+			UI.chevron(k, Vector2(k.size.x - 34, high * 0.5 + 1), 9.0, look.dim.lerp(look.ink, k.heat), 1.0 if fold.open else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.alive = true
 	k.pressed.connect(_swing.bind(fold) if fold else action)

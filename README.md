@@ -48,6 +48,22 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | B / Y | Menü ein-/ausblenden |
 | Beide Griff-Tasten 1 Sekunde halten | Verborgenes Menü öffnen |
 
+### Bloße Hände
+
+| Geste | Wirkung |
+| --- | --- |
+| Daumen und Zeigefinger kneifen | wie der Trigger |
+| Faust | greifen und drehen |
+| Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
+| Zweimal klatschen | Nächstes Visual |
+| Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
+
+Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten. Zeigt eine Handfläche zum Gesicht, löst nichts aus: Diese Haltung mit Kneifen öffnet das Menü von SteamVR. Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern.
+
+### Stehen und Sitzen
+
+*Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
+
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
 Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 
@@ -58,6 +74,7 @@ Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge 
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
+- `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
 - Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL
 
