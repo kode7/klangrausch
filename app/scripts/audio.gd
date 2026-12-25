@@ -1,11 +1,10 @@
 extends Node
 ## Plays local music and turns whichever source is active into shader inputs.
-## Sources: LOCAL (Godot audio bus), WEB (SoundCloud panel), SYSTEM (whatever the
-## Linux PC is playing), SYNTH (screenshots).
+## Sources: LOCAL (the bus "Music": files, Audius, radio) and SYNTH (screenshots).
 
 signal track_changed(title: String)
 
-enum Source { LOCAL, WEB, SYSTEM, SYNTH }
+enum Source { LOCAL, SYNTH }
 const BANDS := 64
 const WAVE := 128
 const MIN_HZ := 35.0
@@ -34,8 +33,6 @@ var offset := 0.0  # seconds the listener wants the visuals earlier
 var _ticks := 0
 var texture: ImageTexture
 var history: ImageTexture
-var web_live := false
-var system_live := false
 
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _capture: AudioEffectCapture
@@ -48,13 +45,7 @@ var _data := PackedByteArray()
 var _slow_bands := PackedFloat32Array()
 var calm := 0.0  # slow bass
 var _synth_gap := 60.0 / (float(OS.get_environment("KR_BPM")) if OS.has_environment("KR_BPM") else 120.0)
-var _web: Object
 var _synth_t := 0.0
-var _sys_spectrum: AudioEffectSpectrumAnalyzerInstance
-var _sys_player: AudioStreamPlayer
-var _sys_pipe: Dictionary = {}
-var _sys_tail := PackedByteArray()
-var _sys_silence := 0.0
 
 
 func _ready() -> void:
@@ -83,8 +74,6 @@ func _ready() -> void:
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
 		Image.create_from_data(BANDS, 128, false, Image.FORMAT_R8, _hist_data))
-	if Engine.has_singleton("KlangrauschAndroid"):
-		_web = Engine.get_singleton("KlangrauschAndroid")
 
 
 func music_dir() -> String:
@@ -96,7 +85,8 @@ func music_dir() -> String:
 func scan() -> void:
 	var playing := tracks[current] if current >= 0 and current < tracks.size() else ""
 	tracks = ["res://demo/klangrausch_demo.mp3"]
-	_scan_dir(music_dir(), 0)
+	if NetPlayer.program() == "":  # with ffmpeg there are radio and Audius instead
+		_scan_dir(music_dir(), 0)
 	current = tracks.find(playing)
 
 
@@ -181,64 +171,8 @@ func toggle() -> void:
 		play_index(maxi(current, 0))
 
 
-func use_web() -> void:
-	net.close()
-	player.stream_paused = player.playing or player.stream_paused
-	source = Source.WEB
-
-
-## Listens to the PC's own output, so any browser or player drives the visuals.
-## Samples only pass through a silent analysis bus; nothing is written to disk.
-func use_system() -> bool:
-	if _sys_pipe.is_empty() and not _start_capture():
-		return false
-	net.close()
-	player.stream_paused = player.playing or player.stream_paused
-	source = Source.SYSTEM
-	return true
-
-
-func _start_capture() -> bool:
-	var cmd := PackedStringArray(["parec", "--device=@DEFAULT_MONITOR@", "--format=float32le",
-		"--rate=48000", "--channels=1", "--latency-msec=15", "--client-name=Klangrausch"])
-	if OS.has_environment("KR_CAPTURE"):  # test hook: any command writing float32le mono 48 kHz
-		cmd = OS.get_environment("KR_CAPTURE").split(" ")
-	elif OS.get_name() != "Linux":
-		return false
-	_sys_pipe = OS.execute_with_pipe(cmd[0], cmd.slice(1), false)
-	if _sys_pipe.is_empty():
-		return false
-	if _sys_player == null:
-		AudioServer.add_bus()
-		var bus := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(bus, "System")
-		var analyzer := AudioEffectSpectrumAnalyzer.new()
-		analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_2048
-		analyzer.buffer_length = 0.1
-		AudioServer.add_bus_effect(bus, analyzer)
-		# The fader sits after the effects: analysed, but never heard twice.
-		AudioServer.set_bus_volume_db(bus, -80.0)
-		_sys_spectrum = AudioServer.get_bus_effect_instance(bus, 0)
-		var gen := AudioStreamGenerator.new()
-		gen.mix_rate = 48000
-		gen.buffer_length = 0.06
-		_sys_player = AudioStreamPlayer.new()
-		_sys_player.stream = gen
-		_sys_player.bus = "System"
-		add_child(_sys_player)
-	_sys_player.play()
-	return true
-
-
-func _stop_capture() -> void:
-	if not _sys_pipe.is_empty():
-		OS.kill(_sys_pipe["pid"])
-		_sys_pipe = {}
-
-
 func _exit_tree() -> void:
 	clock.finish()
-	_stop_capture()
 
 
 ## Sums that run on forever would keep a single broken number (NaN) forever, and everything
@@ -258,8 +192,6 @@ func _process(delta: float) -> void:
 	target.resize(BANDS)
 	match source:
 		Source.LOCAL: _read_local(target)
-		Source.WEB: _read_web(target)
-		Source.SYSTEM: _read_system(target, delta)
 		Source.SYNTH: _read_synth(target, delta)
 	energy = sane(energy, 0.0, "energy")
 	calm = sane(calm, 0.0, "calm")
@@ -312,9 +244,9 @@ func _count(delta: float) -> void:
 		clock.period = _synth_gap
 		clock.confidence = 1.0
 	else:
-		if not (system_live if source == Source.SYSTEM else sounding()):
+		if not sounding():
 			clock.reset()
-		clock.lead = offset + (0.02 if source == Source.SYSTEM else 0.0)
+		clock.lead = offset
 		clock.advance(delta)
 	clock.position = sane(clock.position, 0.0, "clock.position")
 	clock.confidence = sane(clock.confidence, 0.0, "clock.confidence")
@@ -382,66 +314,6 @@ func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerIn
 		var m := from.get_magnitude_for_frequency_range(lo, hi).length()
 		# Tilt: music carries far less energy per band towards the top.
 		target[i] = clampf((linear_to_db(m + 1e-7) + 62.0 + i * 0.3) / 56.0, 0.0, 1.0)
-
-
-func _read_system(target: PackedFloat32Array, delta: float) -> void:
-	if _sys_pipe.is_empty():
-		system_live = false
-		return
-	var pipe: FileAccess = _sys_pipe["stdio"]
-	var raw := _sys_tail
-	while true:
-		var part := pipe.get_buffer(16384)
-		raw.append_array(part)
-		if part.size() < 16384:
-			break
-	var whole := raw.size() - raw.size() % 4
-	_sys_tail = raw.slice(whole)
-	var samples := raw.slice(0, whole).to_float32_array()
-	var n := samples.size()
-	_sys_silence += delta
-	if n > 0:
-		clock.feed(samples, 48000.0)
-		var playback: AudioStreamGeneratorPlayback = _sys_player.get_stream_playback()
-		# Push only the newest samples: falling behind would delay the visuals.
-		var count := mini(n, playback.get_frames_available())
-		var frames := PackedVector2Array()
-		frames.resize(count)
-		var peak := 0.0
-		for i in count:
-			var s := samples[n - count + i]
-			if not is_finite(s):
-				s = sane(s, 0.0, "Ton")
-			peak = maxf(peak, absf(s))
-			frames[i] = Vector2(s, s)
-		playback.push_buffer(frames)
-		if peak > 0.0005:
-			_sys_silence = 0.0
-		if n >= WAVE * 4:
-			for i in WAVE:
-				wave[i] = clampf(samples[n - WAVE * 4 + i * 4] * 1.5, -1.0, 1.0)
-	system_live = _sys_silence < 1.0
-	if system_live:
-		_read_bands(target, _sys_spectrum)
-	else:
-		wave.fill(0.0)
-		if not OS.is_process_running(_sys_pipe["pid"]):
-			_sys_pipe = {}
-
-
-func _read_web(target: PackedFloat32Array) -> void:
-	web_live = false
-	if _web == null:
-		return
-	var f: PackedByteArray = _web.getAudioFrame()
-	if f.size() != BANDS + WAVE:
-		wave.fill(0.0)
-		return
-	web_live = true
-	for i in BANDS:
-		target[i] = f[i] / 255.0
-	for i in WAVE:
-		wave[i] = clampf((f[BANDS + i] - 128) / 90.0, -1.0, 1.0)
 
 
 func _read_synth(target: PackedFloat32Array, delta: float) -> void:

@@ -1,10 +1,6 @@
 #!/bin/bash
-# Tests internet radio on the gaming PC, outside VR, with a throwaway profile. Plays a few seconds of sound there.
+# Plays every radio station for a few seconds, silently. Runs on the Mac, needs ffmpeg and the net.
 cd "$(dirname "$0")/.."
-.tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/klangrausch.x86_64" 2>&1 | grep -E "SCRIPT|Parse|SHADER"
-cat build/linux/klangrausch.x86_64 | tools/pc.sh 'mkdir -p /tmp/krradio && cat > /tmp/krradio/krw && chmod +x /tmp/krradio/krw'
-tools/pc.sh 'export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DISPLAY=:1 SHOT_DIR=/tmp/krradio KR_PROFILE=qdradiotest; cd /tmp/krradio
-timeout 50 ./krw --display-driver x11 --xr-mode off --audio-driver Dummy --rendering-method forward_plus --resolution 1600x1000 -- --test-radio > log 2>&1 < /dev/null
-grep -E "RADIOTEST|SCRIPT|ERROR" log | grep -vE "dbus|vendors" | head -20; sleep 1; echo "Chromium-Reste: $(pgrep -fc "[u]ser-data-dir=.*qdradiotest")"'
-for n in radio; do tools/pc.sh "cat /tmp/krradio/$n.png" > shots/$n.png; done
-tools/pc.sh 'pkill -TERM -f "[u]ser-data-dir=.*qdradiotest"; rm -rf /tmp/krradio ~/.var/app/org.chromium.Chromium/data/qdradiotest'
+for part in 0,1,2,3 4,5,6,7 8,9,10,11; do
+  ONLY=$part timeout 100 .tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --xr-mode off --audio-driver Dummy -- --test-radio 2>&1 | grep -E "RADIOTEST|SCRIPT" &
+done; wait

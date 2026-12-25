@@ -4,7 +4,7 @@ extends Node3D
 ## music, visuals or settings. Only one thing is ever unfolded. It decides nothing itself:
 ## presses leave as signals, and main.gd keeps the state below up to date.
 
-signal picked(what: Dictionary)  # {"radio": i}, {"audius": i}, {"track": i}, {"pc": true} or {"web": true}
+signal picked(what: Dictionary)  # {"radio": i}, {"audius": i} or {"track": i}
 signal skipped(by: int)
 signal play_pressed
 signal hide_pressed
@@ -16,21 +16,17 @@ signal look_set(i: int)
 signal level_set(i: int)
 signal traced_set(on: bool)
 signal quit_pressed
-signal web_called(method: String, args: Array)
-signal web_closed
 signal touched  # the pointer reached something new
 
 const W := 1180
 const DOCK := 128
 const LEAF := 640
-const BAR := 410
 const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
 
 var dock := Panel3D.new()
 var leaf := Panel3D.new()
-var bar := Panel3D.new()
 var hinge := Node3D.new()
 
 # What main.gd keeps up to date.
@@ -44,10 +40,6 @@ var auto := true
 var radio := -1
 var audius: Audius
 var track := -1
-var on_pc := false
-var web_ready := false
-var pc_ready := false
-var web_status := ""
 var quit_asked := false
 var level := 1  # effect strength
 var traced := false
@@ -57,12 +49,10 @@ var _wanted := -1
 var _lid := 0.0  # 0 folded away, 1 upright
 var _here := 1.0  # the whole menu fading in and out
 var _leaving := false
-var _browsing := false
 var _dressing := false
 var _sheet: Control
 var _title: UI.Ticker
 var _seen: UI.Ticker
-var _status: UI.Ticker
 var _folds: Array[UI.Fold] = []
 var _marked := ""  # what the lists show as being played
 
@@ -70,25 +60,19 @@ var _marked := ""  # what the lists show as being played
 func _ready() -> void:
 	add_child(dock)
 	add_child(hinge)
-	add_child(bar)
 	hinge.add_child(leaf)
 	dock.setup(Vector2i(W, DOCK))
 	leaf.setup(Vector2i(W, LEAF))
-	bar.setup(Vector2i(W, BAR))
 	dock.position = Vector3(0, -0.53, 0.12)
 	dock.rotation.x = -0.36
 	hinge.position = Vector3(0, -0.355, 0.03)
-	bar.position = Vector3(0, -0.84, 0.36)
-	bar.rotation.x = -0.5
 	leaf.fade = 0.0
-	bar.visible = false
 	dress()
 
 
 ## Builds everything anew in the current look.
 func dress() -> void:
 	dock.fill(_dock())
-	bar.fill(_bar())
 	if section >= 0:
 		_dressing = true  # the choice of looks stays open while one is tried
 		_unfold(section)
@@ -96,7 +80,7 @@ func dress() -> void:
 
 
 func targets() -> Array[Node3D]:
-	return [leaf, dock, bar]
+	return [leaf, dock]
 
 
 ## Fades in, or away. The dock always comes back alone.
@@ -105,13 +89,6 @@ func appear(on: bool) -> void:
 	if on:
 		visible = true
 		_here = 0.0
-
-
-func browse(on: bool) -> void:
-	_browsing = on
-	if on:
-		_wanted = -1
-	bar.fade = 1.0 if on else 0.0
 
 
 func choose(i: int) -> void:
@@ -135,11 +112,9 @@ func _process(delta: float) -> void:
 	var up := 1.0 - x * x * x * (1.0 + 1.6 * _lid) if _wanted >= 0 else 1.0 - x * x
 	hinge.rotation.x = lerpf(-1.45, -0.06, up)
 	var soft := _here * _here * (3.0 - 2.0 * _here)
-	dock.fade = soft if not _browsing else 0.0
+	dock.fade = soft
 	dock.scale = Vector3.ONE * lerpf(0.94, 1.0, soft)
 	leaf.fade = soft * smoothstep(0.05, 0.6, _lid)
-	if _browsing:
-		bar.fade = soft
 	if section >= 0 and _sheet:
 		var goal := _sheet.get_combined_minimum_size().y
 		_sheet.size = Vector2(W, goal)
@@ -153,7 +128,6 @@ func _process(delta: float) -> void:
 			(k as Control).queue_redraw()
 	_title.text = title if over == "" else "%s  ·  %s" % [over, title]
 	_seen.text = Visuals.NAMES[shown] if shown >= 0 else ""
-	_status.text = web_status
 
 
 ## Key with haptics: the hand feels each one the pointer reaches.
@@ -280,24 +254,18 @@ func _music() -> Control:
 	var col := UI.column(0)
 	var chips := UI.row(12)
 	col.add_child(chips)
-	if Radio.available() or OS.has_environment("KR_UI"):
+	if Radio.available():
 		var stations := _fold(_radio_list(), radio >= 0)
 		chips.add_child(_chip("radio", "Radio", "%d Sender" % Radio.STATIONS.size(), stations, func() -> bool: return radio >= 0))
-	if Audius.available() or OS.has_environment("KR_UI"):
+	if Audius.available():
 		var net := _fold(UI.inset(AudiusShelf.new(self), 0, 14), not audius.current.is_empty())
 		var chip := _chip("wave", "Audius", "Charts, Suche", net, func() -> bool: return not audius.current.is_empty())
 		chip.pressed.connect(audius.wake)
 		chips.add_child(chip)
-	var own := _fold(_track_list(), radio < 0 and track >= 0 and not on_pc and Audio.tracks.size() > 1)
-	var n := Audio.tracks.size()
-	chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, own,
-		func() -> bool: return radio < 0 and track >= 0 and not on_pc))
-	if pc_ready:
-		chips.add_child(_chip("speaker", "PC-Ton", "hört mit", null, func() -> bool: return radio < 0 and on_pc,
-			picked.emit.bind({"pc": true})))
-	if web_ready:
-		chips.add_child(_chip("cloud", "SoundCloud", "Webseite", null, func() -> bool: return false,
-			picked.emit.bind({"web": true})))
+	if _folds.is_empty():  # the headset alone has no ffmpeg, there it is files
+		var own := _fold(_track_list(), track >= 0 and Audio.tracks.size() > 1)
+		var n := Audio.tracks.size()
+		chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, own, func() -> bool: return track >= 0))
 	for f in _folds:
 		col.add_child(f)
 	return col
@@ -349,7 +317,7 @@ func _track_list() -> Control:
 	var grid := _grid()
 	for i in Audio.tracks.size():
 		grid.add_child(_entry(i, Audio.title_of(Audio.tracks[i]), "", func() -> bool:
-			return radio < 0 and not on_pc and track == i, picked.emit.bind({"track": i})))
+			return track == i, picked.emit.bind({"track": i})))
 	var col := UI.column(8)
 	if Audio.tracks.size() > 12:
 		var roll := ScrollContainer.new()
@@ -817,22 +785,3 @@ func _step_key(what: String, by: float) -> UI.Tap:
 		else:
 			k.draw_circle(c, 32.0, look.tile.lerp(look.tile_hot, k.heat), true, -1.0, true)
 		UI.symbol(k, what, c, 13.0, look.ink), offset_moved.emit.bind(by))
-
-
-# --- Keys below the web page --------------------------------------------------------------
-
-func _bar() -> Control:
-	var col := UI.column(8)
-	var top := UI.row(8)
-	top.add_child(UI.word_key("Zurück", Vector2(110, 56), web_called.emit.bind("goBack", [])))
-	top.add_child(UI.word_key("Start", Vector2(100, 56), web_called.emit.bind("loadUrl", [Browser.SOUNDCLOUD])))
-	top.add_child(UI.word_key("Neu laden", Vector2(140, 56), web_called.emit.bind("reload", [])))
-	_status = UI.Ticker.new(Vector2(200, 56), 22)
-	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_status)
-	top.add_child(UI.word_key("Menü", Vector2(110, 56), web_closed.emit))
-	top.add_child(UI.word_key("Ausblenden", Vector2(160, 56), hide_pressed.emit))
-	col.add_child(top)
-	col.add_child(UI.keyboard(func(t: String) -> void: web_called.emit("typeText", [t])))
-	var m := UI.inset(col, 26, 22)
-	return m

@@ -15,7 +15,4 @@ rm -f "$KR_QUIT_FILE"
 trap 'touch "$KR_QUIT_FILE"' TERM INT HUP
 ./klangrausch.x86_64 --display-driver x11 --rendering-method forward_plus "$@" > klangrausch.log 2>&1 &
 while kill -0 $! 2>/dev/null; do wait $!; done
-pkill -TERM -f "[c]omment=klangrausch-radio"
-# Only Klangrausch's own hidden browser, in case the app could not close it itself.
-pkill -TERM -f "[u]ser-data-dir=$HOME/.var/app/org.chromium.Chromium/data/klangrausch"
 rm -f "$KR_QUIT_FILE"

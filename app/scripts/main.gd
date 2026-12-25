@@ -14,14 +14,10 @@ var rays: Array[MeshInstance3D] = []
 var dots: Array[MeshInstance3D] = []
 var visuals := Visuals.new()
 var menu := Menu.new()
-var browser := Browser.new()
 var radio := Radio.new()
 var audius := Audius.new()
 var ui_root := Node3D.new()
-var ui_open := true:
-	set(v):
-		ui_open = v
-		browser.visible = v and menu.bar.visible  # the page and its sound keep running
+var ui_open := true
 var xr: XRInterface
 
 var _cfg := ConfigFile.new()
@@ -101,12 +97,9 @@ func _ready() -> void:
 	Look.wear(_cfg.get_value("menue", "stil", 0))
 	origin.add_child(ui_root)
 	ui_root.add_child(menu)
-	ui_root.add_child(browser)
 	_make_hands()
 	_wire_menu()
-	Audio.track_changed.connect(func(t: String) -> void:
-		_track_title = t
-		browser.call_web("pauseMedia"))
+	Audio.track_changed.connect(func(t: String) -> void: _track_title = t)
 
 	xr = XRServer.find_interface("OpenXR")
 	if xr and xr.is_initialized():
@@ -133,9 +126,7 @@ func _ready() -> void:
 	var opening := Intro.wanted() and shots.is_empty()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots:
 		_first_visual()
-	if "--test-system" in shots:
-		_test_system.call_deferred()
-	elif "--test-quit" in shots:
+	if "--test-quit" in shots:
 		_test_quit.call_deferred()
 	elif "--test-blend" in shots:
 		_test_blend.call_deferred()
@@ -147,8 +138,6 @@ func _ready() -> void:
 		_test_audius.call_deferred()
 	elif "--test-pointer" in shots:
 		_test_pointer.call_deferred()
-	elif "--test-web" in shots:
-		_test_web.call_deferred()
 	elif "--test-clicks" in shots:
 		_test_clicks.call_deferred()
 	elif "--test-ui" in shots:
@@ -276,15 +265,11 @@ func _overlay(color: Color) -> StandardMaterial3D:
 func _wire_menu() -> void:
 	menu.audius = audius
 	menu.visuals_count = visuals.count()
-	menu.pc_ready = _hears_system()
-	menu.web_ready = Engine.has_singleton("KlangrauschAndroid") or _hears_system()
 	menu.picked.connect(_pick)
 	menu.skipped.connect(_skip)
 	menu.play_pressed.connect(_toggle_play)
 	menu.hide_pressed.connect(_toggle_menu)
 	menu.quit_pressed.connect(_ask_quit)
-	menu.web_closed.connect(_close_browser)
-	menu.web_called.connect(func(method: String, args: Array) -> void: browser.call_web(method, args))
 	menu.visual_picked.connect(func(i: int) -> void:
 		_auto_clock = 0.0
 		if i not in _line and visuals.shown() in _line:
@@ -372,107 +357,40 @@ func _inform() -> void:
 	menu.auto = _auto
 	menu.radio = radio.current
 	menu.track = Audio.current
-	menu.on_pc = Audio.source == Audio.Source.SYSTEM
-	menu.playing = true
 	if not audius.current.is_empty():
 		menu.playing = Audio.net.sounding()
 		menu.over = audius.current.artist
 		menu.title = audius.title()
-	elif menu.on_pc and radio.current >= 0:
+	elif radio.current >= 0:
 		menu.playing = radio.playing()
 		menu.over = (Radio.STATIONS[radio.current][0] as String).get_slice(" · ", 0) + ("" if menu.playing else "  ·  Pause")
 		menu.title = radio.song if radio.song != "" else "Livestream"
-	elif menu.on_pc or Audio.source == Audio.Source.WEB:
-		menu.playing = Audio.system_live or Audio.web_live
-		menu.over = "SoundCloud" if browser.started() else "PC-Ton"
-		menu.title = browser.status() if browser.started() else \
-			"Visuals folgen der Musik" if menu.playing else "Gerade still"
 	else:
 		menu.playing = Audio.sounding()
 		menu.over = ""
 		menu.title = _track_title if _track_title != "" else "Nichts ausgewählt"
-	if menu.bar.visible:
-		menu.web_status = "%s  ·  %s" % ["Visuals folgen der Musik" if Audio.web_live or Audio.system_live
-			else "Warte auf Musik", browser.status()]
 
 
 func _pick(what: Dictionary) -> void:
 	if what.has("audius"):
-		_close_browser()
-		browser.call_web("pauseMedia")
-		radio.stop()
-		radio.current = -1
+		radio.leave()
 		audius.play(what.audius)
-		return
-	audius.leave()
-	if what.has("radio"):
-		_play_radio(what.radio)
-	elif what.has("pc"):
-		_use_pc_sound()
-	elif what.has("web"):
-		_open_browser()
+	elif what.has("radio"):
+		audius.leave()
+		radio.play(what.radio)
 	elif what.has("track"):
-		_close_browser()
-		radio.stop()
-		radio.current = -1
+		audius.leave()
+		radio.leave()
 		Audio.play_index(what.track)
-
-
-func _play_radio(i: int) -> void:
-	_close_browser()
-	browser.call_web("pauseMedia")
-	_use_system()
-	radio.play(i)
 
 
 func _skip(by: int) -> void:
 	if not audius.current.is_empty():
 		audius.step(by)
 	elif radio.current >= 0:
-		_play_radio(radio.current + by)
+		radio.play(radio.current + by)
 	else:
 		Audio.next(by)
-
-
-func _hears_system() -> bool:
-	return OS.get_name() == "Linux" or OS.has_environment("KR_CAPTURE")
-
-
-func _use_pc_sound() -> void:
-	radio.stop()
-	radio.current = -1
-	_use_system()
-
-
-func _use_system() -> void:
-	if not Audio.use_system():
-		_track_title = "PC-Ton nicht verfügbar (parec fehlt)"
-
-
-func _open_browser(url := Browser.SOUNDCLOUD) -> void:
-	radio.stop()
-	radio.current = -1
-	if WebDesktop.installed():
-		_use_system()  # Chromium plays through the PC, so the visuals hear it there
-		menu.browse(true)
-		browser.open(url)
-		return
-	if _hears_system():
-		_use_system()
-		# SteamOS ships no browser; Steam's own one is also reachable from inside VR.
-		if OS.create_process("steam", ["steam://openurl/https://soundcloud.com/discover"]) < 0:
-			OS.shell_open("https://soundcloud.com/discover")
-		return
-	Audio.use_web()
-	menu.browse(true)
-	browser.open()
-
-
-func _close_browser() -> void:
-	browser.visible = false
-	menu.browse(false)
-	if Audio.source == Audio.Source.WEB and not Audio.web_live:
-		Audio.source = Audio.Source.LOCAL
 
 
 func _toggle_play() -> void:
@@ -482,9 +400,7 @@ func _toggle_play() -> void:
 		if radio.playing():
 			radio.stop()
 		else:
-			_play_radio(radio.current)
-	elif Audio.source == Audio.Source.WEB or (Audio.source == Audio.Source.SYSTEM and browser.started()):
-		browser.call_web("togglePlay")
+			radio.play(radio.current)
 	else:
 		Audio.toggle()
 
@@ -515,11 +431,10 @@ func _place_ui() -> void:
 		if level.angle_to(up) < deg_to_rad(25.0):
 			up = level
 	var room := Basis.looking_at(fwd, up)
-	for p: Panel3D in [menu.dock, menu.leaf, menu.bar]:
+	for p: Panel3D in [menu.dock, menu.leaf]:
 		p.pane.set_shader_parameter("room", room)
 	var facing := room * Basis(Vector3.RIGHT, deg_to_rad(-6.0))
 	ui_root.global_transform = Transform3D(facing, camera.global_position - facing.z * 1.7)
-	browser.position = Vector3(0, 0.22, 0)
 
 
 func _on_button(action: String) -> void:
@@ -664,7 +579,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 		if not h.active or i != _lead:
 			continue
 		var hit := -1.0
-		for target: Node3D in menu.targets() + [browser]:
+		for target: Node3D in menu.targets():
 			if hit > 0.0:
 				target.leave()
 				continue
@@ -707,36 +622,48 @@ func _test_blend() -> void:
 	get_tree().quit()
 
 
-func _radio_streams() -> int:
-	var o := []
-	OS.execute("pactl", ["list", "sink-inputs"], o)
-	return str(o[0]).count("application.name = \"Klangrausch Radio\"")
-
-
+## Plays real stations: sound, song title, pause, a broken connection, and leaving.
 func _test_radio() -> void:
 	_auto = false
-	_place_ui()
-	var snap := func(n: String) -> void:
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [OS.get_environment("SHOT_DIR"), n])
-	for i: int in [0, 7]:
+	_frozen = true
+	var net := Audio.net
+	var expect := func(what: String, good: bool) -> void:
+		print("RADIOTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	var pause := func(seconds: float) -> void: await get_tree().create_timer(seconds).timeout
+	var sounds := func() -> float:  # seconds until something is heard
+		var t := Time.get_ticks_msec()
+		while (net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 15000:
+			await get_tree().process_frame
+		return (Time.get_ticks_msec() - t) / 1000.0
+	var stations: Array = range(Radio.STATIONS.size())
+	if OS.has_environment("ONLY"):
+		stations = Array(OS.get_environment("ONLY").split(",")).map(func(s: String) -> int: return int(s))
+	for i: int in stations:
 		_pick({"radio": i})
-		var live := 0
-		var beats := Audio.beat_count
-		for k in 14:
-			await get_tree().create_timer(0.5).timeout
-			live += int(Audio.system_live)
-		print("RADIOTEST %s: Ton in %d von 14, beats=%d, energy=%.2f" % [radio.title(), live, Audio.beat_count - beats, Audio.energy])
-	await snap.call("radio")
+		var first: float = await sounds.call()
+		var skips: int = net._out.get_skips()
+		await pause.call(4.0)
+		_inform()
+		expect.call("%s: Ton nach %.1f s, Lücken %d, energy=%.2f" % [radio.title(), first, net._out.get_skips() - skips, Audio.energy],
+			first < 12.0 and menu.playing and menu.over != "" and net._out.get_skips() == skips)
 	_toggle_play()
-	await get_tree().create_timer(2.0).timeout
-	print("RADIOTEST Pause: Tonströme=%d" % _radio_streams())
+	await pause.call(0.5)
+	_inform()
+	var silent: bool = not net.is_open() and not menu.playing and radio.current == stations[-1]
 	_toggle_play()
-	await get_tree().create_timer(4.0).timeout
-	print("RADIOTEST weiter: Tonströme=%d, %s" % [_radio_streams(), radio.title()])
+	await sounds.call()
+	expect.call("Pause trennt, Play verbindet wieder", silent and net.sounding() and radio.playing())
+	OS.execute("kill", ["-9", str(net._pipe.pid)])
+	var t0 := Time.get_ticks_msec()
+	while net._tries == 0 and Time.get_ticks_msec() - t0 < 6000:
+		await get_tree().process_frame
+	await sounds.call()
+	await pause.call(1.0)
+	expect.call("Verbindung gekappt: läuft nach %.1f s wieder" % ((Time.get_ticks_msec() - t0) / 1000.0), net.sounding() and Audio.bass + Audio.mid > 0.02)
 	_pick({"track": 0})
-	await get_tree().create_timer(1.0).timeout
-	print("RADIOTEST eigene Musik gewählt: Tonströme=%d" % _radio_streams())
+	await pause.call(0.5)
+	_inform()
+	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not net.is_open() and radio.current < 0 and Audio.player.playing)
 	get_tree().quit()
 
 
@@ -766,7 +693,16 @@ func _test_mouse() -> void:
 	await move.call(menu.dock, keys.call(menu.dock)[3])
 	await press.call(MOUSE_BUTTON_LEFT)
 	print("MAUSTEST %s: Musik geöffnet" % ["ok" if menu.section == 0 else "FEHLER"])
-	await move.call(menu.leaf, keys.call(menu.leaf)[int(Radio.available() or OS.has_environment("KR_UI"))])
+	if not Audius.available():  # as on the headset alone
+		await move.call(menu.leaf, keys.call(menu.leaf)[0])
+		await press.call(MOUSE_BUTTON_LEFT)
+		await move.call(menu.leaf, keys.call(menu.leaf)[1])
+		await press.call(MOUSE_BUTTON_LEFT)
+		print("MAUSTEST %s: ohne ffmpeg nur eigene Musik, %d Titel, spielt %d" % ["ok" if menu._folds.size() == 1 and Audio.current == 0 else "FEHLER",
+			Audio.tracks.size(), Audio.current])
+		get_tree().quit()
+		return
+	await move.call(menu.leaf, keys.call(menu.leaf)[1])
 	await press.call(MOUSE_BUTTON_LEFT)
 	print("MAUSTEST %s: Audius geöffnet, %d Titel" % ["ok" if audius.list.size() > 0 else "FEHLER", audius.list.size()])
 	var shown: Array[Node] = keys.call(menu.leaf)
@@ -839,17 +775,27 @@ func _test_audius() -> void:
 	_toggle_play()
 	await pause.call(2.0)
 	expect.call("Pause hält die Stelle, danach %+.1f s" % (net.position() - from), still and absf(net.position() - from - 2.0) < 0.4)
+	# A server that delivers nothing for eight seconds, and then a connection that breaks.
+	from = net.position()
+	skips = net._out.get_skips()
+	var kept := net._seconds(net._stored)
+	OS.execute("kill", ["-STOP", str(net._pipe.pid)])
+	await pause.call(8.0)
+	OS.execute("kill", ["-CONT", str(net._pipe.pid)])
+	expect.call("8 s Aussetzer: Vorrat %.0f s, gespielt %+.1f s, Lücken %d" % [kept, net.position() - from, net._out.get_skips() - skips],
+		kept > 25.0 and absf(net.position() - from - 8.0) < 0.8 and net._out.get_skips() == skips)
 	from = net.position()
 	OS.execute("kill", ["-9", str(net._pipe.pid)])
 	await pause.call(5.0)
-	expect.call("Verbindung gekappt: läuft weiter bei %+.1f s, Versuch %d" % [net.position() - from, net._tries],
-		net.sounding() and net.position() > from + 0.5 and net.position() < from + 6.0)
-	net._launch(audius.current.seconds - 3.0)
+	expect.call("Verbindung gekappt: gespielt %+.1f s, Lücken %d, neu verbunden %s" % [net.position() - from, net._out.get_skips() - skips, not net._pipe.is_empty()],
+		absf(net.position() - from - 5.0) < 0.8 and net._out.get_skips() == skips and not net._pipe.is_empty())
+	net.open(Audius.API + str(audius.current.id) + "/stream?" + Audius.APP, audius.current.seconds, audius.current.seconds - 3.0)
 	var before: String = audius.current.id
 	var t0 := Time.get_ticks_msec()
-	while audius.current.id == before and Time.get_ticks_msec() - t0 < 20000:
+	while audius.current.id == before and Time.get_ticks_msec() - t0 < 30000:  # ffmpeg first reads all 14 minutes
 		await get_tree().process_frame
-	expect.call("Titel zu Ende, nächster läuft: %s" % audius.title(), audius.current.id != before and audius._at == 1)
+	expect.call("Titel zu Ende nach %.1f s, nächster läuft: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, audius.title()],
+		audius.current.id != before and audius._at == 1)
 	await sounds.call()
 	_skip(-1)
 	expect.call("Zurück zum ersten", audius._at == 0 and audius.current.id == before)
@@ -872,39 +818,30 @@ func _test_audius() -> void:
 	get_tree().quit()
 
 
-## Stands in for the web page and writes down what reaches it.
-class FakeWeb:
-	extends RefCounted
-	var log: Array[String] = []
-	func touch(action: int, _x: float, _y: float) -> void:
-		if action != 2:
-			log.append(["druck", "los", "", "abbruch"][action])
-	func scroll(_x: float, _y: float, _a: float) -> void: pass
-	func typeText(t: String) -> void: log.append("taste " + t)
-	func getTitle() -> String: return ""
-
-
 ## One click must arrive as one click, whatever the other hand is pointing at.
 func _test_pointer() -> void:
 	set_process(false)
+	_frozen = true
 	_place_ui()
-	menu.browse(true)
-	browser.visible = true
-	browser._started = true
-	await get_tree().create_timer(0.6).timeout
+	menu.choose(2)
+	await get_tree().create_timer(1.2).timeout
 	var eye := camera.global_position
 	var ray := func(at: Vector3, pressed: bool) -> Dictionary:
 		return {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": pressed, "scroll": 0.0}
-	var page := browser.global_transform * Vector3(0.3, 0.2, 0)
-	var other := browser.global_transform * Vector3(-0.4, 0.1, 0)
+	var log: Array[String] = []
+	var spot := func(panel: Panel3D, n: int, name: String) -> Vector3:
+		var k := panel._content.find_children("*", "BaseButton", true, false).filter(func(b: Node) -> bool: return (b as Control).is_visible_in_tree())[n] as BaseButton
+		k.button_down.connect(func() -> void: log.append(name + " druck"))
+		k.pressed.connect(func() -> void: log.append(name + " klick"))
+		var at := k.get_global_rect().get_center()
+		return panel.global_transform * (Vector3(at.x - panel._px.x * 0.5, panel._px.y - at.y, 0) * Panel3D.METRES)
+	var play: Vector3 = spot.call(menu.dock, 1, "Play")
+	var key: Vector3 = spot.call(menu.leaf, 2, "Stärke")  # folds nothing open, so it stays where it is
 	var away := eye + Vector3(-3, -2, -1)
-	var key := menu.bar.global_transform * Vector3(-0.1, 0.2, 0)
-	for case: Array in [["Seite, andere Hand weg", page, away, ["druck", "los"]],
-			["Seite, andere Hand auch drauf", page, other, ["druck", "los"]],
-			["Taste, andere Hand weg", key, away, 1], ["Taste, andere Hand auf Seite", key, other, 1]]:
+	for case: Array in [["Leiste, andere Hand weg", play, away, "Play"], ["Leiste, andere Hand auf dem Blatt", play, key, "Play"],
+			["Leiste, andere Hand auch drauf", play, play, "Play"], ["Blatt, andere Hand auf der Leiste", key, play, "Stärke"]]:
 		for right: bool in [true, false]:
-			var web := FakeWeb.new()
-			browser._web = web
+			log.clear()
 			for frame in 30:
 				var use: Dictionary = ray.call(case[1], frame >= 8 and frame < 20)
 				var idle: Dictionary = ray.call(case[2], false)
@@ -913,27 +850,24 @@ func _test_pointer() -> void:
 					pair = [use, idle]
 				_point_with(pair)
 				await get_tree().process_frame
-			var good: bool = web.log == case[3] if case[3] is Array else web.log.size() == 1 and web.log[0].begins_with("taste")
-			print("ZEIGERTEST %s: %s, Klick mit %s -> %d Ereignisse %s" % ["ok" if good else "FEHLER",
-				case[0], "rechts" if right else "links", web.log.size(), web.log.slice(0, 5)])
+			print("ZEIGERTEST %s: %s, Klick mit %s -> %s" % ["ok" if log == ([case[3] + " druck", case[3] + " klick"] as Array[String]) else "FEHLER",
+				case[0], "rechts" if right else "links", log])
 	# Changing hands: the second trigger takes over once the first is released.
-	var web := FakeWeb.new()
-	browser._web = web
+	log.clear()
 	for frame in 60:
-		var pair: Array[Dictionary] = [ray.call(other, frame >= 5 and frame < 15), ray.call(page, frame >= 25 and frame < 35)]
+		var pair: Array[Dictionary] = [ray.call(key, frame >= 5 and frame < 15), ray.call(play, frame >= 25 and frame < 35)]
 		_point_with(pair)
 		await get_tree().process_frame
-	print("ZEIGERTEST %s: Handwechsel -> %s" % ["ok" if web.log == ["druck", "los", "druck", "los"] else "FEHLER", web.log])
+	print("ZEIGERTEST %s: Handwechsel -> %s" % ["ok" if log == (["Stärke druck", "Stärke klick", "Play druck", "Play klick"] as Array[String]) else "FEHLER", log])
 	get_tree().quit()
 
 
 ## The menu leaves by itself once nobody points at it. It never returns by itself.
-## The browser panel stays, because reading a page needs no pointing.
 func _auto_hide(delta: float) -> void:
 	if xr == null:
 		return
 	if ui_open:
-		var used := dots[0].visible or dots[1].visible or menu.bar.visible
+		var used := dots[0].visible or dots[1].visible
 		_menu_idle = 0.0 if used else _menu_idle + delta
 		if _menu_idle > MENU_SECONDS:
 			_toggle_menu()
@@ -956,54 +890,6 @@ func _menu_gesture(delta: float, down: int) -> void:
 		_hold = 0.0
 		_log_event("Menü geöffnet durch Geste (beide Griffe)")
 		_toggle_menu()
-
-
-## Uses SoundCloud the way a hand would, in a throwaway profile (KR_PROFILE).
-func _test_web() -> void:
-	var out := OS.get_environment("SHOT_DIR")
-	var snap := func(n: String) -> void:
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/web_%s.png" % [out, n])
-	var click := func(x: float, y: float) -> void:
-		var at := browser.global_transform * Vector3((x / 1280.0 - 0.5) * 1.76, (0.5 - y / 800.0) * 1.1, 0)
-		var from := camera.global_position
-		for down: bool in [false, true, false]:
-			browser.point(from, (at - from).normalized(), down, 0.0)
-			await get_tree().create_timer(0.12).timeout
-	_auto = false
-	_place_ui()
-	_open_browser()
-	await get_tree().create_timer(9.0).timeout
-	await snap.call("1_start")
-	browser.call_web("run_js", ["document.querySelector('#onetrust-reject-all-handler')?.click()"])
-	await get_tree().create_timer(1.5).timeout
-	await click.call(640.0, 23.0)
-	for ch in "deep hoxuse mi_":
-		if ch == "x":
-			browser.call_web("typeText", ["x"])
-			browser.call_web("typeText", ["\b"])
-		else:
-			browser.call_web("typeText", ["x" if ch == "_" else ch])
-	browser.call_web("typeText", ["\n"])
-	await get_tree().create_timer(5.0).timeout
-	await snap.call("2_suche")
-	print("WEBTEST Titel: ", browser.status())
-	browser.call_web("run_js", ["document.querySelectorAll('.searchItem .sc-button-play')[1]?.click()"])
-	# The first play of a new visitor brings up a sign-in dialog; its X closes it.
-	await get_tree().create_timer(4.0).timeout
-	await click.call(1223.0, 55.0)
-	await get_tree().create_timer(1.0).timeout
-	browser.call_web("run_js", ["document.querySelector('.playControls__play:not(.playing)')?.click()"])
-	var live := 0
-	for i in 16:
-		await get_tree().create_timer(0.5).timeout
-		live += int(Audio.system_live)
-	await snap.call("3_musik")
-	print("WEBTEST Musik gehört in %d von 16 Messungen, bass=%.2f beats=%d, %s" % [live, Audio.bass, Audio.beat_count, browser.status()])
-	_toggle_play()
-	await get_tree().create_timer(2.0).timeout
-	print("WEBTEST nach Pause: live=", Audio.system_live)
-	get_tree().quit()
 
 
 func _test_menu() -> void:
@@ -1289,16 +1175,6 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_M: _toggle_menu()
 
 
-## Checks the capture path end to end: levels, beats and a clean stop.
-func _test_system() -> void:
-	print("SYSTEM started=", Audio.use_system())
-	for i in 6:
-		await get_tree().create_timer(1.0).timeout
-		print("SYSTEM live=%s bass=%.2f mid=%.2f treb=%.2f beats=%d wave=%.2f" % [Audio.system_live,
-			Audio.bass, Audio.mid, Audio.treb, Audio.beat_count, Array(Audio.wave).max()])
-	get_tree().quit()
-
-
 ## The opening as at a real start: once to its end, once skipped with a key.
 func _test_opening() -> void:
 	for skipped: bool in [false, true]:
@@ -1415,7 +1291,6 @@ func _shoot() -> void:
 func _test_clicks() -> void:
 	_frozen = true
 	Audio.play_index(0)
-	menu.pc_ready = true
 	_place_ui()
 	set_process(false)
 	var done: Array[String] = []
@@ -1578,10 +1453,7 @@ func _test_clicks() -> void:
 		audius.words = ""
 		audius.shelf = 0
 		menu.picked.connect(_pick)
-		await click.call(menu.leaf, middle.call(many[2]))
-		await wait.call()
-		expect.call("Eigene Musik auf, Audius zu", menu._folds[2].open and not menu._folds[1].open)
-		await click.call(menu.leaf, middle.call(many[2]))
+		await click.call(menu.leaf, middle.call(many[1]))
 		await wait.call()
 		expect.call("alles zugeklappt", keys.call().size() == few)
 		# Settings.
@@ -1675,13 +1547,11 @@ func _test_long() -> void:
 	get_tree().quit()
 
 
-## Pictures of the menu in both looks. KR_UI=1 lists the PC's radio stations elsewhere too.
+## Pictures of the menu in both looks.
 func _test_ui() -> void:
 	_frozen = true
 	_auto = false
 	Audio.play_index(0)
-	menu.pc_ready = true
-	menu.web_ready = true
 	camera.fov = 58.0
 	if OS.has_environment("KR_POSE"):  # pitch, yaw, roll of the head, seen as wide as in the headset
 		var pose := OS.get_environment("KR_POSE").split_floats(",")
@@ -1745,7 +1615,4 @@ func _test_ui() -> void:
 		await snap.call("%d_5_steuerung" % i)
 		menu.choose(2)
 		await get_tree().create_timer(0.5).timeout
-	menu.browse(true)
-	await get_tree().create_timer(0.6).timeout
-	await snap.call("%d_tasten" % Look.now.id)
 	get_tree().quit()

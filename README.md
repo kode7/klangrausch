@@ -10,10 +10,7 @@ Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCA
 
 1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/Klangrausch`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
 2. Quest per Steam Link verbinden, SteamVR starten, dann Klangrausch aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
-   **Radio:** im Menü unter Musik (`app/scripts/radio.gd`, Test: `tools/radiotest.sh`).
-   **Audius:** ebenfalls unter Musik. Charts nach Genre, Suche und ganze Titel aus dem offenen Netzwerk [Audius](https://audius.co), ohne Anmeldung.
-   Braucht `ffmpeg` (auf SteamOS vorhanden), deshalb bisher nur am PC, nicht in der Quest-Fassung.
-3. Unter Musik öffnet **SoundCloud** die Webseite auf einer Tafel in VR (unsichtbares Chromium: `flatpak install --user flathub org.chromium.Chromium`; eigenes Profil in `~/.var/app/org.chromium.Chromium/data/klangrausch`; Test: `tools/webtest.sh`). **PC-Ton** hört auf alles, was der PC abspielt.
+3. Musik kommt aus dem Menü: **Radio** (zwölf Sender) und **Audius** (Charts nach Genre, Suche und ganze Titel aus dem offenen Netzwerk [Audius](https://audius.co), ohne Anmeldung). Beides braucht `ffmpeg`, das auf SteamOS schon da ist.
 
 Am PC läuft Vulkan mit GPU-Simulation (Visuals "Supernova" und "Chladni-Figuren") und feineren Details.
 Startet kein Bild in der Brille: `./klangrausch.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
@@ -66,15 +63,17 @@ Zwei Themen (Einstellungen, Menü-Stil): Klavierlack und Tokyo Neon. Gespeichert
 
 ## Musik
 
-MP3, OGG oder WAV in den Ordner `Music` der Quest:
-`.tools/sdk/platform-tools/adb push titel.mp3 /sdcard/Music/`
+Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt, die App spielt ab und hört dabei selbst mit. So bleiben Bild und Takt zusammen.
 
-Quest-Version: SoundCloud läuft als normale Website in einem WebView. Die App liest nur Spektrum und
-Wellenform des laufenden Tons mit und speichert kein Audio.
+- `app/scripts/net_player.gd`: spielt ab, während noch geladen wird, und verbindet nach einem Abriss neu
+- `app/scripts/radio.gd`: die Sender. `tools/radiotest.sh` spielt jeden kurz und stumm an
+
+**Quest ohne PC:** Dort gibt es kein ffmpeg, also stattdessen eigene Titel (MP3, OGG, WAV) im Ordner `Music`:
+`.tools/sdk/platform-tools/adb push titel.mp3 /sdcard/Music/`
 
 ### Audius
 
-- `app/scripts/audius.gd`: Listen, Suche und Reihenfolge, `net_player.gd`: spielt Titel ab, während sie noch laden, `audius_shelf.gd`: das Feld im Menü
+- `app/scripts/audius.gd`: Listen, Suche und Reihenfolge, `audius_shelf.gd`: das Feld im Menü
 - `tools/audiustest.sh` prüft Listen, Ton, Pause, Verbindungsabbruch und Titelwechsel gegen das echte Netzwerk
 - Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher, nichts landet auf der Platte.
 - Wer Audius darüber nutzt, für den gelten dessen [API-Bedingungen](https://audius.co/legal/api-terms) und [Datenschutzhinweise](https://audius.co/legal/privacy-policy).
@@ -90,10 +89,9 @@ Wellenform des laufenden Tons mit und speichert kein Audio.
 - Einstellungen "Effektstärke" (Auflösung, Rechenschritte, Teilchenzahl) und "Raytracing": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
 - `app/scripts/chladni.gd`, `app/compute/chladni_sand.glsl`: "Chladni-Figuren", die Tonhöhe wählt das Muster
-- `app/scripts/browser.gd`, `android/`: SoundCloud-Panel (WebView auf OpenXR-Fläche)
 
 ## Lizenz
 
 MIT, siehe `LICENSE`. Ausgenommen sind die Schriften in `app/fonts` (SIL Open Font License 1.1, Texte liegen daneben).
 Godot und das Plugin Godot OpenXR Vendors gehören nicht zum Repo, `tools/setup.sh` lädt sie herunter.
-Kein Bezug zu MilkDrop, Winamp, Meta, Valve, SoundCloud oder Audius.
+Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder Audius.

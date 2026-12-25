@@ -20,7 +20,7 @@ Exec=$HOME/Games/Klangrausch/klangrausch.sh
 Icon=$HOME/Games/Klangrausch/icon.png
 Categories=AudioVideo;
 X
-command -v parec >/dev/null && echo "PC-Ton: parec vorhanden" || echo "PC-Ton: parec FEHLT"
+command -v ffmpeg >/dev/null || echo "ffmpeg FEHLT: ohne gibt es weder Radio noch Audius"
 grep -qa "Games/Klangrausch/klangrausch.sh" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf 2>/dev/null \
   || steamos-add-to-steam ~/.local/share/applications/klangrausch.desktop >/dev/null 2>&1 || echo "Nicht in Steam eingetragen"
 python3 ~/Games/Klangrausch/register.py
