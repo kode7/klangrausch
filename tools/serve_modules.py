@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Hands out modules to the app on the same computer: serve_modules.py [folder] [port].
 
-A browser sees them listed at http://localhost:8750. Reachable from this computer only,
-and only for that page, the catalog, packages and their pictures.
+A browser sees them listed at http://localhost:8750/module.html. Reachable from this computer only,
+and only for those pages, the catalog, packages and their pictures.
 """
 import functools
 import http.server
@@ -10,7 +10,7 @@ import pathlib
 import re
 import sys
 
-FILES = re.compile(r"/(|index\.html|page\.css|page\.js|icon\.png|font-[a-z]+\.woff2|catalog\.json|[a-z][a-z0-9-]*-\d+\.\d+\.\d+\.(pck|png))")
+FILES = re.compile(r"/(|[a-z]+\.(html|css|js|webp|jpg)|icon\.png|font-[a-z]+\.woff2|catalog\.json|[a-z][a-z0-9-]*-\d+\.\d+\.\d+\.(pck|png))")
 
 
 class Server(http.server.ThreadingHTTPServer):

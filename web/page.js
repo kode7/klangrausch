@@ -1,19 +1,11 @@
 // Lists the modules of this server. Looking only: installing happens in the headset.
 // Names and descriptions come from modules, so they are only ever set as text.
-const $ = (id) => document.getElementById(id);
 const day = (s) => s.split("-").reverse().map(Number).join(".");
 const now = new Date();
 const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 const expired = (m) => m.expires !== null && m.expires < today;
-const file = (m) => `${encodeURIComponent(m.id)}-${encodeURIComponent(m.version)}.png`;
 const pcOnly = (m) => m.needs.includes("compute");
 let all = [], chosen = "", questOnly = false;
-
-function add(parent, tag, text) {
-	const e = parent.appendChild(document.createElement(tag));
-	if (text !== undefined) e.textContent = text;
-	return e;
-}
 
 function show(m) {
 	chosen = m.id;
@@ -62,14 +54,7 @@ function fill() {
 }
 
 async function load() {
-	const answer = await fetch("catalog.json");
-	if (!answer.ok) throw new Error(answer.status);
-	const newest = new Map();
-	for (const m of await answer.json()) {
-		const old = newest.get(m.id);
-		if (!old || m.version.localeCompare(old.version, "en", { numeric: true }) > 0) newest.set(m.id, m);
-	}
-	all = [...newest.values()].sort((a, b) => b.published.localeCompare(a.published) || a.name.localeCompare(b.name, "de"));
+	all = await catalog();
 	chosen = location.hash.slice(1);
 	fill();
 	$("filter").hidden = false;

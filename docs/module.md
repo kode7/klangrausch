@@ -30,7 +30,7 @@ Am Ende steht `ALLES OK` oder was zu beheben ist. Die Meldungen der App liegen a
 - **Am Mac:** Der Ordner in `app/modules` genügt. Beim nächsten Start steht das Modul auf der Linie ganz hinten.
 - **Auf dem Gaming-PC:** `tools/modul.sh pc mein-modul` legt es dort ab, ohne die App neu zu bauen. Es erscheint beim nächsten Start.
 - **Fest eingebaut:** `./deploy-steamos.sh` und `./build.sh` nehmen alles aus `app/modules` mit.
-- **In den Katalog:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750>.
+- **In den Katalog:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750/module.html>.
 
 Im VR-Menü zeigt „Visuals → Katalog“ alles, was der Modulserver hat, und holt es mit „Ansehen“.
 

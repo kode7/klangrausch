@@ -3,32 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Klangrausch Module</title>
+<title>Klangrausch: Musik-Visuals in VR</title>
+<meta name="description" content="Kostenlose Musik-Visuals für SteamVR, in der Tradition von MilkDrop. Radio, Audius oder eigene Musik, gesteuert mit bloßen Händen.">
+<meta property="og:title" content="Klangrausch: Musik-Visuals in VR">
+<meta property="og:description" content="Kostenlos für SteamVR. Radio, Audius oder eigene Musik, gesteuert mit bloßen Händen.">
+<meta property="og:image" content="https://kode7.github.io/klangrausch/vorschau.jpg">
+<meta property="og:url" content="https://kode7.github.io/klangrausch/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="page.css">
-<script src="page.js" defer></script>
+<link rel="stylesheet" href="start.css">
+<script src="catalog.js" defer></script>
+<script src="start.js" defer></script>
 </head>
-<body>
-<img id="behind" alt="" hidden>
+<body class="start">
 <header>
 	<img src="icon.png" alt="" width="40" height="40">
-	<h1>Klangrausch Module</h1>
-	<div class="switch" id="filter" role="group" aria-label="Auswahl" hidden>
-		<button id="all">Alle</button>
-		<button id="quest">Auch auf der Quest</button>
-	</div>
+	<b>Klangrausch</b>
+	<nav>
+		<a href="#installieren">Installieren</a>
+		<a href="#steuern">Steuern</a>
+		<a href="module.html">Module</a>
+		<a href="https://github.com/kode7/klangrausch">GitHub</a>
+	</nav>
 </header>
+<div class="hero">
+	<h1>Klangrausch</h1>
+	<p>Musik-Visuals in VR, in der Tradition von MilkDrop. Vierzehn Räume bewegen sich zu deiner Musik, und du greifst mit bloßen Händen hinein.</p>
+	<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/Klangrausch-Setup.exe">Für Windows herunterladen</a>
+	<p class="small">Vorabversion {{VERSION}}, kostenlos und Open Source. Du brauchst SteamVR und eine VR-Brille.</p>
+	<p class="warn"><strong>Warnung:</strong> Klangrausch zeigt pulsierendes Licht im ganzen Blickfeld. Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.</p>
+</div>
 <main>
-	<p id="note" role="status">Katalog wird geladen …</p>
-	<section id="stage" class="pane" aria-live="polite" hidden>
-		<div class="cut"><img id="picture" alt=""></div>
+	<section>
+		<h2>Vierzehn Visuals sind dabei</h2>
+		<ul id="shelf"></ul>
+		<p><a href="module.html">Alle Module mit Einzelheiten</a></p>
+	</section>
+
+	<section id="installieren">
+		<h2>In drei Schritten in die Brille</h2>
+		<ol class="steps">
+			<li><b>Installer öffnen</b> Lade <a href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/Klangrausch-Setup.exe">Klangrausch-Setup.exe</a> und öffne die Datei. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+			<li><b>Brille verbinden</b> Verbinde sie mit SteamVR. Bei einer Quest 3 geht das ohne Kabel mit der kostenlosen App Steam Link.</li>
+			<li><b>In der Brille starten</b> Öffne die SteamVR-Bibliothek und wähle Klangrausch.</li>
+		</ol>
+		<p>Lieber ohne Installation? Die ZIP-Datei und ältere Fassungen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>. Für SteamOS und für die Quest ohne PC gibt es noch kein fertiges Paket, die <a href="https://github.com/kode7/klangrausch#readme">Anleitung zum Selbstbauen</a> steht auf GitHub.</p>
+	</section>
+
+	<section id="steuern" class="split">
+		<img src="attractor.webp" alt="Strange Attractor: leuchtende Bahnen in Grün, Blau und Orange winden sich um eine Achse" width="1280" height="720" loading="lazy">
 		<div>
-			<h2 id="name"></h2>
-			<p id="description"></p>
-			<dl id="facts"></dl>
+			<h2>Deine Hände reichen</h2>
+			<dl>
+				<dt>Menü öffnen</dt><dd>Daumen und Mittelfinger eine halbe Sekunde halten</dd>
+				<dt>Auswählen</dt><dd>zeigen, dann Daumen und Zeigefinger zusammen</dd>
+				<dt>Raum ziehen</dt><dd>Faust machen und ziehen</dd>
+				<dt>Nächstes Visual</dt><dd>zweimal klatschen</dd>
+			</dl>
+			<p>Controller funktionieren auch. Du kannst sitzen oder stehen.</p>
 		</div>
 	</section>
-	<div class="pane"><ul id="shelf"></ul><p><a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md" rel="noreferrer">Eigenes Modul bauen: zur Anleitung auf GitHub</a></p></div>
+
+	<section class="split turned">
+		<img src="lichtrenner.webp" alt="Lichtrenner: Fahrt durch eine nächtliche Neonstadt zwischen leuchtenden Wänden" width="1280" height="720" loading="lazy">
+		<div>
+			<h2>Musik ist schon drin</h2>
+			<dl>
+				<dt>Radio</dt><dd>zwölf Sender</dd>
+				<dt>Audius</dt><dd>Charts nach Genre, Suche und ganze Titel, ohne Anmeldung</dd>
+				<dt>Eigene Titel</dt><dd>MP3, OGG und WAV aus deinem Ordner „Musik“</dd>
+			</dl>
+		</div>
+	</section>
+
+	<section>
+		<h2>Bau dein eigenes Visual</h2>
+		<p>Jedes Visual ist ein Modul mit eigenen Regeln: was es zeichnet, wie es auf den Takt hört und was deine Hände bewirken. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md">Anleitung für Module</a> bringt eine Vorlage mit. Module direkt in der Brille nachzuladen kommt später.</p>
+	</section>
 </main>
+<footer>
+	<p><a href="https://github.com/kode7/klangrausch">Quelltext auf GitHub</a>, MIT-Lizenz. Fehler bitte als <a href="https://github.com/kode7/klangrausch/issues">Issue</a> melden.</p>
+	<p>Intro-Musik: „Starting Over“ aus dem <a href="https://opengameart.org/content/free-rhythm-game-music-pack-1">Free Rhythm Game Music Pack</a> (CC0). Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder Audius.</p>
+	<p>Diese Seite setzt keine Cookies und misst nichts. Sie liegt bei GitHub Pages, dort fällt beim Aufruf deine IP-Adresse an.</p>
+</footer>
 </body>
 </html>
