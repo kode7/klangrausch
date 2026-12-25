@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Klangrausch Module</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<img id="behind" alt="" hidden>
+<header>
+	<img src="icon.png" alt="" width="40" height="40">
+	<h1>Klangrausch Module</h1>
+	<div class="switch" id="filter" role="group" aria-label="Auswahl" hidden>
+		<button id="all">Alle</button>
+		<button id="quest">Auch auf der Quest</button>
+	</div>
+</header>
+<main>
+	<p id="note" role="status">Katalog wird geladen …</p>
+	<section id="stage" class="pane" aria-live="polite" hidden>
+		<div class="cut"><img id="picture" alt=""></div>
+		<div>
+			<h2 id="name"></h2>
+			<p id="description"></p>
+			<dl id="facts"></dl>
+		</div>
+	</section>
+	<div class="pane"><ul id="shelf"></ul><p><a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md" rel="noreferrer">Eigenes Modul bauen: zur Anleitung auf GitHub</a></p></div>
+</main>
+</body>
+</html>
