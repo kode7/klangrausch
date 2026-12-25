@@ -1719,6 +1719,7 @@ func _test_hands() -> void:
 			await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout  # a new window loses and gets the focus, which costs a short press
 	await aim.call([200.0, 206.0, 211.0, 204.0])
 	expect.call("Klick mit unruhiger Hand", clicked == [3], clicked)
 	await aim.call(range(400, 90, -10).map(func(y: int) -> float: return float(y)))
