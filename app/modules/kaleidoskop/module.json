@@ -1,0 +1,12 @@
+{
+	"id": "kaleidoskop",
+	"name": "Kaleidoskop",
+	"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, und mit den Griffen drehst du das Ganze.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

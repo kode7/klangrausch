@@ -78,6 +78,18 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 - Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher, nichts landet auf der Platte.
 - Wer Audius darüber nutzt, für den gelten dessen [API-Bedingungen](https://audius.co/legal/api-terms) und [Datenschutzhinweise](https://audius.co/legal/privacy-policy).
 
+## Module
+
+Ein Visual kann als Modul kommen: ein kleines Paket, das die App lädt, ohne neu gebaut zu werden. Das Kaleidoskop ist das erste, die anderen folgen.
+
+- `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
+- `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
+- `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Auf dem PC startet `klangrausch.sh` diesen Server mit.
+- Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
+- `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
+
+Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erkennt Übertragungsfehler, sagt aber nichts über den Autor. Fremde Module gehören deshalb erst in den Katalog, wenn es Signaturen gibt.
+
 ## Aufbau
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte

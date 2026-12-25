@@ -134,6 +134,8 @@ func _ready() -> void:
 		_test_radio.call_deferred()
 	elif "--test-mouse" in shots:
 		_test_mouse.call_deferred()
+	elif "--test-modules" in shots:
+		_test_modules.call_deferred()
 	elif "--test-audius" in shots:
 		_test_audius.call_deferred()
 	elif "--test-pointer" in shots:
@@ -664,6 +666,83 @@ func _test_radio() -> void:
 	await pause.call(0.5)
 	_inform()
 	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not net.is_open() and radio.current < 0 and Audio.player.playing)
+	get_tree().quit()
+
+
+## Fetches modules from a local server, good and bad ones; see tools/moduletest.sh.
+func _test_modules() -> void:
+	_auto = false
+	_frozen = true
+	ui_open = false
+	menu.visible = false
+	Audio.source = Audio.Source.SYNTH
+	var shelf := visuals.modules
+	var expect := func(what: String, good: bool) -> void:
+		print("MODULTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	var said: Array[String] = []
+	shelf.failed.connect(func(why: String) -> void: said.append(why))
+	var look := func() -> Array:  # which version is seen, and the longest frame on the way
+		visuals.show_visual(0)
+		while visuals.shown() != 0 or visuals.blending() or visuals.index != 0:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		visuals.show_visual(6)
+		var worst := 0.0
+		var last := Time.get_ticks_usec()
+		while visuals.index != 6 or visuals.blending():
+			await get_tree().process_frame
+			worst = maxf(worst, (Time.get_ticks_usec() - last) / 1000.0)
+			last = Time.get_ticks_usec()
+		var from := (visuals._now.root.get_script() as Script).resource_path
+		return [from, worst]
+	var own := FileAccess.get_md5("res://shaders/common.gdshaderinc")
+	while not visuals.warmed_up() or visuals.index < 0:
+		await get_tree().process_frame
+	if shelf.info("kaleidoskop").version != "1.0.0":  # second start: what was fetched is still here
+		var there: Array = await look.call()
+		expect.call("Nach dem Neustart noch da: %s, längstes Bild %.0f ms" % there, "1.1.0" in there[0])
+		get_tree().quit()
+		return
+	var seen: Array = await look.call()
+	expect.call("Mitgeliefert: %s, längstes Bild %.0f ms" % seen, seen[0].begins_with("res://modules/kaleidoskop/main."))
+	await shelf.browse()
+	var versions := shelf.catalog.map(func(m: Dictionary) -> String: return m.version)
+	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 4 and "1.4.0" not in versions and "1.5.0" not in versions)
+	var by := func(version: String) -> Dictionary: return shelf.catalog[versions.find(version)]
+	expect.call("Ablaufdatum: 1.0.1 abgelaufen, 1.1.0 nicht", Modules.expired(by.call("1.0.1")) and not Modules.expired(by.call("1.1.0")))
+	var t := Time.get_ticks_msec()
+	var got: bool = await shelf.install(by.call("1.1.0"))
+	expect.call("1.1.0 geholt in %d ms" % (Time.get_ticks_msec() - t), got and shelf.info("kaleidoskop").version == "1.1.0")
+	var slow := [0.0]
+	var watch := func() -> void:
+		var d := get_process_delta_time() * 1000.0
+		if d > 25.0:
+			print("MODULTEST Vorwärmen: Bild mit %.0f ms, %s" % [d, "gebaut" if visuals._warming else "Shader lädt oder wartet"])
+		slow[0] = maxf(slow[0], d)
+	get_tree().process_frame.connect(watch)
+	await visuals.ready_up("kaleidoskop")
+	get_tree().process_frame.disconnect(watch)
+	expect.call("Vorgewärmt, längstes Bild dabei %.0f ms" % slow[0], slow[0] < 250.0)  # once, right after fetching
+	seen = await look.call()
+	expect.call("Neue Fassung zu sehen: %s, längstes Bild %.0f ms" % seen, "1.1.0" in seen[0])
+	if OS.has_environment("SHOT_DIR"):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/modul.png")
+	seen = await look.call()
+	expect.call("Zweites Mal: längstes Bild %.0f ms" % seen[1], "1.1.0" in seen[0])
+	got = await shelf.install(by.call("1.3.0"))
+	expect.call("Verändertes Paket abgelehnt: %s" % [said], not got and said.size() == 1 and shelf.info("kaleidoskop").version == "1.1.0")
+	got = await shelf.install(by.call("1.2.0"))
+	seen = await look.call()
+	expect.call("Kaputtes Modul geholt, die Fassung davor springt ein: %s" % seen[0], got and shelf.info("kaleidoskop").version == "1.2.0" and "1.1.0" in seen[0])
+	var evil: Dictionary = by.call("1.1.0").duplicate()
+	evil.id = "../../weg"
+	expect.call("Id mit Pfad abgelehnt", not Modules.sound(evil))
+	expect.call("Dateien der App unverändert", FileAccess.get_md5("res://shaders/common.gdshaderinc") == own)
+	shelf.shop = "http://127.0.0.1:1/"
+	await shelf.browse()
+	expect.call("Ohne Server: %s, Katalog bleibt" % said[-1], said.size() == 2 and shelf.catalog.size() == 4)
+	DirAccess.remove_absolute(shelf.info("kaleidoskop").at + "/module.json")
 	get_tree().quit()
 
 

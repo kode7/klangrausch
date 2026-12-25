@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
-#include "common.gdshaderinc"
+#include "res://shaders/common.gdshaderinc"
 // Mirrors folded in 3D. The pattern is a relief: each eye looks along its own ray until it
 // meets the surface, whose bright lines stand out as ridges metres in front of the dark.
 const float NEAR = 2.4, FAR = 6.4;

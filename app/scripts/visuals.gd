@@ -7,6 +7,8 @@ const NAMES: Array[String] = [
 	"Oszilloskop-Bänder", "Kaleidoskop", "Metaballs", "Strange Attractor", "Trance",
 	"Supernova", "Chladni-Figuren", "Funkenflug",
 ]
+## Those that already are modules; the others follow one by one.
+const PACKED := {6: "kaleidoskop"}
 const NOVA := 10  # from here on only for renderers with compute shaders
 
 
@@ -17,6 +19,7 @@ class Stage:
 	var sim: GpuSim
 	var mats: Array[ShaderMaterial] = []
 	var arena: Arena
+	var visual: Visual  # if it is a module
 	# What the hands did to it; see hold().
 	var grab := Basis.IDENTITY
 	var spin := Vector3.ZERO
@@ -34,10 +37,12 @@ var sim: GpuSim:
 var index: int:
 	get: return _now.index if _now else -1
 var worst_ms := 0.0  # longest frame of the last blend
+var modules := Modules.new()
 var _next := -1
 var _mix := 1.0
 var _warm := 0  # visuals prepared so far
 var _warm_frames := 0
+var _warming := false
 var _kept := {}  # shaders and meshes, so that no switch has to build them again
 var _now: Stage
 var _old: Stage
@@ -59,6 +64,7 @@ var _tracing := -1
 
 
 func _ready() -> void:
+	add_child(modules)
 	# Half a second of arithmetic: done ahead, so switching never stalls the headset.
 	_tracing = WorkerThreadPool.add_task(_attractor_mesh)
 
@@ -128,7 +134,7 @@ func _process(delta: float) -> void:
 		return
 	if _next == index:
 		_next = -1
-	if _next >= 0 and not blending():
+	if _next >= 0 and not blending() and not _warming:
 		_begin(_next)
 		_next = -1
 	elif blending():
@@ -383,6 +389,30 @@ func _finish() -> void:
 		_old = null
 
 
+## Makes a module that has just been fetched ready, while another visual goes on: the graphics
+## card gets its shaders and has time to translate them, then it is drawn once unseen.
+func ready_up(id: String) -> void:
+	if PACKED.find_key(id) == null:
+		return
+	for path in modules.shaders(id):
+		ResourceLoader.load_threaded_request(path)
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		_kept[path] = ResourceLoader.load_threaded_get(path)
+	await get_tree().create_timer(2.0).timeout
+	while blending() or _now == null:
+		await get_tree().process_frame
+	_warming = true
+	var stage := Stage.new()
+	_s = stage
+	_build(PACKED.find_key(id))
+	_side(stage, -1.0)  # as if it had already left
+	for i in 4:
+		await get_tree().process_frame
+	stage.root.queue_free()
+	_warming = false
+
+
 func _side(stage: Stage, side: float) -> void:
 	for m in stage.mats:
 		m.set_shader_parameter("mix_side", side)
@@ -391,6 +421,8 @@ func _side(stage: Stage, side: float) -> void:
 
 
 func _step(delta: float) -> void:
+	if _s.visual:
+		_s.visual.step(delta)
 	match _s.index:
 		0: _step_threads(delta)
 		1 when rich: _step_tunnel(delta)
@@ -408,24 +440,34 @@ func _step(delta: float) -> void:
 
 func _build(i: int) -> void:
 	_s.index = i
+	if PACKED.has(i):
+		_s.visual = modules.make(PACKED[i])
+	if _s.visual:
+		_s.root = _s.visual
+		add_child(_s.root)
+		_s.visual.rich = rich
+		_s.visual.kept = _kept
+		_s.visual.build()
+		_s.mats = _s.visual.mats
+		return
 	_s.root = Node3D.new()
 	add_child(_s.root)
 	match i:
 		0:
 			var threads := 1536 if rich else 768
-			_mesh(_ball(40.0), "threads_ground", -10)
+			_mesh(Visual.ball(40.0), "threads_ground", -10)
 			_mesh(_threads(threads + threads / 8, 10), "threads").get_surface_override_material(0) \
 				.set_shader_parameter("N", float(threads))
 			_thread_time = float(OS.get_environment("KR_THREADS"))
 			_day_time = _thread_time
 		1:
 			if rich:
-				_mesh(_ball(40.0), "tunnel_deep").get_surface_override_material(0) \
+				_mesh(Visual.ball(40.0), "tunnel_deep").get_surface_override_material(0) \
 					.set_shader_parameter("history", Audio.history)
 			else:
 				_mesh(_grid(144, 200), "tunnel")
 		2:
-			_mesh(_ball(40.0), "fractal")
+			_mesh(Visual.ball(40.0), "fractal")
 			_fractal_time = float(OS.get_environment("KR_FRACTAL"))
 		3:
 			if rich:
@@ -444,9 +486,8 @@ func _build(i: int) -> void:
 			_mesh(_strips(900 if rich else 400, 80 if rich else 28), "scope").get_surface_override_material(0) \
 				.set_shader_parameter("N", 80.0 if rich else 28.0)
 			_mesh(_fullerene(), "comb")
-		6: _mesh(_ball(40.0), "kaleido")
 		7:
-			_mesh(_ball(14.0), "metaballs").position = Vector3(0, 0, -2.5)
+			_mesh(Visual.ball(14.0), "metaballs").position = Vector3(0, 0, -2.5)
 			_set_rays()
 		8:
 			if _tracing >= 0:
@@ -455,7 +496,7 @@ func _build(i: int) -> void:
 			_mesh(_attractor_mesh(), "attractor").position = Vector3(0, 0, -2.2)
 			_s.mats[0].set_shader_parameter("thin", 0.55 if rich else 1.0)
 		9:
-			_mesh(_ball(40.0), "trance").get_surface_override_material(0) \
+			_mesh(Visual.ball(40.0), "trance").get_surface_override_material(0) \
 				.set_shader_parameter("shells", 14.0 if rich else 5.0)
 		10:
 			_s.sim = Fluid.new()
@@ -464,7 +505,7 @@ func _build(i: int) -> void:
 			_s.sim = Chladni.new()
 			_s.root.add_child(_s.sim)
 		12:
-			_mesh(_ball(40.0), "story")
+			_mesh(Visual.ball(40.0), "story")
 			_open_story()
 
 
@@ -611,15 +652,6 @@ func _fullerene() -> ArrayMesh:
 		around.filter(func(r: Array) -> bool: return r.size() == 5).size(), atoms.size(), bonds.size()])
 	_kept["fullerene"] = mesh
 	return mesh
-
-
-func _ball(radius: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = radius
-	s.height = radius * 2.0
-	s.radial_segments = 48
-	s.rings = 24
-	return s
 
 
 ## Unit grid in x/y; the vertex shaders bend it into tunnels, ribbons, terrain.
@@ -1031,7 +1063,8 @@ func render_scale() -> float:
 	var least := 1.0
 	for stage: Stage in [_old, _now]:
 		if stage:
-			least = minf(least, stage.sim.render_scale if stage.sim else ((0.55 if stage.index == 12 else 0.7) if stage.index in [1, 2, 6, 12] and rich else 1.0))
+			var own := (0.55 if stage.index == 12 else 0.7) if stage.index in [1, 2, 12] and rich else 1.0
+			least = minf(least, stage.visual.sharpness if stage.visual else (stage.sim.render_scale if stage.sim else own))
 	return least
 
 

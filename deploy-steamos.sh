@@ -9,7 +9,9 @@ SSH=(ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=yes ${PC_KEY:+-o HostKeyAl
 "${SSH[@]}" "$H" 'mkdir -p ~/Games/Klangrausch ~/.local/share/applications'
 mkdir -p build/linux
 .tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/klangrausch.x86_64"
-cp tools/klangrausch.sh tools/register.py build/linux/; cp app/icon.png build/linux/
+tools/modules.sh
+rm -rf build/linux/modules; cp -R build/modules build/linux/modules
+cp tools/klangrausch.sh tools/register.py tools/serve_modules.py build/linux/; cp app/icon.png build/linux/
 rsync -a -e "${SSH[*]}" build/linux/ "$H:Games/Klangrausch/"
 "${SSH[@]}" "$H" 'cat > ~/.local/share/applications/klangrausch.desktop <<X
 [Desktop Entry]
