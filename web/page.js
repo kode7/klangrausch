@@ -64,4 +64,4 @@ async function load() {
 
 $("all").onclick = () => { questOnly = false; fill(); };
 $("quest").onclick = () => { questOnly = true; fill(); };
-load().catch(() => { $("note").textContent = "Der Katalog ist nicht erreichbar. Läuft der Modulserver noch?"; });
+load().catch(() => { $("note").textContent = "Der Katalog ist nicht erreichbar. Lade die Seite später noch einmal."; });

@@ -11,12 +11,9 @@ done
 export KR_QUIT_FILE="$PWD/quit"
 rm -f "$KR_QUIT_FILE"
 [ -f klangrausch.log ] && mv -f klangrausch.log klangrausch.prev.log  # keeps the reason for the last exit
-python3 serve_modules.py modules 2>/dev/null &  # the catalog; ends at once if another one runs already
-SHOP=$!
 # Never kill the app directly: that takes SteamVR down with it.
 trap 'touch "$KR_QUIT_FILE"' TERM INT HUP
 ./klangrausch.x86_64 --display-driver x11 --rendering-method forward_plus "$@" > klangrausch.log 2>&1 &
 APP=$!
 while kill -0 $APP 2>/dev/null; do wait $APP; done
-kill $SHOP 2>/dev/null
 rm -f "$KR_QUIT_FILE"

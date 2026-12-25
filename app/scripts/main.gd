@@ -930,6 +930,29 @@ func _test_modules() -> void:
 	await shelf.browse()
 	var versions := shelf.catalog.map(func(m: Dictionary) -> String: return m.version)
 	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 5 and "9.4.0" not in versions and "9.5.0" not in versions)
+	# The same server under a name that counts as far away: now only the signature opens it.
+	var near := shelf.shop
+	shelf.shop = near.replace("127.0.0.1", "localhost")
+	var probe_key := FileAccess.get_file_as_string(OS.get_environment("KR_PROBE_KEY"))
+	shelf.catalog.clear()
+	await shelf.browse()
+	expect.call("Fremder Schlüssel: %s" % [said], shelf.catalog.is_empty() and said.size() == 1 and "Unterschrift" in said[0])
+	shelf.keys = [probe_key]
+	await shelf.browse()
+	expect.call("Richtiger Schlüssel: %d Module" % shelf.catalog.size(), shelf.catalog.size() == 5 and said.size() == 1)
+	var file: PackedByteArray = await shelf._ask("catalog.signed")
+	var forged := file.duplicate()
+	forged[-40] ^= 1
+	var plain: PackedByteArray = await shelf._ask("catalog.json")
+	var nothing := func(data: PackedByteArray) -> bool: return Modules.unsealed(data, [probe_key] as Array[String]).is_empty()
+	expect.call("Ein Bit verändert, abgeschnitten, ohne Unterschrift, leer: alles abgelehnt", Modules.unsealed(file, shelf.keys) == plain
+		and nothing.call(forged) and nothing.call(file.slice(0, -1)) and nothing.call(plain) and nothing.call("\n".to_utf8_buffer() + plain) and nothing.call(PackedByteArray()))
+	expect.call("Der Schlüssel der App ist lesbar", CryptoKey.new().load_from_string(Modules.KEY, true) == OK)
+	var swapped: Dictionary = shelf.catalog[0].duplicate()
+	expect.call("Vertauschtes Bild abgelehnt", (await shelf._ask("%s-%s.png" % [swapped.id, swapped.version], swapped.sha256)).is_empty()
+		and not (await shelf._ask("%s-%s.png" % [swapped.id, swapped.version], swapped.picture)).is_empty())
+	said.clear()
+	shelf.shop = near
 	var by := func(version: String) -> Dictionary:
 		return shelf.catalog.filter(func(m: Dictionary) -> bool: return m.id == "kaleidoskop" and m.version == version)[0]
 	expect.call("Ablaufdatum: 9.0.1 abgelaufen, 9.1.0 nicht", Modules.expired(by.call("9.0.1")) and not Modules.expired(by.call("9.1.0")))

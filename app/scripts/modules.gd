@@ -2,8 +2,9 @@ class_name Modules
 extends Node
 ## Visuals that come as packages. The ones shipped with the app lie in res://modules/<id>/,
 ## fetched ones in user://modules/<id>/<version>/, and the newest that fits is shown.
-## A module is code and may do whatever the app may. So the catalog comes from this very
-## computer only, and other people's modules need signatures first.
+## A module is code and may do whatever the app may. So a catalog counts only with the signature
+## of the key below, and it holds the checksum of every package and picture. The one exception is
+## a server on this very computer, for building modules.
 
 signal changed  # a catalog arrived, or a module was installed
 signal failed(why: String)
@@ -12,11 +13,27 @@ const API := 2  # what modules may expect from Visual and common.gdshaderinc; 2 
 const OLDEST := 1  # modules made for this one still run
 const OWN := "res://modules/"
 const LARGEST := 64 * 1024 * 1024
+const SITE := "https://kode7.github.io/klangrausch/"
+const NEAR := "http://127.0.0.1:"
+## The public half. tools/pages.sh signs with the other one, which is not in the repository.
+const KEY := """-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzV+HxiTNN4DrrxnUf2br
+u5kcBZG0Ayfyi2c8t3Di1vlZGyWFlAccc5wZNlvYXvz+epmHQJIH6243KD9cLY36
+DgOpXq22gbUzcCN199Y47yCuRUXU2FY+5wc/ny3VRMw1A2ybY82QXtBXUDSbq8N4
+199YKWVknJleo/qwcq91D4DeP7Q1q0epRbF1ZwxPnv0b2PsvPEcvXTcxA9Undm3z
+utsJtuS21DV4tqdGoyToRcEjgX8cGVTq6RBo5dxPY7YWELRusf5vPO7s7wmf/Y+r
+jtECwvAsZm22fsVFYFo52nKnIoU/K5SNDd70ylPnn7FIkKTRwdjeBGh34Arz7h3d
+sTyHV2Zm7oEVfOtyq3UW/Po0/rWMnNcahXNkD0kQSsRcprR/vdkhe1veeZ7rvOMQ
+gptWvjkeXoga3uQM9vSnjZ8Y7jJ7dam8sTKuEEJlTMXDESFT+/Dd1myZz8fWOX6R
+MZ9ujrO30um3DSuRbw6qv+8oz2d8OZY+M/ksJTp1HQGfAgMBAAE=
+-----END PUBLIC KEY-----
+"""
 
 var catalog: Array[Dictionary] = []  # newest first, only what this app can show
 # Both can be moved elsewhere for tests.
-var shop := OS.get_environment("KR_SHOP") if OS.has_environment("KR_SHOP") else "http://127.0.0.1:8750/"
+var shop := OS.get_environment("KR_SHOP") if OS.has_environment("KR_SHOP") else SITE
 var fetched := OS.get_environment("KR_MODULES") if OS.has_environment("KR_MODULES") else "user://modules/"
+var keys: Array[String] = [KEY]  # any of them will do; another one only in tests
 var _here := {}  # id -> Array of manifests with "at" (folder), newest first
 var _open := {}  # packages already loaded; Godot cannot unload them
 var _http := HTTPRequest.new()
@@ -146,16 +163,46 @@ func _load(m: Dictionary) -> bool:
 # --- Fetching
 
 func browse() -> void:
-	var got := await _ask("catalog.json")
+	var near := shop.begins_with(NEAR)
+	var got := await _ask("catalog.json" if near else "catalog.signed")
+	if got.is_empty():
+		failed.emit("Der Katalog ist nicht erreichbar")
+		return
+	if not near:
+		got = unsealed(got, keys)
 	var found: Variant = JSON.parse_string(got.get_string_from_utf8()) if not got.is_empty() else null
 	if not found is Array:
-		failed.emit("Der Katalog ist nicht erreichbar")
+		failed.emit("Der Katalog trägt keine gültige Unterschrift")
 		return
 	catalog.clear()
 	for m: Variant in found:
-		if m is Dictionary and sound(m) and fits(m) and m.get("sha256") is String:
+		if m is Dictionary and sound(m) and fits(m) and m.get("sha256") is String and m.get("picture") is String:
 			catalog.append(m)
 	changed.emit()
+
+
+## What a signed file says, or nothing if none of the keys has signed it. The first line is the
+## signature. Both travel in one file, so that a cache never pairs an old one with a new one.
+static func unsealed(file: PackedByteArray, by: Array[String]) -> PackedByteArray:
+	var cut := file.find(10)
+	if cut < 1:
+		return PackedByteArray()
+	var seal := Marshalls.base64_to_raw(file.slice(0, cut).get_string_from_ascii())
+	var text := file.slice(cut + 1)
+	if seal.is_empty() or text.is_empty():
+		return PackedByteArray()
+	for pem in by:
+		var key := CryptoKey.new()
+		if key.load_from_string(pem, true) == OK and Crypto.new().verify(HashingContext.HASH_SHA256, _sum(text), seal, key):
+			return text
+	return PackedByteArray()
+
+
+static func _sum(data: PackedByteArray) -> PackedByteArray:
+	var sum := HashingContext.new()
+	sum.start(HashingContext.HASH_SHA256)
+	sum.update(data)
+	return sum.finish()
 
 
 func has(m: Dictionary) -> bool:
@@ -167,15 +214,11 @@ func install(m: Dictionary) -> bool:
 	if has(m):
 		return true
 	var name := "%s-%s" % [m.id, m.version]
-	var pack := await _ask(name + ".pck")
-	var sum := HashingContext.new()
-	sum.start(HashingContext.HASH_SHA256)
-	if not pack.is_empty():
-		sum.update(pack)
-	if sum.finish().hex_encode() != m.sha256:
+	var pack := await _ask(name + ".pck", m.sha256)
+	var picture := await _ask(name + ".png", m.picture)
+	if pack.is_empty() or picture.is_empty():
 		failed.emit("%s ist nicht richtig angekommen" % m.name)
 		return false
-	var picture := await _ask(name + ".png")
 	var folder := fetched + "%s/%s" % [m.id, m.version]
 	DirAccess.make_dir_recursive_absolute(folder)
 	for file: Array in [["module.pck", pack], ["preview.png", picture], ["module.json", JSON.stringify(m, "\t").to_utf8_buffer()]]:
@@ -209,7 +252,7 @@ func load_pictures(list: Array[Dictionary]) -> void:
 				await get_tree().process_frame
 			_pictures[name] = ResourceLoader.load_threaded_get(path)
 			continue
-		var data := FileAccess.get_file_as_bytes(path) if m.has("at") else await _ask(name + ".png")
+		var data := FileAccess.get_file_as_bytes(path) if m.has("at") else await _ask(name + ".png", m.picture)
 		var image := Image.new()
 		if data.is_empty() or image.load_png_from_buffer(data) != OK:
 			if not m.has("at"):
@@ -220,7 +263,8 @@ func load_pictures(list: Array[Dictionary]) -> void:
 		await get_tree().process_frame
 
 
-func _ask(file: String) -> PackedByteArray:
+## Nothing comes back if the checksum is another one.
+func _ask(file: String, sum := "") -> PackedByteArray:
 	while _asking:
 		await get_tree().process_frame
 	_asking = true
@@ -228,4 +272,6 @@ func _ask(file: String) -> PackedByteArray:
 	if _http.request(shop + file) == OK:
 		answer = await _http.request_completed
 	_asking = false
-	return answer[3] if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200 else PackedByteArray()
+	if answer[0] != HTTPRequest.RESULT_SUCCESS or answer[1] != 200 or answer[3].is_empty():
+		return PackedByteArray()
+	return answer[3] if sum == "" or _sum(answer[3]).hex_encode() == sum else PackedByteArray()

@@ -10,7 +10,7 @@ import pathlib
 import re
 import sys
 
-FILES = re.compile(r"/(|[a-z]+\.(html|css|js|webp|jpg)|icon\.png|font-[a-z]+\.woff2|catalog\.json|[a-z][a-z0-9-]*-\d+\.\d+\.\d+\.(pck|png))")
+FILES = re.compile(r"/(|[a-z]+\.(html|css|js|webp|jpg)|icon\.png|font-[a-z]+\.woff2|catalog\.(json|signed)|[a-z][a-z0-9-]*-\d+\.\d+\.\d+\.(pck|png))")
 
 
 class Server(http.server.ThreadingHTTPServer):

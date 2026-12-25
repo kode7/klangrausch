@@ -40,6 +40,7 @@ func _init() -> void:
 		made_files.map(DirAccess.remove_absolute)
 		picture.save_png(out.path_join(name + ".png"))
 		m.sha256 = FileAccess.get_sha256(pack)
+		m.picture = FileAccess.get_sha256(out.path_join(name + ".png"))
 		m.size = FileAccess.get_file_as_bytes(pack).size()
 		catalog.append(m)
 		print("MODUL %s %s, %d KB" % [m.name, m.version, m.size / 1024])

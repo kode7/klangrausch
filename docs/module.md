@@ -30,9 +30,10 @@ Am Ende steht `ALLES OK` oder was zu beheben ist. Die Meldungen der App liegen a
 - **Am Mac:** Der Ordner in `app/modules` genügt. Beim nächsten Start steht das Modul auf der Linie ganz hinten.
 - **Auf dem Gaming-PC:** `tools/modul.sh pc mein-modul` legt es dort ab, ohne die App neu zu bauen. Es erscheint beim nächsten Start.
 - **Fest eingebaut:** `./deploy-steamos.sh` und `./build.sh` nehmen alles aus `app/modules` mit.
-- **In den Katalog:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750/module.html>.
+- **Als Paket ausprobieren:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750/module.html>. Mit `KR_SHOP=http://127.0.0.1:8750/` holt die App sie von dort.
+- **In den Katalog für alle:** Schick es als [Pull Request](https://github.com/kode7/klangrausch/pulls). Es wird gelesen, unterschrieben und steht danach auf der [Webseite](https://kode7.github.io/klangrausch/module.html).
 
-Im VR-Menü zeigt „Visuals → Katalog“ alles, was der Modulserver hat, und holt es mit „Ansehen“.
+Im VR-Menü zeigt „Visuals → Katalog“ alles, was dort steht, und holt es mit „Ansehen“.
 
 ## Dateien
 

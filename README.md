@@ -89,7 +89,7 @@ Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 ## Menü
 
 Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
-Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu. „Katalog“ zeigt alle Module mit Bild und Beschreibung, auch solche, die nur der Modulserver hat: „Ansehen“ holt sie bei Bedarf und zeigt sie sofort.
+Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu. „Katalog“ zeigt alle Module mit Bild und Beschreibung, auch neue von der [Webseite](https://kode7.github.io/klangrausch/module.html): „Ansehen“ holt sie bei Bedarf und zeigt sie sofort.
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
@@ -120,14 +120,18 @@ Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden k
 
 - `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
-- `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Im Browser zeigt <http://localhost:8750/module.html> sie als Übersicht im Stil des Menüs (`web/`), bisher nur zum Ansehen. Auf dem PC startet `klangrausch.sh` diesen Server mit.
+- `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie zum Entwickeln unter `127.0.0.1:8750` an, nur für diesen Rechner und ohne Unterschrift. Die App nimmt sie von dort mit `KR_SHOP=http://127.0.0.1:8750/`, der Browser zeigt sie unter <http://localhost:8750/module.html>.
 - Eigene Module: `tools/modul.sh neu mein-modul "Mein Modul"` legt eins aus einer Vorlage an, `tools/modul.sh test mein-modul` prüft es. Die [Anleitung](docs/module.md) erklärt den Aufbau. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
-- `tools/pages.sh` veröffentlicht `web/` als Webseite unter <https://kode7.github.io/klangrausch/>: Startseite mit Download, dazu die Module nur zum Ansehen und ohne die Pakete. Das geht erst, wenn der Installer zur Version in `app/project.godot` öffentlich ist, sonst ginge der Knopf ins Leere.
-- Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
+- `tools/pages.sh` veröffentlicht `web/` als Webseite unter <https://kode7.github.io/klangrausch/>: Startseite mit Download, dazu alle Module mit unterschriebenem Katalog. `tools/pages.sh probe` macht alles bis auf den letzten Schritt. Es geht erst, wenn der Installer zur Version in `app/project.godot` öffentlich ist, sonst ginge der Knopf ins Leere.
+- Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer. `tools/pages.sh` prüft das.
 - Module legen selbst fest, was Hände und Kopf an ihnen verändern: `app/scripts/body.gd` liest den Körper, `app/scripts/link.gd` verknüpft ihn, die [Anleitung](docs/module.md#der-körper-steuert) nennt alle Quellen und Algorithmen. `tools/linktest.sh` prüft beides.
-- `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
+- `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten, veränderten und falsch unterschriebenen Paketen.
 
-Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erkennt Übertragungsfehler, sagt aber nichts über den Autor. Fremde Module gehören deshalb erst in den Katalog, wenn es Signaturen gibt.
+Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie von der Webseite nur einen Katalog, der unterschrieben ist. Darin steht die Prüfsumme jedes Pakets und Bildes, also kann auch jemand, der die Webseite übernimmt, nichts unterschieben.
+
+- Der öffentliche Schlüssel steht in `app/scripts/modules.gd`, der geheime liegt außerhalb des Repos in `~/.config/klangrausch/unterschrift.pem`. Geht er verloren, braucht es einen neuen und eine neue Fassung der App. Wird er gestohlen, ebenso.
+- Module anderer kommen als Pull Request. Erst lesen, dann aufnehmen: Mit der Unterschrift bürgt der Herausgeber dafür.
+- Die App fragt die Webseite erst, wenn jemand den Katalog öffnet.
 
 ## Aufbau
 
