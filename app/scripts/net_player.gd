@@ -35,10 +35,21 @@ var _wait := 0.0
 static func program() -> String:
 	if OS.has_environment("KR_QUEST"):  # test hook: as on the headset alone
 		return ""
-	for p in PROGRAMS:
+	for p: String in _on_windows() if OS.get_name() == "Windows" else PROGRAMS:
 		if FileAccess.file_exists(p):
 			return p
 	return ""
+
+
+## Next to the app, where winget puts it, or somewhere in the search path.
+static func _on_windows() -> Array[String]:
+	var found: Array[String] = []
+	var folders := [OS.get_executable_path().get_base_dir(), OS.get_environment("LOCALAPPDATA") + "/Microsoft/WinGet/Links"]
+	folders.append_array(OS.get_environment("PATH").split(";", false))
+	for folder: String in folders:
+		if folder.is_absolute_path():
+			found.append(folder.replace("\\", "/").path_join("ffmpeg.exe"))
+	return found
 
 
 func _ready() -> void:

@@ -1,0 +1,41 @@
+KLANGRAUSCH - Musik-Visuals in VR
+
+WARNUNG
+Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld.
+Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.
+Wird dir unwohl: Brille abnehmen.
+
+DU BRAUCHST
+- Windows 10 oder 11 und eine Grafikkarte, die für VR taugt
+- Steam und darin SteamVR (kostenlos)
+- eine Quest 3 mit der App "Steam Link" (kostenlos im Meta-Store)
+- PC und Quest im selben Netz, den PC am besten per Kabel am Router
+
+STARTEN
+1. Diese ZIP-Datei ganz entpacken, zum Beispiel nach Dokumente.
+2. Auf der Quest "Steam Link" öffnen und mit dem PC verbinden,
+   bis du die SteamVR-Umgebung siehst.
+3. Auf dem PC START.bat doppelklicken.
+   Windows warnt beim ersten Mal, weil die App nicht signiert ist:
+   "Weitere Informationen", dann "Trotzdem ausführen".
+4. Beim ersten Start fragt das Fenster nach ffmpeg. Mit J installieren,
+   sonst gibt es weder Radio noch Audius, nur deine eigenen Musikdateien
+   aus dem Ordner "Musik".
+
+STEUERN MIT BLOSSEN HÄNDEN
+- Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
+- Im Menü auswählen:  zeigen, dann Daumen und Zeigefinger zusammen
+- Listen scrollen:    dasselbe, zusammenhalten und ziehen
+- Umgebung greifen:   Faust machen und ziehen
+- Nächstes Visual:    zweimal klatschen
+Controller gehen auch.
+
+WENN ETWAS NICHT GEHT
+- Bild nur auf dem Monitor: App schließen, erst die Quest verbinden, dann starten.
+- Kein Bild oder Absturz:   in einer Eingabeaufforderung in diesem Ordner
+                            START.bat --rendering-method gl_compatibility
+                            (leichtere Fassung mit weniger Visuals)
+- Das Protokoll liegt hier: %APPDATA%\Godot\app_userdata\Klangrausch\logs\godot.log
+
+Der Katalog für weitere Module bleibt leer. Alle 14 Visuals sind schon dabei.
+Quelltext und Lizenz: https://github.com/kode7/klangrausch

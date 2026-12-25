@@ -1,10 +1,20 @@
 # Klangrausch
 
-Musik-Visuals für PC-VR in der Tradition von MilkDrop: SteamVR unter Linux und SteamOS, gebaut mit Godot 4.8 und OpenXR.
+Musik-Visuals für PC-VR in der Tradition von MilkDrop: SteamVR unter Windows, Linux und SteamOS, gebaut mit Godot 4.8 und OpenXR.
 Eine schlankere Fassung läuft auch ohne PC direkt auf der Quest 3. Das Projekt hieß bis Dezember 2026 QuestDrop.
 
 **Warnung:** Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld. Bei Photosensitivität oder
 Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCAG-Grenze von drei Blitzen pro Sekunde, ersetzt aber keine zertifizierte Prüfung.
+
+## Installieren unter Windows
+
+Die fertige Fassung liegt unter [Releases](https://github.com/kode7/klangrausch/releases). Du brauchst SteamVR und eine Brille, zum Beispiel eine Quest 3 mit Steam Link.
+
+1. ZIP-Datei herunterladen und ganz entpacken.
+2. Brille mit SteamVR verbinden, dann `START.bat` öffnen. Windows warnt beim ersten Mal, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
+3. Für Radio und Audius bietet der Starter an, `ffmpeg` über winget zu installieren.
+
+Alles Weitere steht in der `LIESMICH.txt` daneben. `tools/release.sh` baut das Paket, `.github/workflows/windows.yml` probiert es auf einem Windows-Rechner von GitHub aus (Starter und Radio, ohne Brille).
 
 ## SteamVR (SteamOS)
 

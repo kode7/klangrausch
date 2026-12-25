@@ -1,0 +1,51 @@
+# Tries the Windows package of a release on a real Windows, without a headset: the starter,
+# ffmpeg from winget, and sound from a radio station. gh workflow run windows.yml -f tag=v0.1.0
+name: Windows
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to try, may be a draft
+        required: true
+permissions:
+  contents: write  # drafts are hidden from readers
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Fetch the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download $env:TAG --repo ${{ github.repository }} --pattern "*-windows.zip"
+          Expand-Archive *-windows.zip -DestinationPath .
+      - name: ffmpeg as the starter installs it
+        run: |
+          winget install --id Gyan.FFmpeg --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Links" -ErrorAction SilentlyContinue
+          [Environment]::GetEnvironmentVariable('Path','User') -split ';' | Select-String -Pattern FFmpeg
+      - name: Starter finds SteamVR
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", "C:\Fake Steam\SteamVR" | Out-Null
+          Set-Content "C:\Fake Steam\SteamVR\steamxr_win64.json" "{}"
+          @{ runtime = @("C:\Fake Steam\SteamVR") } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
+          $env:KR_CHECK = "1"
+          $env:Path += ";" + [Environment]::GetEnvironmentVariable('Path','User')
+          $said = cmd /c "call Klangrausch\START.bat & set XR_RUNTIME_JSON" 2>&1 | Out-String
+          $said
+          if ($said -notmatch 'XR_RUNTIME_JSON=C:\\Fake Steam\\SteamVR\\steamxr_win64.json') { throw "SteamVR not found" }
+      - name: Radio
+        env:
+          ONLY: "0,1"
+        run: |
+          $env:Path += ";" + [Environment]::GetEnvironmentVariable('Path','User')
+          $p = Start-Process Klangrausch\klangrausch.exe -ArgumentList "--headless","--xr-mode","off","--audio-driver","Dummy","--","--test-radio" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill() }
+          $log = Get-Content "$env:APPDATA\Godot\app_userdata\Klangrausch\logs\godot.log"
+          $log
+          if (($log | Select-String "RADIOTEST ok").Count -lt 2 -or ($log | Select-String "SCRIPT ERROR")) { throw "no sound" }
