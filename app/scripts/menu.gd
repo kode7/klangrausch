@@ -4,7 +4,7 @@ extends Node3D
 ## music, visuals or settings. Only one thing is ever unfolded. It decides nothing itself:
 ## presses leave as signals, and main.gd keeps the state below up to date.
 
-signal picked(what: Dictionary)  # {"radio": i}, {"track": i}, {"pc": true} or {"web": true}
+signal picked(what: Dictionary)  # {"radio": i}, {"audius": i}, {"track": i}, {"pc": true} or {"web": true}
 signal skipped(by: int)
 signal play_pressed
 signal hide_pressed
@@ -42,6 +42,7 @@ var visuals_count := 0
 var line: Array[int] = []  # the visuals that take turns, in their order; the others rest
 var auto := true
 var radio := -1
+var audius: Audius
 var track := -1
 var on_pc := false
 var web_ready := false
@@ -63,6 +64,7 @@ var _title: UI.Ticker
 var _seen: UI.Ticker
 var _status: UI.Ticker
 var _folds: Array[UI.Fold] = []
+var _marked := ""  # what the lists show as being played
 
 
 func _ready() -> void:
@@ -144,6 +146,11 @@ func _process(delta: float) -> void:
 		leaf.height = lerpf(leaf.height, goal, 1.0 - exp(-delta * 16.0)) if absf(leaf.height - goal) > 0.5 else goal
 		_sheet.position.y = LEAF - leaf.height
 		_sheet.modulate.a = move_toward(_sheet.modulate.a, 1.0, delta * 5.0)
+	var mark := "%d %d %s" % [radio, track, audius.current.get("id", "") if audius else ""]
+	if mark != _marked and _sheet:  # the music moved on by itself: the mark moves too
+		_marked = mark
+		for k: Node in _sheet.find_children("*", "BaseButton", true, false):
+			(k as Control).queue_redraw()
 	_title.text = title if over == "" else "%s  ·  %s" % [over, title]
 	_seen.text = Visuals.NAMES[shown] if shown >= 0 else ""
 	_status.text = web_status
@@ -276,12 +283,17 @@ func _music() -> Control:
 	if Radio.available() or OS.has_environment("KR_UI"):
 		var stations := _fold(_radio_list(), radio >= 0)
 		chips.add_child(_chip("radio", "Radio", "%d Sender" % Radio.STATIONS.size(), stations, func() -> bool: return radio >= 0))
+	if Audius.available() or OS.has_environment("KR_UI"):
+		var net := _fold(UI.inset(AudiusShelf.new(self), 0, 14), not audius.current.is_empty())
+		var chip := _chip("wave", "Audius", "Charts, Suche", net, func() -> bool: return not audius.current.is_empty())
+		chip.pressed.connect(audius.wake)
+		chips.add_child(chip)
 	var own := _fold(_track_list(), radio < 0 and track >= 0 and not on_pc and Audio.tracks.size() > 1)
 	var n := Audio.tracks.size()
 	chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, own,
 		func() -> bool: return radio < 0 and track >= 0 and not on_pc))
 	if pc_ready:
-		chips.add_child(_chip("speaker", "PC-Ton", "was gerade läuft", null, func() -> bool: return radio < 0 and on_pc,
+		chips.add_child(_chip("speaker", "PC-Ton", "hört mit", null, func() -> bool: return radio < 0 and on_pc,
 			picked.emit.bind({"pc": true})))
 	if web_ready:
 		chips.add_child(_chip("cloud", "SoundCloud", "Webseite", null, func() -> bool: return false,
@@ -303,13 +315,14 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		else:
 			k.draw_rect(Rect2(r.position.x + 14, r.end.y - 3, (r.size.x - 28) * k.on, 3), look.lit)
 		var power := maxf(k.heat * 0.6, k.on)
-		UI.icon(k, icon, Vector2(42, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2 if look.neon else look.ink, power), power)
-		look.write(k, Vector2(76, 43), text, 24, look.ink, look.strong, k.size.x - (120 if fold else 90))
-		look.write(k, Vector2(76, 70), small, 19, look.dim, look.text, k.size.x - 90)
+		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2 if look.neon else look.ink, power), power)
+		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
+		look.write(k, Vector2(64, 70), small, 19, look.dim, look.text, k.size.x - 74)
 		if fold:
 			UI.chevron(k, Vector2(k.size.x - 28, 36), 8.0, look.dim.lerp(look.ink, k.heat), 1.0 if opened else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.size_flags_stretch_ratio = 1.25 if text.length() > 10 else 1.0
+	# Wide enough for its words, whatever the look and however many there are.
+	k.size_flags_stretch_ratio = maxf(Look.now.wide(text, 24, Look.now.strong) + (108.0 if fold else 76.0), Look.now.wide(small, 19) + 76.0)
 	k.alive = true
 	if fold:
 		k.pressed.connect(_swing.bind(fold))
@@ -369,6 +382,14 @@ func _note(text: String) -> UI.Tap:
 	return k
 
 
+## Three bars that move with the music, standing on `at`: this one is being played.
+func pulse(k: UI.Tap, at: Vector2) -> void:
+	var h: Array[float] = [Audio.bass, Audio.mid, Audio.treb]
+	for b in 3:
+		var tall := 5.0 + 17.0 * clampf(h[b], 0.0, 1.0) * float(playing)
+		k.draw_rect(Rect2(at.x + b * 8, at.y - tall, 5, tall), Look.now.lit)
+
+
 func _entry(i: int, text: String, small: String, active: Callable, action: Callable) -> UI.Tap:
 	var k := _key(Vector2(200, 58), func(k: UI.Tap) -> void:
 		var look := Look.now
@@ -377,10 +398,7 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 		look.fill(k, Rect2(0, 3, k.size.x, k.size.y - 6), Color(look.tile_hot, k.heat), 10.0)
 		k.draw_rect(Rect2(8, k.size.y - 1, k.size.x - 16, 1), look.faint)
 		if k.chosen:
-			var h: Array[float] = [Audio.bass, Audio.mid, Audio.treb]
-			for b in 3:
-				var tall := 5.0 + 17.0 * clampf(h[b], 0.0, 1.0) * float(playing)
-				k.draw_rect(Rect2(15 + b * 8, 39 - tall, 5, tall), look.lit)
+			pulse(k, Vector2(15, 39))
 		else:
 			look.write(k, Vector2(12, 38), "%02d" % (i + 1), 21, look.dim)
 		var room := k.size.x - 80.0

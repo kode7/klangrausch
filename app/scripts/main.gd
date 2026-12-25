@@ -16,6 +16,7 @@ var visuals := Visuals.new()
 var menu := Menu.new()
 var browser := Browser.new()
 var radio := Radio.new()
+var audius := Audius.new()
 var ui_root := Node3D.new()
 var ui_open := true:
 	set(v):
@@ -54,6 +55,10 @@ var _held_last := Transform3D()
 var _steered := 0
 var _since_grab := 9.0  # seconds since a grip last held something
 var _quit_asked := 0
+var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
+var _mouse_down := false
+var _mouse_press := 0  # frames a quick click still lasts
+var _wheel := 0  # frames of scrolling left, negative downwards
 var _intro: Intro  # while the opening runs
 var _intro_held := true  # a button held since before does not skip it
 
@@ -80,6 +85,7 @@ func _ready() -> void:
 		visuals.plopped.connect(func(hand: int) -> void: print("WURF verschmolzen, Hand ", hand))
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
 	add_child(radio)
+	add_child(audius)
 	_cfg.load(CONFIG)
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
@@ -117,6 +123,7 @@ func _ready() -> void:
 	else:
 		xr = null
 		camera.position.y = HEIGHT
+		_place_ui()
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(
 			func(_p: String, _g: bool) -> void: Audio.scan())
@@ -134,6 +141,10 @@ func _ready() -> void:
 		_test_blend.call_deferred()
 	elif "--test-radio" in shots:
 		_test_radio.call_deferred()
+	elif "--test-mouse" in shots:
+		_test_mouse.call_deferred()
+	elif "--test-audius" in shots:
+		_test_audius.call_deferred()
 	elif "--test-pointer" in shots:
 		_test_pointer.call_deferred()
 	elif "--test-web" in shots:
@@ -263,6 +274,7 @@ func _overlay(color: Color) -> StandardMaterial3D:
 
 
 func _wire_menu() -> void:
+	menu.audius = audius
 	menu.visuals_count = visuals.count()
 	menu.pc_ready = _hears_system()
 	menu.web_ready = Engine.has_singleton("KlangrauschAndroid") or _hears_system()
@@ -362,7 +374,11 @@ func _inform() -> void:
 	menu.track = Audio.current
 	menu.on_pc = Audio.source == Audio.Source.SYSTEM
 	menu.playing = true
-	if menu.on_pc and radio.current >= 0:
+	if not audius.current.is_empty():
+		menu.playing = Audio.net.sounding()
+		menu.over = audius.current.artist
+		menu.title = audius.title()
+	elif menu.on_pc and radio.current >= 0:
 		menu.playing = radio.playing()
 		menu.over = (Radio.STATIONS[radio.current][0] as String).get_slice(" · ", 0) + ("" if menu.playing else "  ·  Pause")
 		menu.title = radio.song if radio.song != "" else "Livestream"
@@ -372,7 +388,7 @@ func _inform() -> void:
 		menu.title = browser.status() if browser.started() else \
 			"Visuals folgen der Musik" if menu.playing else "Gerade still"
 	else:
-		menu.playing = Audio.player.playing and not Audio.player.stream_paused
+		menu.playing = Audio.sounding()
 		menu.over = ""
 		menu.title = _track_title if _track_title != "" else "Nichts ausgewählt"
 	if menu.bar.visible:
@@ -381,6 +397,14 @@ func _inform() -> void:
 
 
 func _pick(what: Dictionary) -> void:
+	if what.has("audius"):
+		_close_browser()
+		browser.call_web("pauseMedia")
+		radio.stop()
+		radio.current = -1
+		audius.play(what.audius)
+		return
+	audius.leave()
 	if what.has("radio"):
 		_play_radio(what.radio)
 	elif what.has("pc"):
@@ -402,7 +426,9 @@ func _play_radio(i: int) -> void:
 
 
 func _skip(by: int) -> void:
-	if radio.current >= 0:
+	if not audius.current.is_empty():
+		audius.step(by)
+	elif radio.current >= 0:
 		_play_radio(radio.current + by)
 	else:
 		Audio.next(by)
@@ -450,7 +476,9 @@ func _close_browser() -> void:
 
 
 func _toggle_play() -> void:
-	if radio.current >= 0:
+	if not audius.current.is_empty():
+		audius.toggle()
+	elif radio.current >= 0:
 		if radio.playing():
 			radio.stop()
 		else:
@@ -595,7 +623,29 @@ func _pointers() -> void:
 		states.append({"active": xr != null and ui_open and c.get_is_active(),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
 			"pressed": c.is_button_pressed("trigger_click"), "scroll": c.get_vector2("primary").y})
+	if xr == null and ui_open and _mouse.x >= 0.0:
+		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
+			"pressed": _mouse_down or _mouse_press > 0, "scroll": float(signi(_wheel))}
+		_mouse_press = maxi(_mouse_press - 1, 0)
+		_wheel -= signi(_wheel)
 	_point_with(states)
+
+
+func _input(e: InputEvent) -> void:
+	if xr:
+		return
+	if e is InputEventMouse:
+		_mouse = e.position
+	if e is InputEventMouseButton:
+		match e.button_index:
+			MOUSE_BUTTON_LEFT:
+				_mouse_down = e.pressed
+				if e.pressed:
+					_mouse_press = 3
+			MOUSE_BUTTON_WHEEL_UP: _wheel = 5
+			MOUSE_BUTTON_WHEEL_DOWN: _wheel = -5
+	elif e is InputEventPanGesture and e.delta.y != 0.0:
+		_wheel = -5 * int(signf(e.delta.y))
 
 
 ## Only one hand operates the panels: the one that pulled its trigger last. With two,
@@ -609,7 +659,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 	for i in 2:
 		_was_pressed[i] = states[i].active and states[i].pressed
 		var h := states[i]
-		rays[i].visible = h.active and i == _lead
+		rays[i].visible = h.active and i == _lead and (xr != null or _mouse.x < 0.0)
 		dots[i].visible = false
 		if not h.active or i != _lead:
 			continue
@@ -687,6 +737,138 @@ func _test_radio() -> void:
 	_pick({"track": 0})
 	await get_tree().create_timer(1.0).timeout
 	print("RADIOTEST eigene Musik gewählt: Tonströme=%d" % _radio_streams())
+	get_tree().quit()
+
+
+## Opens Audius and chooses a track with the mouse, as on a computer without a headset.
+func _test_mouse() -> void:
+	_auto = false
+	_frozen = true
+	var move := func(panel: Panel3D, k: Control) -> void:
+		var at := k.get_global_rect().get_center()
+		var e := InputEventMouseMotion.new()
+		e.position = camera.unproject_position(panel.global_transform
+			* (Vector3(at.x - panel._px.x * 0.5, panel._px.y - at.y, 0) * Panel3D.METRES))
+		Input.parse_input_event(e)
+		await get_tree().create_timer(0.2).timeout
+	var press := func(which: MouseButton) -> void:  # down and up at once, like a tap on a trackpad
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = which
+			e.pressed = down
+			e.position = _mouse
+			Input.parse_input_event(e)
+		await get_tree().create_timer(1.0).timeout
+	var keys := func(panel: Panel3D) -> Array[Node]:
+		return panel._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+			return (k as Control).is_visible_in_tree() and (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+	await get_tree().create_timer(1.0).timeout
+	await move.call(menu.dock, keys.call(menu.dock)[3])
+	await press.call(MOUSE_BUTTON_LEFT)
+	print("MAUSTEST %s: Musik geöffnet" % ["ok" if menu.section == 0 else "FEHLER"])
+	await move.call(menu.leaf, keys.call(menu.leaf)[int(Radio.available() or OS.has_environment("KR_UI"))])
+	await press.call(MOUSE_BUTTON_LEFT)
+	print("MAUSTEST %s: Audius geöffnet, %d Titel" % ["ok" if audius.list.size() > 0 else "FEHLER", audius.list.size()])
+	var shown: Array[Node] = keys.call(menu.leaf)
+	await move.call(menu.leaf, shown[-audius.list.size() + 2])
+	var roll := menu._sheet.find_children("*", "ScrollContainer", true, false).filter(func(k: Control) -> bool: return k.is_visible_in_tree())[0] as ScrollContainer
+	await press.call(MOUSE_BUTTON_WHEEL_DOWN)
+	print("MAUSTEST %s: gescrollt um %d" % ["ok" if roll.scroll_vertical > 0 else "FEHLER", roll.scroll_vertical])
+	roll.scroll_vertical = 0
+	await press.call(MOUSE_BUTTON_LEFT)
+	print("MAUSTEST %s: Titel gewählt: %s" % ["ok" if audius.current.get("id", "") == audius.list[2].id else "FEHLER", audius.title()])
+	get_tree().quit()
+
+
+## Plays real tracks from Audius: lists, sound, pause, a broken connection, the end of a track.
+func _test_audius() -> void:
+	_auto = false
+	_frozen = true
+	var net := Audio.net
+	var expect := func(what: String, good: bool) -> void:
+		print("AUDIUSTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	var pause := func(seconds: float) -> void: await get_tree().create_timer(seconds).timeout
+	var fetched := func() -> float:  # waits for the list and returns the worst frame meanwhile
+		var worst := 0.0
+		var until := Time.get_ticks_msec() + 15000
+		while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+			var t := Time.get_ticks_usec()
+			await get_tree().process_frame
+			worst = maxf(worst, (Time.get_ticks_usec() - t) / 1000.0)
+		return worst
+	var sounds := func() -> float:  # seconds until something is heard
+		var t := Time.get_ticks_msec()
+		while (not net.is_open() or net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 12000:
+			await get_tree().process_frame
+		return (Time.get_ticks_msec() - t) / 1000.0
+	audius.wake()
+	var hitch: float = await fetched.call()
+	expect.call("Charts: %d Titel, längstes Bild %.1f ms" % [audius.list.size(), hitch], audius.list.size() > 30)
+	for t: Dictionary in audius.list.slice(0, 6):
+		print("    %s  ·  %s  (%s)" % [t.artist, t.title, Audius.clock(t.seconds)])
+	audius.words = "progressive house "
+	audius.search()
+	await fetched.call()
+	expect.call("Suche: %d Titel, z. B. %s" % [audius.list.size(), audius.list[0].title if audius.list else "-"], audius.list.size() > 10)
+	audius.words = "xqzvwkjhq zzqx"
+	audius.search()
+	await fetched.call()
+	print("    Unsinn gesucht: %d Titel, \"%s\"" % [audius.list.size(), audius.note])
+	audius.browse(3)
+	await fetched.call()
+	audius.browse(0)
+	expect.call("Charts sofort wieder da (gemerkt)", audius.list.size() > 30 and audius.note == "")
+	_pick({"audius": 0})
+	_inform()
+	var first: float = await sounds.call()
+	expect.call("Ton nach %.1f s: %s · %s" % [first, menu.over, menu.title], first < 8.0)
+	var from := net.position()
+	var beats := Audio.beat_count
+	var skips: int = net._out.get_skips()
+	await pause.call(10.0)
+	_inform()
+	expect.call("10 s gespielt: Stelle %+.2f s, Lücken %d, %d Schläge, Takt %.0f/min (%.2f)" % [net.position() - from,
+		net._out.get_skips() - skips, Audio.beat_count - beats, 60.0 / Audio.clock.period, Audio.clock.confidence],
+		absf(net.position() - from - 10.0) < 0.8 and menu.playing and net._out.get_skips() == skips and Audio.beat_count > beats + 5)
+	_toggle_play()
+	await pause.call(0.3)
+	from = net.position()
+	await pause.call(3.0)
+	_inform()
+	var still := absf(net.position() - from) < 0.05 and not menu.playing
+	_toggle_play()
+	await pause.call(2.0)
+	expect.call("Pause hält die Stelle, danach %+.1f s" % (net.position() - from), still and absf(net.position() - from - 2.0) < 0.4)
+	from = net.position()
+	OS.execute("kill", ["-9", str(net._pipe.pid)])
+	await pause.call(5.0)
+	expect.call("Verbindung gekappt: läuft weiter bei %+.1f s, Versuch %d" % [net.position() - from, net._tries],
+		net.sounding() and net.position() > from + 0.5 and net.position() < from + 6.0)
+	net._launch(audius.current.seconds - 3.0)
+	var before: String = audius.current.id
+	var t0 := Time.get_ticks_msec()
+	while audius.current.id == before and Time.get_ticks_msec() - t0 < 20000:
+		await get_tree().process_frame
+	expect.call("Titel zu Ende, nächster läuft: %s" % audius.title(), audius.current.id != before and audius._at == 1)
+	await sounds.call()
+	_skip(-1)
+	expect.call("Zurück zum ersten", audius._at == 0 and audius.current.id == before)
+	audius._queue = [{"id": "gibtsnicht", "title": "Kaputt", "artist": "", "seconds": 100.0}]
+	audius.step(0)
+	t0 = Time.get_ticks_msec()
+	while audius._misses < 3 and Time.get_ticks_msec() - t0 < 40000:
+		await get_tree().process_frame
+	_inform()
+	expect.call("Kaputter Titel: nach %.0f s aufgegeben, \"%s\"" % [(Time.get_ticks_msec() - t0) / 1000.0, menu.title],
+		not net.is_open() and not menu.playing and audius._misses == 3)
+	_pick({"audius": 2})
+	await sounds.call()
+	var pid: int = net._pipe.pid
+	_pick({"track": 0})
+	await pause.call(0.5)
+	_inform()
+	expect.call("Eigene Musik gewählt, ffmpeg beendet: %s" % menu.title, not net.is_open() and audius.current.is_empty()
+		and Audio.player.playing and OS.execute("kill", ["-0", str(pid)]) != 0)
 	get_tree().quit()
 
 
@@ -1370,11 +1552,36 @@ func _test_clicks() -> void:
 		expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
 		await click.call(menu.leaf, middle.call(many[few + 1]))
 		expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
-		menu.picked.connect(_pick)
 		await click.call(menu.leaf, middle.call(many[1]))
 		await wait.call()
-		expect.call("Eigene Musik auf, Radio zu", menu._folds[1].open and not menu._folds[0].open)
-		await click.call(menu.leaf, middle.call(many[1]))
+		var net: Array[Node] = keys.call()
+		var pills := Audius.SHELVES.size() + 1
+		expect.call("Audius auf, Radio zu, %d Titel" % audius.list.size(), menu._folds[1].open and not menu._folds[0].open
+			and audius.list.size() == 24 and net.size() == few + pills + 24)
+		expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
+		await click.call(menu.leaf, middle.call(net[few + pills + 1]))
+		expect.call("zweiter Titel", done[-1] == 'picked { "audius": 1 }')
+		await click.call(menu.leaf, middle.call(net[few + 2]))
+		await wait.call()
+		expect.call("Techno", audius.shelf == 1)
+		net = keys.call()
+		await click.call(menu.leaf, middle.call(net[few]))
+		await wait.call()
+		net = keys.call()
+		for at: int in [10, 24, 0]:  # ü is the 11th letter of the second row
+			await click.call(menu.leaf, middle.call(net[few + pills + 12 + at]))
+		await click.call(menu.leaf, middle.call(net[-2]))
+		expect.call("Getippt und gelöscht: %s" % audius.words, audius.words == "üy")
+		await click.call(menu.leaf, middle.call(net[-1]))
+		await wait.call()
+		expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 24)
+		audius.words = ""
+		audius.shelf = 0
+		menu.picked.connect(_pick)
+		await click.call(menu.leaf, middle.call(many[2]))
+		await wait.call()
+		expect.call("Eigene Musik auf, Audius zu", menu._folds[2].open and not menu._folds[1].open)
+		await click.call(menu.leaf, middle.call(many[2]))
 		await wait.call()
 		expect.call("alles zugeklappt", keys.call().size() == few)
 		# Settings.
@@ -1514,6 +1721,22 @@ func _test_ui() -> void:
 				menu._swing(menu._folds[0])
 				await get_tree().create_timer(0.8).timeout
 			await snap.call("%d_%d_offen" % [i, section + 1])
+			if section == 0:
+				Audio.current = -1
+				audius.wake()
+				menu._swing(menu._folds[1])
+				var until := Time.get_ticks_msec() + 8000
+				while audius.note != "" and Time.get_ticks_msec() < until:
+					await get_tree().process_frame
+				audius.current = audius.list[2] if audius.list.size() > 2 else {}
+				await get_tree().create_timer(0.8).timeout
+				_inform()
+				await snap.call("%d_1_audius" % i)
+				audius.words = "Progressive"
+				(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is AudiusShelf)[0] as AudiusShelf)._start_typing()
+				await get_tree().create_timer(0.4).timeout
+				await snap.call("%d_1_suche" % i)
+				audius.current = {}
 		menu._swing(menu._folds[1])
 		await get_tree().create_timer(0.8).timeout
 		await snap.call("%d_4_takt" % i)

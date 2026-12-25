@@ -253,6 +253,12 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 				Vector2(-0.55, 0.32), Vector2(-1.0, 0.32), Vector2(-1.0, -0.32)])
 			arc.call(Vector2(0.05, 0), 0.48, -0.8, 0.8)
 			arc.call(Vector2(0.05, 0), 0.95, -0.8, 0.8)
+		"wave":
+			var p := PackedVector2Array()
+			for i in 41:
+				var x := i / 40.0 * 2.0 - 1.0
+				p.append(at + Vector2(x * 1.05, -0.85 * cos(x * 5.5 * PI * 0.5) * (1.0 - x * x)) * r)
+			look.line(c, p, color, w, power)
 		"cloud":
 			var p := PackedVector2Array()
 			for part: Array in [[Vector2(-0.6, 0.25), 0.42, PI * 0.5, PI * 1.35], [Vector2(-0.12, -0.12), 0.56, PI * 1.1, PI * 1.85],

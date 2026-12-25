@@ -16,6 +16,7 @@ var source := Source.LOCAL
 var tracks: Array[String] = []
 var current := -1
 var player := AudioStreamPlayer.new()
+var net := NetPlayer.new()  # tracks from the net, on the same bus
 
 var bands := PackedFloat32Array()
 var wave := PackedFloat32Array()
@@ -76,6 +77,8 @@ func _ready() -> void:
 	player.bus = "Music"
 	add_child(player)
 	player.finished.connect(next.bind(1))
+	net.bus = "Music"
+	add_child(net)
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
@@ -131,6 +134,7 @@ func play_index(i: int) -> bool:
 		track_changed.emit("Nicht lesbar: " + title_of(path))
 		return false
 	source = Source.LOCAL
+	net.close()
 	current = i
 	player.stream = stream
 	player.stream_paused = false
@@ -145,6 +149,19 @@ func play_opening(stream: AudioStream) -> void:
 	current = -1
 	player.stream = stream
 	player.play()
+
+
+## Whether music of our own is playing, from a file or from the net.
+func sounding() -> bool:
+	return net.sounding() or (player.playing and not player.stream_paused)
+
+
+## A track from the net. It counts as local music, only that it is still arriving.
+func play_net(url: String, seconds: float) -> void:
+	source = Source.LOCAL
+	current = -1
+	player.stop()
+	net.open(url, seconds)
 
 
 func end_opening() -> void:
@@ -165,6 +182,7 @@ func toggle() -> void:
 
 
 func use_web() -> void:
+	net.close()
 	player.stream_paused = player.playing or player.stream_paused
 	source = Source.WEB
 
@@ -174,6 +192,7 @@ func use_web() -> void:
 func use_system() -> bool:
 	if _sys_pipe.is_empty() and not _start_capture():
 		return false
+	net.close()
 	player.stream_paused = player.playing or player.stream_paused
 	source = Source.SYSTEM
 	return true
@@ -293,7 +312,7 @@ func _count(delta: float) -> void:
 		clock.period = _synth_gap
 		clock.confidence = 1.0
 	else:
-		if not (system_live if source == Source.SYSTEM else player.playing and not player.stream_paused):
+		if not (system_live if source == Source.SYSTEM else sounding()):
 			clock.reset()
 		clock.lead = offset + (0.02 if source == Source.SYSTEM else 0.0)
 		clock.advance(delta)
@@ -338,7 +357,7 @@ func _publish(delta: float) -> void:
 
 func _read_local(target: PackedFloat32Array) -> void:
 	var available := _capture.get_frames_available()
-	if not player.playing or player.stream_paused:
+	if not sounding():
 		wave.fill(0.0)
 		_capture.clear_buffer()
 		return
