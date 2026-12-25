@@ -1,0 +1,1392 @@
+extends Node3D
+## Wires headset, controllers, menu and visuals together.
+## Desktop: arrows switch visuals, M toggles the menu, space pauses.
+
+const AUTO_SECONDS := 45.0
+const HEIGHT := 1.6
+const MENU_SECONDS := 6.0
+const CONFIG := "user://questdrop.cfg"
+
+var origin := XROrigin3D.new()
+var camera := XRCamera3D.new()
+var hands: Array[XRController3D] = []
+var rays: Array[MeshInstance3D] = []
+var dots: Array[MeshInstance3D] = []
+var visuals := Visuals.new()
+var menu := Menu.new()
+var browser := Browser.new()
+var radio := Radio.new()
+var ui_root := Node3D.new()
+var ui_open := true:
+	set(v):
+		ui_open = v
+		browser.visible = v and menu.bar.visible  # the page and its sound keep running
+var xr: XRInterface
+
+var _cfg := ConfigFile.new()
+var _track_title := ""
+var _frozen := false  # tests leave the settings alone
+var _auto := true
+var _auto_clock := 0.0
+var _line: Array[int] = []  # the visuals that take turns, in their order
+var _line_at := 0  # where on the line the current one is, or was
+var _stick_ready := true
+var _quality := 1.0
+var _slow := 0.0
+var _gpu_ms := 0.0
+var _frame_ms := 11.0
+var _govern_clock := 0.0
+var _last_look := -1.0
+var _reach: Array[Dictionary] = []
+var _slow_checks := 0
+var _placed := false
+var _menu_idle := 0.0
+var _lead := 1
+var _was_pressed: Array[bool] = [false, false]
+var _hold := 0.0
+var _hold_armed := false
+var _grip: Array[bool] = [false, false]
+var _grip_wait := -1.0  # time since a single squeeze, or -1
+var _grip_hand := 0
+var _held := -1  # the hand whose grip holds on to the visual
+var _held_from := Transform3D()
+var _held_last := Transform3D()
+var _steered := 0
+var _since_grab := 9.0  # seconds since a grip last held something
+var _quit_asked := 0
+
+
+func _ready() -> void:
+	add_child(origin)
+	origin.add_child(camera)
+	camera.near = 0.05
+	camera.far = 250.0
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color.BLACK
+	if GpuSim.supported():
+		env.environment.glow_enabled = true
+		env.environment.glow_intensity = 0.55
+		env.environment.glow_bloom = 0.04
+		env.environment.glow_hdr_threshold = 0.85
+		env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.environment.tonemap_white = 5.0
+	add_child(env)
+	add_child(visuals)
+	if OS.has_environment("QD_THROW"):
+		visuals.plopped.connect(func(hand: int) -> void: print("WURF verschmolzen, Hand ", hand))
+	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
+	add_child(radio)
+	_cfg.load(CONFIG)
+	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
+	_auto = _cfg.get_value("visuals", "auto", true)
+	_line = _read_line()
+	visuals.level = _cfg.get_value("grafik", "staerke", 1)
+	visuals.traced = _cfg.get_value("grafik", "raytracing", false)
+	if OS.has_environment("QD_RAYS"):
+		visuals.traced = OS.get_environment("QD_RAYS") == "1"
+	if OS.has_environment("QD_LEVEL"):
+		visuals.level = int(OS.get_environment("QD_LEVEL"))
+	menu.level = visuals.level
+	menu.traced = visuals.traced
+	Look.wear(_cfg.get_value("menue", "stil", 0))
+	origin.add_child(ui_root)
+	ui_root.add_child(menu)
+	ui_root.add_child(browser)
+	_make_hands()
+	_wire_menu()
+	Audio.track_changed.connect(func(t: String) -> void:
+		_track_title = t
+		browser.call_web("pauseMedia"))
+
+	xr = XRServer.find_interface("OpenXR")
+	if xr and xr.is_initialized():
+		get_viewport().use_xr = true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		if OS.get_name() == "Android":
+			xr.session_begun.connect(func() -> void: xr.set("display_refresh_rate", 72.0))
+		else:
+			get_viewport().msaa_3d = Viewport.MSAA_4X
+		xr.pose_recentered.connect(_place_ui)
+		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
+			if xr.has_signal(event):
+				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
+	else:
+		xr = null
+		camera.position.y = HEIGHT
+	if OS.get_name() == "Android":
+		get_tree().on_request_permissions_result.connect(
+			func(_p: String, _g: bool) -> void: Audio.scan())
+		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
+	Audio.scan()
+	visuals.show_visual(Visuals.NOVA if visuals.rich else 0)
+	var shots := OS.get_cmdline_user_args()
+	if "--test-system" in shots:
+		_test_system.call_deferred()
+	elif "--test-quit" in shots:
+		_test_quit.call_deferred()
+	elif "--test-blend" in shots:
+		_test_blend.call_deferred()
+	elif "--test-radio" in shots:
+		_test_radio.call_deferred()
+	elif "--test-pointer" in shots:
+		_test_pointer.call_deferred()
+	elif "--test-web" in shots:
+		_test_web.call_deferred()
+	elif "--test-clicks" in shots:
+		_test_clicks.call_deferred()
+	elif "--test-ui" in shots:
+		_test_ui.call_deferred()
+	elif "--test-long" in shots:
+		_test_long.call_deferred()
+	elif "--test-menu" in shots:
+		_test_menu.call_deferred()
+	elif "--flash" in shots:
+		_film_flashes.call_deferred()
+	elif "--shots" in shots:
+		_shoot.call_deferred()
+	else:
+		Audio.play_index(0)
+
+
+func _make_hands() -> void:
+	for side: String in ["left_hand", "right_hand"]:
+		var c := XRController3D.new()
+		c.tracker = side
+		c.pose = "aim"
+		c.button_pressed.connect(_on_button)
+		origin.add_child(c)
+		hands.append(c)
+		var ray := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.003, 0.003, 1.0)
+		ray.mesh = box
+		ray.material_override = _beam()
+		c.add_child(ray)
+		rays.append(ray)
+		var dot := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.009
+		s.height = 0.018
+		dot.mesh = s
+		dot.material_override = _overlay(Look.now.lit)
+		add_child(dot)
+		dots.append(dot)
+
+
+## Bright at the hand and gone halfway, so the beam never lies across what it points at.
+func _beam() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_test_disabled, shadows_disabled, fog_disabled;
+uniform vec3 color : source_color = vec3(1.0);
+varying float z;
+void vertex() { z = VERTEX.z + 0.5; }
+void fragment() { ALBEDO = color * 0.7 * smoothstep(0.25, 1.0, z); }"""
+	m.render_priority = 110
+	return m
+
+
+func _overlay(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = color
+	m.no_depth_test = true
+	m.render_priority = 110
+	return m
+
+
+func _wire_menu() -> void:
+	menu.visuals_count = visuals.count()
+	menu.pc_ready = _hears_system()
+	menu.web_ready = Engine.has_singleton("QuestDropAndroid") or _hears_system()
+	menu.picked.connect(_pick)
+	menu.skipped.connect(_skip)
+	menu.play_pressed.connect(_toggle_play)
+	menu.hide_pressed.connect(_toggle_menu)
+	menu.quit_pressed.connect(_ask_quit)
+	menu.web_closed.connect(_close_browser)
+	menu.web_called.connect(func(method: String, args: Array) -> void: browser.call_web(method, args))
+	menu.visual_picked.connect(func(i: int) -> void:
+		_auto_clock = 0.0
+		if i not in _line and visuals.shown() in _line:
+			_line_at += 1  # a detour: afterwards it goes on with the next station
+		visuals.show_visual(i))
+	menu.line_laid.connect(_lay_line)
+	menu.auto_set.connect(func(on: bool) -> void:
+		_auto = on
+		_auto_clock = 0.0
+		_keep("visuals", "auto", on))
+	# The headset's sound arrives later or earlier than its picture, and only the listener can tell.
+	menu.level_set.connect(func(i: int) -> void:
+		visuals.level = i
+		menu.level = i
+		_keep("grafik", "staerke", i))
+	menu.traced_set.connect(func(on: bool) -> void:
+		visuals.traced = on
+		menu.traced = on
+		_keep("grafik", "raytracing", on))
+	menu.offset_moved.connect(func(by: float) -> void:
+		Audio.offset = clampf(snappedf(Audio.offset + by, 0.01), -0.3, 0.3)
+		_keep("takt", "versatz", Audio.offset))
+	menu.look_set.connect(func(i: int) -> void:
+		_keep("menue", "stil", i)
+		_wear(i))
+	menu.touched.connect(func() -> void:
+		if xr:
+			hands[_lead].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.012, 0.0))
+	_wear(Look.now.id)
+
+
+func _wear(i: int) -> void:
+	Look.wear(i)
+	for k in 2:
+		(dots[k].material_override as StandardMaterial3D).albedo_color = Look.now.lit
+		(rays[k].material_override as ShaderMaterial).set_shader_parameter("color",
+			Look.now.lit2 if Look.now.neon else Color.WHITE)
+	menu.dress()
+
+
+func _keep(section: String, key: String, value: Variant) -> void:
+	_cfg.set_value(section, key, value)
+	if not _frozen:
+		_cfg.save(CONFIG)
+
+
+## The line as it was left, by name, so that it outlives changes to the list of visuals.
+## Visuals it has never heard of join at the end.
+func _read_line() -> Array[int]:
+	var out: Array[int] = []
+	for name: String in _cfg.get_value("visuals", "strecke", []):
+		var i := Visuals.NAMES.find(name)
+		if i >= 0 and i < visuals.count() and i not in out:
+			out.append(i)
+	var off: Array = _cfg.get_value("visuals", "aus", [])
+	for i in visuals.count():
+		if i not in out and (Visuals.NAMES[i] not in off or (out.is_empty() and i == visuals.count() - 1)):
+			out.append(i)
+	return out
+
+
+func _lay_line(line: Array[int]) -> void:
+	_line = line
+	var names := func(which: Array) -> Array: return which.map(func(i: int) -> String: return Visuals.NAMES[i])
+	_cfg.set_value("visuals", "aus", names.call(range(visuals.count()).filter(func(i: int) -> bool: return i not in line)))
+	_keep("visuals", "strecke", names.call(line))
+
+
+## On to the next visual of the line, or back.
+func _travel(by: int) -> void:
+	var at := _line.find(visuals.shown())
+	if at < 0:
+		at = _line_at - (1 if by > 0 else 0)
+	var goal := _line[posmod(at + by, _line.size())]
+	_auto_clock = 0.0
+	if goal != visuals.shown():
+		visuals.show_visual(goal)
+
+
+## Tells the menu what it should show.
+func _inform() -> void:
+	menu.shown = visuals.shown()
+	menu.line = _line
+	_line_at = _line.find(menu.shown) if menu.shown in _line else _line_at
+	menu.auto = _auto
+	menu.radio = radio.current
+	menu.track = Audio.current
+	menu.on_pc = Audio.source == Audio.Source.SYSTEM
+	menu.playing = true
+	if menu.on_pc and radio.current >= 0:
+		menu.playing = radio.playing()
+		menu.over = (Radio.STATIONS[radio.current][0] as String).get_slice(" · ", 0) + ("" if menu.playing else "  ·  Pause")
+		menu.title = radio.song if radio.song != "" else "Livestream"
+	elif menu.on_pc or Audio.source == Audio.Source.WEB:
+		menu.playing = Audio.system_live or Audio.web_live
+		menu.over = "SoundCloud" if browser.started() else "PC-Ton"
+		menu.title = browser.status() if browser.started() else \
+			"Visuals folgen der Musik" if menu.playing else "Gerade still"
+	else:
+		menu.playing = Audio.player.playing and not Audio.player.stream_paused
+		menu.over = ""
+		menu.title = _track_title if _track_title != "" else "Nichts ausgewählt"
+	if menu.bar.visible:
+		menu.web_status = "%s  ·  %s" % ["Visuals folgen der Musik" if Audio.web_live or Audio.system_live
+			else "Warte auf Musik", browser.status()]
+
+
+func _pick(what: Dictionary) -> void:
+	if what.has("radio"):
+		_play_radio(what.radio)
+	elif what.has("pc"):
+		_use_pc_sound()
+	elif what.has("web"):
+		_open_browser()
+	elif what.has("track"):
+		_close_browser()
+		radio.stop()
+		radio.current = -1
+		Audio.play_index(what.track)
+
+
+func _play_radio(i: int) -> void:
+	_close_browser()
+	browser.call_web("pauseMedia")
+	_use_system()
+	radio.play(i)
+
+
+func _skip(by: int) -> void:
+	if radio.current >= 0:
+		_play_radio(radio.current + by)
+	else:
+		Audio.next(by)
+
+
+func _hears_system() -> bool:
+	return OS.get_name() == "Linux" or OS.has_environment("QD_CAPTURE")
+
+
+func _use_pc_sound() -> void:
+	radio.stop()
+	radio.current = -1
+	_use_system()
+
+
+func _use_system() -> void:
+	if not Audio.use_system():
+		_track_title = "PC-Ton nicht verfügbar (parec fehlt)"
+
+
+func _open_browser(url := Browser.SOUNDCLOUD) -> void:
+	radio.stop()
+	radio.current = -1
+	if WebDesktop.installed():
+		_use_system()  # Chromium plays through the PC, so the visuals hear it there
+		menu.browse(true)
+		browser.open(url)
+		return
+	if _hears_system():
+		_use_system()
+		# SteamOS ships no browser; Steam's own one is also reachable from inside VR.
+		if OS.create_process("steam", ["steam://openurl/https://soundcloud.com/discover"]) < 0:
+			OS.shell_open("https://soundcloud.com/discover")
+		return
+	Audio.use_web()
+	menu.browse(true)
+	browser.open()
+
+
+func _close_browser() -> void:
+	browser.visible = false
+	menu.browse(false)
+	if Audio.source == Audio.Source.WEB and not Audio.web_live:
+		Audio.source = Audio.Source.LOCAL
+
+
+func _toggle_play() -> void:
+	if radio.current >= 0:
+		if radio.playing():
+			radio.stop()
+		else:
+			_play_radio(radio.current)
+	elif Audio.source == Audio.Source.WEB or (Audio.source == Audio.Source.SYSTEM and browser.started()):
+		browser.call_web("togglePlay")
+	else:
+		Audio.toggle()
+
+
+func _toggle_menu() -> void:
+	# Open, but somewhere behind one's back: bring it here instead of closing it.
+	ui_open = not ui_open or not _menu_in_view()
+	_menu_idle = 0.0
+	_hold_armed = false
+	menu.appear(ui_open)
+	if ui_open:
+		_place_ui()
+
+
+func _menu_in_view() -> bool:
+	return (-camera.global_basis.z).angle_to(menu.dock.global_position - camera.global_position) < deg_to_rad(45.0)
+
+
+## Puts the menu where one looks, the dock at the lower edge of the view. This holds in any
+## position, on the back or on the side too: what counts is the head, not the room. Only
+## the slight tilt of a head held upright is evened out.
+func _place_ui() -> void:
+	var head := camera.global_basis.orthonormalized()
+	var fwd := -head.z
+	var up := head.y
+	if absf(fwd.y) < 0.7:
+		var level := (Vector3.UP - fwd * fwd.y).normalized()
+		if level.angle_to(up) < deg_to_rad(25.0):
+			up = level
+	var room := Basis.looking_at(fwd, up)
+	for p: Panel3D in [menu.dock, menu.leaf, menu.bar]:
+		p.pane.set_shader_parameter("room", room)
+	var facing := room * Basis(Vector3.RIGHT, deg_to_rad(-6.0))
+	ui_root.global_transform = Transform3D(facing, camera.global_position - facing.z * 1.7)
+	browser.position = Vector3(0, 0.22, 0)
+
+
+func _on_button(action: String) -> void:
+	match action:
+		"by_button", "menu_button":
+			_log_event("Menü umgeschaltet durch " + action)
+			_toggle_menu()
+		"ax_button": _toggle_play()
+
+
+## The first press only arms the button; a double click does not count as two.
+func _ask_quit() -> void:
+	var now := Time.get_ticks_msec()
+	var age := now - _quit_asked
+	if _quit_asked > 0 and age < 5000:
+		if age > 600:
+			_quit("Knopf im Menü")
+		return
+	_quit_asked = now
+	menu.quit_asked = true
+	await get_tree().create_timer(5.0).timeout
+	_quit_asked = 0
+	menu.quit_asked = false
+
+
+func _quit(why: String) -> void:
+	_log_event("BEENDET durch: " + why)
+	get_tree().quit()
+
+
+func _log_event(text: String) -> void:
+	print("%s %s" % [Time.get_time_string_from_system(), text])
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_log_event("Fenster soll schließen")
+	elif what == NOTIFICATION_EXIT_TREE:
+		_log_event("Programmende")
+
+
+## Presses the quit button like a user would: once, twice too fast, then deliberately.
+func _test_quit() -> void:
+	menu.quit_pressed.emit()
+	menu.quit_pressed.emit()
+	await get_tree().create_timer(0.3).timeout
+	print("QUITTEST nach Doppelklick: läuft, nachgefragt=", menu.quit_asked)
+	await get_tree().create_timer(5.2).timeout
+	print("QUITTEST nach 5 s: nachgefragt=", menu.quit_asked)
+	menu.quit_pressed.emit()
+	await get_tree().create_timer(1.0).timeout
+	menu.quit_pressed.emit()
+	await get_tree().create_timer(1.0).timeout
+	print("QUITTEST FEHLER: läuft noch")
+	get_tree().quit(1)
+
+
+## SteamVR's compositor dies with an app that is killed mid-frame, so the launcher
+## turns signals into this file and lets the session close properly.
+func _check_quit() -> void:
+	if Engine.get_process_frames() % 30 == 0 and OS.has_environment("QD_QUIT_FILE") \
+			and FileAccess.file_exists(OS.get_environment("QD_QUIT_FILE")):
+		_quit("Startskript (Signal oder Neustart)")
+
+
+func _process(delta: float) -> void:
+	_check_quit()
+	# Visuals are centred on the head's position, but never follow its rotation.
+	if xr and camera.position.length() > 0.2 and not _placed:
+		_placed = true
+		_place_ui()
+	if xr and _placed and camera.global_position.is_finite():
+		visuals.global_position = visuals.global_position.lerp(
+			camera.global_position, 1.0 if visuals.position == Vector3.ZERO else 1.0 - exp(-delta * 0.8))
+	elif not xr:
+		visuals.position.y = HEIGHT
+	_pointers()
+	_auto_hide(delta)
+	_sticks()
+	_grips(delta)
+	_reach_in(delta)
+	_govern(delta)
+	_auto_clock += delta
+	# A story is told to its end, and only once.
+	var over := visuals.told > 0 if visuals.index == 12 else _auto_clock > AUTO_SECONDS
+	if _auto and over and Audio.beat > 0.9:
+		_travel(1)
+	_inform()
+
+
+func _pointers() -> void:
+	var states: Array[Dictionary] = []
+	for c in hands:
+		states.append({"active": xr != null and ui_open and c.get_is_active(),
+			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
+			"pressed": c.is_button_pressed("trigger_click"), "scroll": c.get_vector2("primary").y})
+	_point_with(states)
+
+
+## Only one hand operates the panels: the one that pulled its trigger last. With two,
+## the idle hand would release the other's click in every single frame.
+func _point_with(states: Array[Dictionary]) -> void:
+	for i in 2:
+		var other: Dictionary = states[1 - i]
+		if states[i].active and ((states[i].pressed and not _was_pressed[i]
+				and not (_was_pressed[1 - i] and other.pressed)) or not other.active):
+			_lead = i
+	for i in 2:
+		_was_pressed[i] = states[i].active and states[i].pressed
+		var h := states[i]
+		rays[i].visible = h.active and i == _lead
+		dots[i].visible = false
+		if not h.active or i != _lead:
+			continue
+		var hit := -1.0
+		for target: Node3D in menu.targets() + [browser]:
+			if hit > 0.0:
+				target.leave()
+				continue
+			hit = target.point(h.from, h.dir, h.pressed, h.scroll)
+		_draw_ray(i, h, hit)
+
+
+func _draw_ray(i: int, h: Dictionary, hit: float) -> void:
+	var length := hit if hit > 0.0 else 1.2
+	rays[i].position.z = -length * 0.5
+	rays[i].scale.z = length
+	if hit > 0.0:
+		dots[i].visible = true
+		dots[i].global_position = (h.from as Vector3) + (h.dir as Vector3) * hit
+
+
+## Pictures from the middle of a blend, and the longest frame on the way there.
+func _test_blend() -> void:
+	_auto = false
+	Audio.source = Audio.Source.SYNTH
+	ui_open = false
+	menu.visible = false
+	while visuals.index < 0 or visuals._warm < Visuals.NAMES.size() * 2:
+		await get_tree().process_frame
+	print("BLENDTEST bereit nach %.1f s" % (Time.get_ticks_msec() / 1000.0))
+	var n := 0
+	for pair: Array in [[10, 11], [11, 4], [4, 6], [6, 5], [5, 1], [1, 3], [3, 0], [0, 7], [7, 12]]:
+		visuals.show_visual(pair[0])
+		await get_tree().create_timer(3.6).timeout
+		visuals.show_visual(pair[1])
+		while visuals._mix >= 1.0 or visuals._mix < 0.5:
+			await get_tree().process_frame
+		var worst := visuals.worst_ms
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/blend%d.png" % [OS.get_environment("SHOT_DIR"), n])
+		print("BLENDTEST %s + %s, laengstes Bild bis zur Mitte %.1f ms" % [Visuals.NAMES[pair[0]], Visuals.NAMES[pair[1]], worst])
+		n += 1
+		while visuals.blending():
+			await get_tree().process_frame
+	get_tree().quit()
+
+
+func _radio_streams() -> int:
+	var o := []
+	OS.execute("pactl", ["list", "sink-inputs"], o)
+	return str(o[0]).count("application.name = \"QuestDrop Radio\"")
+
+
+func _test_radio() -> void:
+	_auto = false
+	_place_ui()
+	var snap := func(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [OS.get_environment("SHOT_DIR"), n])
+	for i: int in [0, 7]:
+		_pick({"radio": i})
+		var live := 0
+		var beats := Audio.beat_count
+		for k in 14:
+			await get_tree().create_timer(0.5).timeout
+			live += int(Audio.system_live)
+		print("RADIOTEST %s: Ton in %d von 14, beats=%d, energy=%.2f" % [radio.title(), live, Audio.beat_count - beats, Audio.energy])
+	await snap.call("radio")
+	_toggle_play()
+	await get_tree().create_timer(2.0).timeout
+	print("RADIOTEST Pause: Tonströme=%d" % _radio_streams())
+	_toggle_play()
+	await get_tree().create_timer(4.0).timeout
+	print("RADIOTEST weiter: Tonströme=%d, %s" % [_radio_streams(), radio.title()])
+	_pick({"track": 0})
+	await get_tree().create_timer(1.0).timeout
+	print("RADIOTEST eigene Musik gewählt: Tonströme=%d" % _radio_streams())
+	get_tree().quit()
+
+
+## Stands in for the web page and writes down what reaches it.
+class FakeWeb:
+	extends RefCounted
+	var log: Array[String] = []
+	func touch(action: int, _x: float, _y: float) -> void:
+		if action != 2:
+			log.append(["druck", "los", "", "abbruch"][action])
+	func scroll(_x: float, _y: float, _a: float) -> void: pass
+	func typeText(t: String) -> void: log.append("taste " + t)
+	func getTitle() -> String: return ""
+
+
+## One click must arrive as one click, whatever the other hand is pointing at.
+func _test_pointer() -> void:
+	set_process(false)
+	_place_ui()
+	menu.browse(true)
+	browser.visible = true
+	browser._started = true
+	await get_tree().create_timer(0.6).timeout
+	var eye := camera.global_position
+	var ray := func(at: Vector3, pressed: bool) -> Dictionary:
+		return {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": pressed, "scroll": 0.0}
+	var page := browser.global_transform * Vector3(0.3, 0.2, 0)
+	var other := browser.global_transform * Vector3(-0.4, 0.1, 0)
+	var away := eye + Vector3(-3, -2, -1)
+	var key := menu.bar.global_transform * Vector3(-0.1, 0.2, 0)
+	for case: Array in [["Seite, andere Hand weg", page, away, ["druck", "los"]],
+			["Seite, andere Hand auch drauf", page, other, ["druck", "los"]],
+			["Taste, andere Hand weg", key, away, 1], ["Taste, andere Hand auf Seite", key, other, 1]]:
+		for right: bool in [true, false]:
+			var web := FakeWeb.new()
+			browser._web = web
+			for frame in 30:
+				var use: Dictionary = ray.call(case[1], frame >= 8 and frame < 20)
+				var idle: Dictionary = ray.call(case[2], false)
+				var pair: Array[Dictionary] = [idle, use]
+				if not right:
+					pair = [use, idle]
+				_point_with(pair)
+				await get_tree().process_frame
+			var good: bool = web.log == case[3] if case[3] is Array else web.log.size() == 1 and web.log[0].begins_with("taste")
+			print("ZEIGERTEST %s: %s, Klick mit %s -> %d Ereignisse %s" % ["ok" if good else "FEHLER",
+				case[0], "rechts" if right else "links", web.log.size(), web.log.slice(0, 5)])
+	# Changing hands: the second trigger takes over once the first is released.
+	var web := FakeWeb.new()
+	browser._web = web
+	for frame in 60:
+		var pair: Array[Dictionary] = [ray.call(other, frame >= 5 and frame < 15), ray.call(page, frame >= 25 and frame < 35)]
+		_point_with(pair)
+		await get_tree().process_frame
+	print("ZEIGERTEST %s: Handwechsel -> %s" % ["ok" if web.log == ["druck", "los", "druck", "los"] else "FEHLER", web.log])
+	get_tree().quit()
+
+
+## The menu leaves by itself once nobody points at it. It never returns by itself.
+## The browser panel stays, because reading a page needs no pointing.
+func _auto_hide(delta: float) -> void:
+	if xr == null:
+		return
+	if ui_open:
+		var used := dots[0].visible or dots[1].visible or menu.bar.visible
+		_menu_idle = 0.0 if used else _menu_idle + delta
+		if _menu_idle > MENU_SECONDS:
+			_toggle_menu()
+		return
+	var down := 0
+	for c in hands:
+		if visuals.holding(hands.find(c)):
+			continue  # a ball in each hand is no gesture
+		if c.get_is_active() and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
+			down += 1
+	_menu_gesture(delta, down)
+
+
+## Both grips held for a second open the menu. A single one changes the visual.
+func _menu_gesture(delta: float, down: int) -> void:
+	if down == 0:
+		_hold_armed = true  # a squeeze that began with the menu open does not count
+	_hold = _hold + delta if down == 2 and _hold_armed else 0.0
+	if _hold >= 1.0:
+		_hold = 0.0
+		_log_event("Menü geöffnet durch Geste (beide Griffe)")
+		_toggle_menu()
+
+
+## Uses SoundCloud the way a hand would, in a throwaway profile (QD_PROFILE).
+func _test_web() -> void:
+	var out := OS.get_environment("SHOT_DIR")
+	var snap := func(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/web_%s.png" % [out, n])
+	var click := func(x: float, y: float) -> void:
+		var at := browser.global_transform * Vector3((x / 1280.0 - 0.5) * 1.76, (0.5 - y / 800.0) * 1.1, 0)
+		var from := camera.global_position
+		for down: bool in [false, true, false]:
+			browser.point(from, (at - from).normalized(), down, 0.0)
+			await get_tree().create_timer(0.12).timeout
+	_auto = false
+	_place_ui()
+	_open_browser()
+	await get_tree().create_timer(9.0).timeout
+	await snap.call("1_start")
+	browser.call_web("run_js", ["document.querySelector('#onetrust-reject-all-handler')?.click()"])
+	await get_tree().create_timer(1.5).timeout
+	await click.call(640.0, 23.0)
+	for ch in "deep hoxuse mi_":
+		if ch == "x":
+			browser.call_web("typeText", ["x"])
+			browser.call_web("typeText", ["\b"])
+		else:
+			browser.call_web("typeText", ["x" if ch == "_" else ch])
+	browser.call_web("typeText", ["\n"])
+	await get_tree().create_timer(5.0).timeout
+	await snap.call("2_suche")
+	print("WEBTEST Titel: ", browser.status())
+	browser.call_web("run_js", ["document.querySelectorAll('.searchItem .sc-button-play')[1]?.click()"])
+	# The first play of a new visitor brings up a sign-in dialog; its X closes it.
+	await get_tree().create_timer(4.0).timeout
+	await click.call(1223.0, 55.0)
+	await get_tree().create_timer(1.0).timeout
+	browser.call_web("run_js", ["document.querySelector('.playControls__play:not(.playing)')?.click()"])
+	var live := 0
+	for i in 16:
+		await get_tree().create_timer(0.5).timeout
+		live += int(Audio.system_live)
+	await snap.call("3_musik")
+	print("WEBTEST Musik gehört in %d von 16 Messungen, bass=%.2f beats=%d, %s" % [live, Audio.bass, Audio.beat_count, browser.status()])
+	_toggle_play()
+	await get_tree().create_timer(2.0).timeout
+	print("WEBTEST nach Pause: live=", Audio.system_live)
+	get_tree().quit()
+
+
+func _test_menu() -> void:
+	set_process(false)
+	var play := func(down: int, seconds: float) -> void:
+		for i in int(seconds * 90.0):
+			if not ui_open:
+				_menu_gesture(1.0 / 90.0, down)
+	ui_open = true
+	_place_ui()
+	_toggle_menu()
+	for step: Array in [["Geste schon beim Schließen gehalten", 2, 3.0, false], ["losgelassen", 0, 0.5, false],
+			["ein Griff 5 s", 1, 5.0, false], ["beide nur 0,6 s", 2, 0.6, false],
+			["losgelassen", 0, 0.2, false], ["beide 1,2 s", 2, 1.2, true]]:
+		play.call(step[1], step[2])
+		print("MENUTEST %s: %s, %s" % ["ok" if ui_open == step[3] else "FEHLER",
+			step[0], "offen" if ui_open else "zu"])
+	for step: Array in [["ein kurzer Druck", [[1.0, 0.0, 6], [0.0, 0.0, 40]], 1], ["lange gehalten (greift)", [[0.0, 1.0, 300], [0.0, 0.0, 40]], 0],
+			["zweimal", [[0.0, 1.0, 20], [0.0, 0.0, 20], [0.0, 1.0, 20], [0.0, 0.0, 20]], 2],
+			["beide, leicht versetzt", [[1.0, 0.0, 9], [1.0, 1.0, 120], [0.0, 1.0, 9], [0.0, 0.0, 40]], 0],
+			["nur angetippt", [[0.5, 0.0, 60], [0.0, 0.0, 20]], 0], ["zitternd um die Schwelle", [[0.75, 0.0, 7], [0.6, 0.0, 7], [0.75, 0.0, 7], [0.0, 0.0, 20]], 1]]:
+		var n := 0
+		for part: Array in step[1]:
+			for i in int(part[2]):
+				var pull: Array[float] = [part[0], part[1]]
+				n += int(_squeezed(1.0 / 90.0, pull))
+		print("MENUTEST %s: Griff %s -> %d mal weiter" % ["ok" if n == step[2] and _held == -1 else "FEHLER", step[0], n])
+	for step: Array in [["ruhig, 0,2 s", 0.2, 0.0, -1], ["ruhig, 0,5 s", 0.5, 0.0, 1], ["bewegt, 0,1 s", 0.1, 1.5, 1]]:
+		for i in int(step[1] * 90.0):
+			_squeezed(1.0 / 90.0, [0.0, 1.0] as Array[float], step[2])
+		print("MENUTEST %s: Griff %s -> %s" % ["ok" if _held == step[3] else "FEHLER", step[0], "greift" if _held >= 0 else "greift nicht"])
+		_squeezed(1.0 / 90.0, [0.0, 0.0] as Array[float])
+	# Pitch, yaw and roll of the head in degrees, and how far the menu may be tilted in the view.
+	for pose: Array in [["geradeaus", 0, 0, 0, 1], ["nach hinten", 0, 180, 0, 1], ["Kopf leicht schief", 5, 30, 12, 13],
+			["schräg nach unten", -40, -70, 0, 1], ["halb liegend", 50, 20, 8, 1], ["auf dem Rücken", 89, 0, 0, 1],
+			["auf dem Rücken, gedreht", 85, 130, 40, 1], ["auf der Seite", 0, 45, 90, 1], ["auf der anderen Seite", 10, -120, -80, 1],
+			["Bauchlage", -88, 10, 0, 1]]:
+		if ui_open:
+			camera.global_basis = ui_root.global_basis
+			_toggle_menu()
+		camera.global_basis = Basis.from_euler(Vector3(pose[1], pose[2], pose[3]) * PI / 180.0)
+		_toggle_menu()
+		await get_tree().create_timer(0.4).timeout
+		var seen := camera.global_transform.affine_inverse() * menu.dock.global_position
+		var below := rad_to_deg(atan2(-seen.y, -seen.z))
+		var aside := rad_to_deg(atan2(absf(seen.x), -seen.z))
+		var tilt := rad_to_deg(absf((camera.global_basis.inverse() * ui_root.global_basis).get_euler().z))
+		var hit := menu.dock.point(camera.global_position, menu.dock.global_transform * Vector3(0, 0.07, 0) - camera.global_position, false, 0.0)
+		var good: bool = ui_open and below > 20.0 and below < 32.0 and aside < 6.0 and tilt <= pose[4] and hit > 0.0
+		print("MENUTEST %s: Blick %s -> Leiste %.0f Grad unter der Blickmitte, %.0f seitlich, %.0f gekippt" % ["ok" if good else "FEHLER", pose[0], below, aside, tilt])
+	camera.global_basis = Basis.IDENTITY
+	_place_ui()
+	camera.global_basis = Basis(Vector3.UP, PI * 0.6)
+	_toggle_menu()
+	print("MENUTEST %s: offen, aber außer Sicht -> kommt her" % ["ok" if ui_open and _menu_in_view() else "FEHLER"])
+	_toggle_menu()
+	print("MENUTEST %s: offen und in Sicht -> geht zu" % ["ok" if not ui_open else "FEHLER"])
+	get_tree().quit()
+
+
+## Each controller or hand becomes a beam that pushes particles; see hands.glslinc.
+func _reach_in(delta: float) -> void:
+	if _reach.is_empty():
+		for i in 2:
+			_reach.append({"from": Vector3.ZERO, "to": Vector3.ZERO, "v_from": Vector3.ZERO,
+				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0})
+		GpuSim.hands = _reach
+	for i in 2:
+		var h := _reach[i]
+		var live := xr != null and hands[i].get_is_active() and not ui_open
+		var from := hands[i].global_position
+		var to := from - hands[i].global_basis.z.normalized() * 4.5
+		var grab := hands[i].get_float("trigger")
+		if hands[i].is_button_pressed("trigger_click"):
+			grab = 1.0
+		if xr == null and i == 1 and OS.has_environment("QD_HAND"):  # a swiping robot arm for tests
+			var a := sin(Time.get_ticks_msec() * 0.0035) * 0.8
+			live = true
+			from = camera.global_position + Vector3(0.2, -0.3, -0.3)
+			to = from + Vector3(sin(a), 0.05, -cos(a)) * 4.5
+			grab = float(OS.get_environment("QD_HAND"))
+		if xr == null and i == 1 and OS.has_environment("QD_THROW"):  # blows up a ball, takes it and throws it
+			var t := fposmod(Time.get_ticks_msec() * 0.001, 6.0)
+			var swing := smoothstep(3.0, 3.35, t)
+			live = true
+			from = camera.global_position + Vector3(0.25, -0.15, -0.35 - 0.5 * swing)
+			to = from + Vector3(-0.1, 0.05 + 0.25 * sin(swing * PI), -1).normalized() * 4.5
+			grab = 1.0 if t < 2.0 else 0.0
+			var grip := t > 1.8 and t < 3.25
+			if grip and not visuals.grips[1]:
+				print("WURF gefangen=", visuals.catch_ball(1))
+			visuals.grips[1] = grip
+		if live and h.on > 0.0 and delta > 0.0:
+			var k := 1.0 - exp(-delta * 30.0)
+			h.v_from = (h.v_from as Vector3).lerp((from - (h.from as Vector3)) / delta, k)
+			h.v_to = (h.v_to as Vector3).lerp((to - (h.to as Vector3)) / delta, k)
+		else:
+			h.v_from = Vector3.ZERO
+			h.v_to = Vector3.ZERO
+		h.from = from
+		h.to = to
+		h.on = (2.0 if _held == i and visuals.index == 10 else 1.0) if live else 0.0
+		h.grab = grab if live else 0.0
+		visuals.shine(i, to - visuals.global_position, h.grab, delta)
+
+
+func _grips(delta: float) -> void:
+	if xr == null and OS.has_environment("QD_GRAB"):  # a turning robot hand for tests: radians per second
+		var v := OS.get_environment("QD_GRAB").split_floats(",")
+		visuals.hold(Vector3(v[0], v[1], v[2]) * delta, v[3] * delta if v.size() > 3 else 0.0, delta)
+		return
+	var pull: Array[float] = [0.0, 0.0]
+	for i in 2:
+		if xr and hands[i].get_is_active():
+			pull[i] = 1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip")
+	var now := hands[_grip_hand].global_transform
+	var moved := 0.0
+	if _grip_wait >= 0.0:
+		moved = maxf(now.origin.distance_to(_held_from.origin) / 0.08,
+			now.basis.get_rotation_quaternion().angle_to(_held_from.basis.get_rotation_quaternion()) / 0.3)
+	var before := _held
+	var was := _grip.duplicate()
+	# Someone who has just turned something wants to take hold again, not to move on.
+	if _squeezed(delta, pull, moved) and _since_grab > 1.2:
+		_log_event("Weiter durch kurzen Griffdruck")
+		_travel(1)
+		hands[_grip_hand].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
+	now = hands[_grip_hand].global_transform
+	if _grip_wait == 0.0:
+		_held_from = now
+	for i in 2:
+		if _grip[i] and not was[i] and visuals.catch_ball(i):
+			hands[i].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.04, 0.0)
+			if _grip_wait == 0.0:
+				_held = i
+				_grip_wait = 1.0
+	visuals.grips = _grip
+	_since_grab = 0.0 if _held >= 0 else _since_grab + delta
+	if _held >= 0:
+		if before != _held:
+			_held_last = now
+			_steered = 0
+			hands[_held].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.02, 0.0)
+		if not visuals.holding(_held):
+			_drag(_held_last, now, delta)
+		_held_last = now
+
+
+## The visual follows the turning of the wrist, and the sweep of the arm around the listener.
+func _drag(from: Transform3D, to: Transform3D, delta: float) -> void:
+	var turn := (to.basis.orthonormalized() * from.basis.orthonormalized().inverse()).get_rotation_quaternion()
+	if visuals.pinned():
+		# The hand's beam pushes the near side of the thing, as one turns a globe; rolling the
+		# wrist rolls it.
+		var middle := visuals.middle()
+		var far := from.origin.distance_to(middle)
+		var push := to.origin - to.basis.z.normalized() * far - from.origin + from.basis.z.normalized() * far
+		var beam := -to.basis.z.normalized()
+		var roll := (turn.get_axis() * turn.get_angle()).dot(beam) if turn.get_angle() > 0.0002 else 0.0
+		visuals.hold((camera.global_position - middle).normalized().cross(push) + beam * roll, 0.0, delta)
+		return
+	var chest := camera.global_position + Vector3.DOWN * 0.2
+	var a := from.origin - chest
+	var b := to.origin - chest
+	var by := turn.get_axis() * turn.get_angle() if turn.get_angle() > 0.0002 else Vector3.ZERO
+	if a.length() > 0.1 and b.length() > 0.1 and a.angle_to(b) > 0.0002:
+		by += a.cross(b).normalized() * a.angle_to(b) * 1.4
+	visuals.hold(by, a.length() - b.length(), delta)
+	# On the light cycle the hand points out the way instead, once per squeeze and side.
+	var side := -to.basis.z.normalized().x
+	var want := int(signf(side)) if absf(side) > 0.4 else 0
+	if want != 0 and want != _steered and visuals.steer(want):
+		_steered = want
+		hands[_held].trigger_haptic_pulse("haptic", 0.0, 0.6, 0.05, 0.0)
+
+
+## A short squeeze of one grip means: next visual; true when it ends. A longer one, or one
+## that moves, takes hold of the visual (_held). Both together open the menu.
+func _squeezed(delta: float, pull: Array[float], moved := 0.0) -> bool:
+	var fresh := -1
+	var down := 0
+	for i in 2:
+		var was: bool = _grip[i]
+		_grip[i] = pull[i] > (0.35 if was else 0.7)
+		down += int(_grip[i])
+		if _grip[i] and not was:
+			fresh = i
+	if down == 1 and fresh < 0:
+		if _grip_wait >= 0.0:
+			_grip_wait += delta
+			if _grip_wait > 0.3 or moved > 1.0:
+				_held = _grip_hand
+		return false
+	var tapped := down == 0 and _grip_wait >= 0.0 and _held < 0
+	_held = -1
+	_grip_wait = -1.0
+	if down == 1:
+		_grip_wait = 0.0
+		_grip_hand = fresh
+	return tapped
+
+
+func _sticks() -> void:
+	var x := 0.0
+	for c in hands:
+		var v := c.get_vector2("primary").x
+		x = v if absf(v) > absf(x) else x
+	if absf(x) < 0.4:
+		_stick_ready = true
+	elif absf(x) > 0.8 and _stick_ready:
+		_stick_ready = false
+		_travel(signi(int(signf(x))))
+
+
+## Trades raymarch steps for frame rate when the headset cannot keep up.
+func _govern(delta: float) -> void:
+	if GpuSim.supported():
+		_govern_desktop(delta)
+		return
+	if xr == null:
+		return
+	_slow = lerpf(_slow, 1.0 if delta > 1.0 / 62.0 else 0.0, 0.03)
+	var goal := -0.25 if _slow > 0.15 else (0.03 if _slow < 0.02 else 0.0)
+	_quality = clampf(_quality + goal * delta, 0.0, 1.0)
+	RenderingServer.global_shader_parameter_set("a_quality", _quality)
+
+
+## Fills the GPU: adds a million particles at a time while the frame budget allows.
+func _govern_desktop(delta: float) -> void:
+	RenderingServer.global_shader_parameter_set("a_quality", [1.6, 2.0, 2.4][visuals.level])
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var sim := visuals.sim
+	var draw := RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	_gpu_ms = lerpf(_gpu_ms, draw + (sim.gpu_ms if sim else 0.0), 0.08)
+	_frame_ms = lerpf(_frame_ms, delta * 1000.0, 0.08)
+	# Gas has no edges to smooth: spend those milliseconds on particles instead.
+	if visuals.blending():
+		_govern_clock = -1.0
+	var base := visuals.render_scale()
+	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	if look != _last_look:
+		_last_look = look
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
+		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("QD_SCALE")) if OS.has_environment("QD_SCALE") else 1.0)
+		_govern_clock = -1.0
+	_govern_clock += delta
+	if _govern_clock < 0.7:
+		return
+	_govern_clock = 0.0
+	var hz := 90.0
+	if xr and float(xr.get("display_refresh_rate")) > 30.0:
+		hz = xr.get("display_refresh_rate")
+	var budget := 1000.0 / hz
+	if sim and not OS.has_environment("QD_CHUNKS"):
+		# The rest is left for SteamVR's compositor and the video encoder.
+		# Wide dead band and two bad readings before shrinking, so the count settles.
+		_slow_checks = _slow_checks + 1 if _gpu_ms > budget * [0.45, 0.78, 0.88][visuals.level] or _frame_ms > budget * 1.12 else 0
+		if _slow_checks >= 2:
+			sim.chunks = maxi(sim.chunks - 1, 1)
+			_slow_checks = 0
+			_govern_clock = -2.0
+		elif _gpu_ms < budget * [0.30, 0.62, 0.74][visuals.level] and _slow_checks == 0:
+			sim.chunks = mini(sim.chunks + 1, GpuSim.MAX_CHUNKS)
+	if OS.has_environment("QD_STATS"):
+		print("WERTE film=%.1f phase=%.1f drift=%.1f breath=%.2f energy=%.2f takt=%.2f mitte=%s kopf=%s" % [visuals.story, Audio.phase, visuals._drift,
+			visuals._breath, Audio.energy, Audio.clock.confidence, visuals.global_position.snapped(Vector3.ONE * 0.01), camera.global_position.snapped(Vector3.ONE * 0.01)])
+		print("STATS %s chunks=%d gpu=%.2f sim=%.2f frame=%.2f size=%s" % [Visuals.NAMES[visuals.shown()],
+			sim.chunks if sim else 0, _gpu_ms, sim.gpu_ms if sim else 0.0, _frame_ms,
+			xr.get_render_target_size() if xr else Vector2(get_viewport().size)])
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not e.is_pressed():
+		return
+	match (e as InputEventKey).keycode:
+		KEY_RIGHT: _travel(1)
+		KEY_LEFT: _travel(-1)
+		KEY_SPACE: _toggle_play()
+		KEY_M: _toggle_menu()
+
+
+## Checks the capture path end to end: levels, beats and a clean stop.
+func _test_system() -> void:
+	print("SYSTEM started=", Audio.use_system())
+	for i in 6:
+		await get_tree().create_timer(1.0).timeout
+		print("SYSTEM live=%s bass=%.2f mid=%.2f treb=%.2f beats=%d wave=%.2f" % [Audio.system_live,
+			Audio.bass, Audio.mid, Audio.treb, Audio.beat_count, Array(Audio.wave).max()])
+	get_tree().quit()
+
+
+## Records tiny luminance films for tools/flashcheck.py. Run with --fixed-fps 60.
+func _film_flashes() -> void:
+	_auto = false
+	Audio.source = Audio.Source.SYNTH
+	ui_open = false
+	menu.visible = false
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for i in visuals.count():
+		if OS.has_environment("ONLY") and not str(i + 1) in OS.get_environment("ONLY").split(","):
+			continue
+		visuals.show_visual(i)
+		for f in 240:
+			await get_tree().process_frame
+		var film := FileAccess.open(OS.get_environment("SHOT_DIR") + "/%02d.lum" % (i + 1), FileAccess.WRITE)
+		for f in 360:
+			await RenderingServer.frame_post_draw
+			if f % 2:
+				continue
+			var img := get_viewport().get_texture().get_image()
+			img.convert(Image.FORMAT_RGB8)
+			img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
+			film.store_buffer(img.get_data())
+		film.close()
+		print("FILM %d %s" % [i + 1, Visuals.NAMES[i]])
+	get_tree().quit()
+
+
+func _shoot() -> void:
+	_auto = false
+	Audio.source = Audio.Source.SYNTH
+	ui_open = false
+	menu.visible = false
+	var out := ProjectSettings.globalize_path("res://").path_join("../shots")
+	if OS.has_environment("SHOT_DIR"):
+		out = OS.get_environment("SHOT_DIR")
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DirAccess.make_dir_recursive_absolute(out)
+	for i in Visuals.NAMES.size():
+		if OS.has_environment("ONLY") and not str(i + 1) in OS.get_environment("ONLY").split(","):
+			continue
+		visuals.show_visual(i)
+		await get_tree().create_timer(float(OS.get_environment("WAIT")) if OS.has_environment("WAIT") else 2.5).timeout
+		var a := Performance.get_monitor(Performance.TIME_FPS)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%02d.png" % [out, i + 1])
+		print("SHOT %d %s fps=%d" % [i + 1, Visuals.NAMES[i], a])
+	get_tree().quit()
+
+
+## Works through the whole menu with a controller ray, the other hand idling on the dock.
+func _test_clicks() -> void:
+	_frozen = true
+	Audio.play_index(0)
+	menu.pc_ready = true
+	_place_ui()
+	set_process(false)
+	var done: Array[String] = []
+	var note := func(what: Variant) -> void: done.append(str(what))
+	for link: Array in [[menu.picked, "picked"], [menu.skipped, "skipped"], [menu.visual_picked, "visual"],
+			[menu.auto_set, "auto"], [menu.offset_moved, "takt"], [menu.look_set, "stil"]]:
+		(link[0] as Signal).connect(func(v: Variant) -> void: note.call("%s %s" % [link[1], v]))
+	for link: Array in [[menu.play_pressed, "play"], [menu.hide_pressed, "zu"], [menu.quit_pressed, "beenden"]]:
+		(link[0] as Signal).connect(func() -> void: note.call(link[1]))
+	menu.quit_pressed.disconnect(_ask_quit)
+	var eye := camera.global_position + Vector3(0.2, -0.35, -0.2)
+	var spot := func(panel: Panel3D, at: Vector2) -> Vector3:
+		return panel.global_transform * (Vector3(at.x - panel._px.x * 0.5, panel._px.y - at.y, 0) * Panel3D.METRES)
+	var click := func(panel: Panel3D, at: Vector2) -> void:
+		for frame in 12:
+			_inform()
+			var use := {"active": true, "from": eye, "dir": ((spot.call(panel, at) as Vector3) - eye).normalized(),
+				"pressed": frame >= 4 and frame < 8, "scroll": 0.0}
+			var idle := {"active": true, "from": eye, "pressed": false, "scroll": 0.0,
+				"dir": ((spot.call(menu.dock, Vector2(500, 60)) as Vector3) - eye).normalized()}
+			var pair: Array[Dictionary] = [idle, use]
+			_point_with(pair)
+			if frame == 5 and OS.has_environment("QD_BLUR"):  # the window loses the focus in mid-click
+				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			await get_tree().process_frame
+	var expect := func(what: String, good: bool) -> void:
+		print("KLICKTEST %s: %s %s" % ["ok" if good else "FEHLER", what, done.slice(-1)])
+	var wait := func() -> void:
+		for i in 20:
+			_inform()
+			await get_tree().create_timer(0.04).timeout
+	var keys := func() -> Array[Node]:
+		return menu.leaf._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+			return (k as Control).is_visible_in_tree() and (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+	for stil in Look.NAMES.size():
+		if OS.has_environment("ONLY") and int(OS.get_environment("ONLY")) != stil:
+			continue
+		_wear(stil)
+		await wait.call()
+		var dock := menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+			return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+		var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
+		for step: Array in [[0, "skipped -1"], [1, "play"], [2, "skipped 1"]]:
+			await click.call(menu.dock, middle.call(dock[step[0]]))
+			expect.call(step[1], done.size() > 0 and done[-1] == step[1])
+		# Visuals: every station.
+		await click.call(menu.dock, middle.call(dock[4]))
+		await wait.call()
+		expect.call("Visuals aufgeklappt", menu.section == 1)
+		var stops: Array[Node] = keys.call()
+		var hits := 0
+		for i in visuals.count():
+			await click.call(menu.leaf, middle.call(stops[i]))
+			hits += int(done[-1] == "visual %d" % i)
+		expect.call("%d von %d Stationen" % [hits, visuals.count()], hits == visuals.count())
+		var before := _auto
+		await click.call(menu.leaf, middle.call(stops[-1]))
+		expect.call("Automatik umgeschaltet", _auto != before)
+		await click.call(menu.leaf, middle.call(stops[-1]))
+		# The line: out, in again, moved, into the depot, out of it, and shuffled.
+		var all: Array[int] = []
+		all.assign(range(visuals.count()))
+		_lay_line(all.duplicate())
+		var map: Menu.LoopMap = menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0]
+		var on_map := func(at: Vector2) -> Vector2: return map.get_global_transform() * at
+		var ring := func(i: int) -> Vector2: return on_map.call(map._at[i])
+		var pull := func(i: int, to: Vector2) -> void:
+			var from: Vector2 = ring.call(i)
+			for frame in 40:
+				_inform()
+				var at: Vector2 = from.lerp(on_map.call(to), smoothstep(8.0, 28.0, frame))
+				var use := {"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(),
+					"pressed": frame >= 4 and frame < 34, "scroll": 0.0}
+				if frame == 18 and OS.has_environment("QD_BLUR"):
+					get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+				var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false, "scroll": 0.0}, use]
+				_point_with(pair)
+				await get_tree().process_frame
+			_inform()
+			await wait.call()
+		await pull.call(0, Menu.LoopMap._slot(3, all.size()))
+		expect.call("Ziehen ohne \"Ändern\" verschiebt nichts", _line == all)
+		await click.call(menu.leaf, middle.call(stops[-2]))
+		await wait.call()
+		expect.call("Ändern an, Depot sichtbar", map.changing and map.size.y > 480.0)
+		await click.call(menu.leaf, ring.call(3))
+		await wait.call()
+		expect.call("Station 3 raus", 3 not in _line and _line.size() == all.size() - 1)
+		visuals.show_visual(2)
+		_inform()
+		_travel(1)
+		expect.call("Weiter überspringt sie", visuals.shown() == 4)
+		await click.call(menu.leaf, ring.call(3))
+		await wait.call()
+		expect.call("Station 3 wieder drin, am Ende", _line.size() == all.size() and _line[-1] == 3)
+		_lay_line(all.duplicate())
+		await wait.call()
+		await pull.call(0, Menu.LoopMap._slot(3, all.size()))
+		expect.call("0 an Platz 3 gezogen", _line.find(0) == 3 and _line.size() == all.size())
+		await pull.call(0, Vector2(500, -400))
+		expect.call("Neben dem Menü losgelassen ändert nichts", _line.find(0) == 3 and not map._pulling)
+		await pull.call(5, Vector2(500, Menu.LoopMap.DEPOT + 30))
+		expect.call("5 ins Depot gezogen", 5 not in _line)
+		await pull.call(5, Menu.LoopMap._slot(1, all.size()))
+		expect.call("5 aus dem Depot an Platz 1 gezogen", _line.find(5) == 1)
+		expect.call("Reihenfolge übersteht einen Neustart", _read_line() == _line)
+		var line := _line.duplicate()
+		await click.call(menu.leaf, middle.call(stops[-3]))
+		var a := line.duplicate()
+		var b := _line.duplicate()
+		a.sort()
+		b.sort()
+		expect.call("Gemischt, nichts verloren", line != _line and a == b)
+		_lay_line([7] as Array[int])
+		await wait.call()
+		await click.call(menu.leaf, ring.call(7))
+		expect.call("Die letzte Station bleibt", _line == ([7] as Array[int]))
+		_lay_line(all.duplicate())
+		await wait.call()  # the stations glide across the key on their way
+		await click.call(menu.leaf, middle.call(stops[-2]))
+		await wait.call()
+		expect.call("Fertig", not map.changing)
+		# Music: the fields open and close, one at a time.
+		await click.call(menu.dock, middle.call(dock[3]))
+		await wait.call()
+		var chips: Array[Node] = keys.call()
+		var few := chips.size()
+		await click.call(menu.leaf, middle.call(chips[0]))
+		await wait.call()
+		var many: Array[Node] = keys.call()
+		expect.call("Radio aufgeklappt, %d Tasten" % many.size(), menu._folds[0].open and many.size() == few + Radio.STATIONS.size())
+		menu.picked.disconnect(_pick)
+		await click.call(menu.leaf, middle.call(many[few]))
+		expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
+		await click.call(menu.leaf, middle.call(many[few + 1]))
+		expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
+		menu.picked.connect(_pick)
+		await click.call(menu.leaf, middle.call(many[1]))
+		await wait.call()
+		expect.call("Eigene Musik auf, Radio zu", menu._folds[1].open and not menu._folds[0].open)
+		await click.call(menu.leaf, middle.call(many[1]))
+		await wait.call()
+		expect.call("alles zugeklappt", keys.call().size() == few)
+		# Settings.
+		await click.call(menu.dock, middle.call(dock[5]))
+		await wait.call()
+		var rows: Array[Node] = keys.call()
+		await click.call(menu.leaf, middle.call(rows[1]))
+		await wait.call()
+		var offset := Audio.offset
+		var ruler: Array[Node] = keys.call()
+		await click.call(menu.leaf, middle.call(ruler[3]))
+		expect.call("Takt +", absf(Audio.offset - offset + 0.02) < 0.001)
+		await click.call(menu.leaf, middle.call(ruler[2]))
+		expect.call("Takt –", absf(Audio.offset - offset) < 0.001)
+		var level := visuals.level
+		await click.call(menu.leaf, middle.call(ruler[4]))
+		expect.call("Effektstärke %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
+		await click.call(menu.leaf, middle.call(ruler[4]))
+		await click.call(menu.leaf, middle.call(ruler[4]))
+		var traced := visuals.traced
+		await click.call(menu.leaf, middle.call(ruler[5]))
+		expect.call("Raytracing umgeschaltet", visuals.traced != traced and Arena.rays == (visuals.traced and visuals.rich))
+		await click.call(menu.leaf, middle.call(ruler[5]))
+		expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
+		await click.call(menu.leaf, middle.call(ruler[7]))
+		expect.call("Beenden", done[-1] == "beenden")
+		await click.call(menu.leaf, middle.call(rows[0]))
+		await wait.call()
+		var cards: Array[Node] = keys.call()
+		await click.call(menu.leaf, middle.call(cards[2 - stil]))
+		await wait.call()
+		expect.call("Stil gewechselt, Kapitel bleibt offen", Look.now.id == 1 - stil and menu.section == 2)
+		_wear(stil)
+		await wait.call()
+		dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
+			return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
+		await click.call(menu.dock, middle.call(dock[5]))
+		await wait.call()
+		expect.call("Kapitel zu", menu.section == -1)
+		await click.call(menu.dock, middle.call(dock[6]))
+		await wait.call()
+		expect.call("ausgeblendet", not ui_open and not menu.visible)
+		_toggle_menu()
+		await wait.call()
+		expect.call("wieder da, nur die Leiste", menu.visible and menu.section == -1)
+	get_tree().quit()
+
+
+## Winds Trance through the first minutes and looks for stretches in which it goes dark.
+func _test_long() -> void:
+	_auto = false
+	_frozen = true
+	Audio.source = Audio.Source.SYNTH
+	ui_open = false
+	menu.visible = false
+	visuals.show_visual(9)
+	while visuals._warm < Visuals.NAMES.size() * 2 or visuals.index != 9 or visuals.blending():
+		await get_tree().process_frame
+	var bright: Array[float] = []
+	var set_breath := float(OS.get_environment("QD_BREATH"))
+	for i in 60:
+		if OS.has_environment("QD_POISON") and i > 10:
+			await RenderingServer.frame_post_draw
+			var small := get_viewport().get_texture().get_image()
+			small.resize(8, 8, Image.INTERPOLATE_BILINEAR)
+			bright.append(small.get_pixel(1, 4).get_luminance() + small.get_pixel(6, 4).get_luminance())
+			continue
+		visuals._trance_time = i * 4.0
+		visuals._drift = i * 4.0 * 0.14
+		visuals._breath = set_breath
+		if i == 10 and OS.has_environment("QD_POISON"):  # one broken number, as from a bad sample
+			Audio.surge = NAN
+			Audio.energy = NAN
+			Audio.phase = NAN
+			Audio.bands[5] = NAN
+			visuals._drift = NAN
+			visuals._pace = NAN
+			visuals.position.x = NAN
+		for k in 2:
+			await RenderingServer.frame_post_draw
+		var picture := get_viewport().get_texture().get_image()
+		picture.resize(32, 20, Image.INTERPOLATE_BILINEAR)
+		var sum := 0.0
+		for y in 20:
+			for x in 32:
+				sum += picture.get_pixel(x, y).get_luminance()
+		bright.append(sum / 640.0)
+		if OS.has_environment("SHOT_DIR") and i in [2, 8, 13, 17, 19, 21]:
+			get_viewport().get_texture().get_image().save_png("%s/lang_%03d.png" % [OS.get_environment("SHOT_DIR"), i * 4])
+	print("LANGTEST Trance: ", " ".join(bright.map(func(b: float) -> String: return "%.2f" % b)))
+	get_tree().quit()
+
+
+## Pictures of the menu in both looks. QD_UI=1 lists the PC's radio stations elsewhere too.
+func _test_ui() -> void:
+	_frozen = true
+	_auto = false
+	Audio.play_index(0)
+	menu.pc_ready = true
+	menu.web_ready = true
+	camera.fov = 58.0
+	if OS.has_environment("QD_POSE"):  # pitch, yaw, roll of the head, seen as wide as in the headset
+		var pose := OS.get_environment("QD_POSE").split_floats(",")
+		camera.rotation_degrees = Vector3(pose[0], pose[1], pose[2])
+		camera.fov = 96.0
+	_place_ui()
+	if not OS.has_environment("QD_POSE"):
+		camera.rotation.x = -0.06
+	visuals.show_visual(1)
+	var snap := func(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/ui_%s.png" % [OS.get_environment("SHOT_DIR"), n])
+	await get_tree().create_timer(4.0).timeout
+	for i in Look.NAMES.size():
+		if OS.has_environment("ONLY") and int(OS.get_environment("ONLY")) != i:
+			continue
+		_wear(i)
+		await get_tree().create_timer(0.8).timeout
+		await snap.call("%d_0_leiste" % i)
+		for section in 3:
+			menu.choose(section)
+			if section == 1:
+				visuals.show_visual(4 + i * 3)
+			await get_tree().create_timer(0.16).timeout
+			if section == 1 and OS.has_environment("QD_LINE"):  # three taken out, then being changed
+				await get_tree().create_timer(0.9).timeout
+				await snap.call("%d_linie" % i)
+				_lay_line([10, 4, 11, 1, 6, 5, 3, 7, 9] as Array[int])
+				await get_tree().create_timer(1.2).timeout
+				await snap.call("%d_linie_kurz" % i)
+				(menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is Menu.LoopMap)[0] as Menu.LoopMap)._change()
+			if section == 0:
+				await snap.call("%d_auf" % i)
+			await get_tree().create_timer(0.9).timeout
+			if section != 1:
+				await snap.call("%d_%d_zu" % [i, section + 1])
+				menu._swing(menu._folds[0])
+				await get_tree().create_timer(0.8).timeout
+			await snap.call("%d_%d_offen" % [i, section + 1])
+		menu._swing(menu._folds[1])
+		await get_tree().create_timer(0.8).timeout
+		await snap.call("%d_4_takt" % i)
+		menu._swing(menu._folds[2])
+		await get_tree().create_timer(0.8).timeout
+		await snap.call("%d_5_steuerung" % i)
+		menu.choose(2)
+		await get_tree().create_timer(0.5).timeout
+	menu.browse(true)
+	await get_tree().create_timer(0.6).timeout
+	await snap.call("%d_tasten" % Look.now.id)
+	get_tree().quit()

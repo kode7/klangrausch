@@ -1,0 +1,93 @@
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+#include "common.gdshaderinc"
+// Mirrors folded in 3D. The pattern is a relief: each eye looks along its own ray until it
+// meets the surface, whose bright lines stand out as ridges metres in front of the dark.
+const float NEAR = 2.4, FAR = 6.4;
+varying vec3 at;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre; }
+vec2 fold(vec3 p) {
+	// Icosahedral mirror folds: symmetric all around, no poles.
+	const vec3 n1 = vec3(-0.5, -0.809017, 0.309017);
+	for (int i = 0; i < 5; i++) {
+		p = abs(p);
+		p -= 2.0 * min(dot(p, n1), 0.0) * n1;
+	}
+	return p.xy / max(p.z, 0.2) * (2.2 - 0.14 * a_calm) * exp2(-0.7 * pull);
+}
+vec2 again(vec2 q, float fi) {
+	return (abs(rot(a_phase * 0.06 + fi * 0.9) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
+}
+float wave(vec2 q, float fi) { return abs(sin(length(q) * 5.0 - a_phase * (0.9 + 0.2 * fi))); }
+// 0 in the dark, 1 on the brightest ridges. Fine lines rise less, or they would be needles.
+float height(vec3 d) {
+	vec2 q = fold(d);
+	float h = 0.0, w = 0.50;
+	for (float fi = 0.0; fi < 4.0; fi++) {
+		q = again(q, fi);
+		float r = 1.0 - wave(q, fi);
+		h += r * r * w * (0.75 + 0.5 * spec_calm(0.08 + fi * 0.2) + 0.22 * a_beat);
+		w *= 0.52;
+	}
+	return min(h, 1.15);
+}
+float ground(vec3 d) { return mix(FAR, NEAR, smoothstep(0.02, 1.1, height(d))); }
+void fragment() {
+	if (gone(WHERE)) discard;
+	vec3 eye = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre;
+	vec3 ray = normalize(at - eye) * grab;  // into the turned chamber of mirrors
+	eye = eye * grab;
+	vec3 d = ray;
+	// The viewer drifts slowly off the middle, so the ridges slide in front of each other.
+	eye += vec3(sin(a_phase * 0.11), 0.6 * sin(a_phase * 0.083 + 1.0), cos(a_phase * 0.097)) * 0.36;
+	float far = 0.0, light = 1.0;
+	if (a_quality > 1.5) {
+		float b = dot(eye, ray), c = dot(eye, eye);
+		// Even steps in 1/r: that is even steps across the pattern, so no thin ridge is jumped.
+		float before = 0.0, t = 0.0;
+		for (float i = 0.0; i <= 28.0; i++) {
+			float shell = 1.0 / mix(1.0 / NEAR, 1.0 / FAR, i / 28.0);
+			before = t;
+			t = -b + sqrt(max(b * b - c + shell * shell, 0.0));
+			vec3 p = eye + ray * t;
+			if (ground(p / length(p)) <= shell) break;
+		}
+		// Close in on the surface between the last two steps.
+		float a = before, z = t;
+		for (int i = 0; i < 5; i++) {
+			float m = (a + z) * 0.5;
+			vec3 p = eye + ray * m;
+			float r = length(p);
+			if (ground(p / r) > r) a = m; else z = m;
+		}
+		vec3 p = eye + ray * z;
+		float r = length(p);
+		d = p / r;
+		far = (r - NEAR) / (FAR - NEAR);
+		// Light from where the viewer stands and a little from above shapes the slopes.
+		vec3 u = normalize(cross(d, vec3(0.31, 0.9, 0.27))), v = cross(d, u);
+		const float TINY = 0.006;
+		float gu = (ground(normalize(d + u * TINY)) - r) / (TINY * r), gv = (ground(normalize(d + v * TINY)) - r) / (TINY * r);
+		vec3 n = normalize(-d + u * gu + v * gv);
+		light = 0.30 + 0.75 * max(dot(n, normalize(vec3(0.25, 0.75, 0.1) * grab - d * 0.8)), 0.0);
+	}
+	vec2 q = fold(d);
+	vec3 c = vec3(0.0);
+	if (a_lamp0.w + a_lamp1.w > 0.01) {
+		// A light in the hand appears in all 120 reflections: a core and a ring.
+		vec2 g = q - fold(a_lamp0.xyz * grab), h = q - fold(a_lamp1.xyz * grab);
+		c += pal(a_phase * 0.07 + 0.3) * a_lamp0.w * (0.9 * exp(-dot(g, g) * 160.0) + 0.5 * exp(-pow((length(g) - 0.20) * 26.0, 2.0)));
+		c += pal(a_phase * 0.07 + 0.75) * a_lamp1.w * (0.9 * exp(-dot(h, h) * 160.0) + 0.5 * exp(-pow((length(h) - 0.20) * 26.0, 2.0)));
+	}
+	for (int i = 0; i < 4; i++) {
+		float fi = float(i);
+		q = again(q, fi);
+		float s = spec(0.08 + fi * 0.2);
+		c += pal(length(q) * 0.22 + fi * 0.17 + a_phase * 0.05) * (0.010 + 0.020 * s) / (wave(q, fi) / 5.0 + 0.018) * (0.25 + s);
+	}
+	if (a_quality > 1.5) {
+		// Slopes keep some colour of their own, and everything sinks into the dark with depth.
+		c = (c + pal(far * 0.55 + a_phase * 0.03) * 0.32 * (1.0 - 0.4 * far)) * light * mix(1.7, 0.62, smoothstep(0.0, 0.9, far));
+	}
+	ALBEDO = display((c / (1.0 + c * 0.55)) * share_of(WHERE, glowing(c)));
+}

@@ -1,0 +1,12 @@
+.tools/
+build/
+shots/
+app/.godot/
+app/android/
+app/addons/godotopenxrvendors/
+*.aar
+*.apk
+*.idsig
+tools/pc.env
+*.keystore
+.DS_Store

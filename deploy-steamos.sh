@@ -1,0 +1,27 @@
+#!/bin/bash
+# Builds the Linux version and copies it to the SteamOS PC (adds a desktop icon).
+# Usage: ./deploy-steamos.sh [user@host]
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -f tools/pc.env ] && . tools/pc.env  # see tools/pc.sh
+H="${1:-${PC:-deck@steamdeck.local}}"
+SSH=(ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=yes ${PC_KEY:+-o HostKeyAlias=$PC_KEY})
+"${SSH[@]}" "$H" 'mkdir -p ~/Games/QuestDrop ~/.local/share/applications'
+mkdir -p build/linux
+.tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/questdrop.x86_64"
+cp tools/questdrop.sh tools/register.py build/linux/; cp app/icon.png build/linux/
+rsync -a -e "${SSH[*]}" build/linux/ "$H:Games/QuestDrop/"
+"${SSH[@]}" "$H" 'cat > ~/.local/share/applications/questdrop.desktop <<X
+[Desktop Entry]
+Type=Application
+Name=QuestDrop
+Comment=Musik-Visuals in SteamVR
+Exec=$HOME/Games/QuestDrop/questdrop.sh
+Icon=$HOME/Games/QuestDrop/icon.png
+Categories=AudioVideo;
+X
+command -v parec >/dev/null && echo "PC-Ton: parec vorhanden" || echo "PC-Ton: parec FEHLT"
+grep -qa "Games/QuestDrop/questdrop.sh" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf 2>/dev/null \
+  || steamos-add-to-steam ~/.local/share/applications/questdrop.desktop >/dev/null 2>&1 || echo "Nicht in Steam eingetragen"
+python3 ~/Games/QuestDrop/register.py
+ls ~/Games/QuestDrop'

@@ -1,0 +1,82 @@
+# QuestDrop
+
+MilkDrop-artige Musik-Visuals für VR (Godot 4.8, OpenXR), für SteamVR unter Linux/SteamOS
+oder direkt auf der Quest 3.
+
+**Warnung:** Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld. Bei Photosensitivität oder
+Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCAG-Grenze von drei Blitzen pro Sekunde, ersetzt aber keine zertifizierte Prüfung.
+
+## SteamVR (SteamOS)
+
+1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/QuestDrop`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
+2. Quest per Steam Link verbinden, SteamVR starten, dann QuestDrop aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
+   **Radio:** im Menü unter Musik (`app/scripts/radio.gd`, Test: `tools/radiotest.sh`).
+3. Unter Musik öffnet **SoundCloud** die Webseite auf einer Tafel in VR (unsichtbares Chromium: `flatpak install --user flathub org.chromium.Chromium`; eigenes Profil in `~/.var/app/org.chromium.Chromium/data/questdrop`; Test: `tools/webtest.sh`). **PC-Ton** hört auf alles, was der PC abspielt.
+
+Am PC läuft Vulkan mit GPU-Simulation (Visuals "Supernova" und "Chladni-Figuren") und feineren Details.
+Startet kein Bild in der Brille: `./questdrop.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
+Das Log liegt in `~/Games/QuestDrop/questdrop.log`.
+
+## Quest direkt und Entwicklung
+
+- `./build.sh` baut `build/questdrop.apk`, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
+- `tools/setup.sh` lädt die komplette Toolchain nach `.tools/`. Ordner löschen entfernt alles. Voraussetzung: Homebrew `openjdk@21`.
+- Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Pfeiltasten: Visual, M: Menü, Leertaste: Pause).
+- Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.
+- Screenshots aller Visuals: dasselbe mit `-- --shots`, Ausgabe in `shots/`.
+
+## Steuerung
+
+| Taste | Wirkung |
+|---|---|
+| Trigger | Klicken / Ziehen |
+| Stick links/rechts | Visual wechseln |
+| Eine Griff-Taste kurz drücken | Nächstes Visual |
+| Eine Griff-Taste halten und die Hand bewegen | Visual greifen, drehen, heranholen; Attractor und Metaballs drehen sich dabei um ihre eigene Mitte; im Lichtrenner die nächste Abzweigung wählen; in der Supernova Teilchen einsammeln; eine Metaball-Kugel nehmen und werfen |
+| Trigger halten | Etwas hinzufügen: Teilchen, Fäden, Licht in den Spiegeln, eine neue Metaball-Kugel an der Hand; im Funkenflug den Funken locken |
+| Stick hoch/runter | Scrollen |
+| A / X | Play / Pause |
+| Auf Supernova oder Galaxie zeigen, schwenken | Wind, Partikel wegwischen |
+| Dabei Trigger halten | Partikel ausstoßen |
+| B / Y | Menü ein-/ausblenden |
+| Beide Griff-Tasten 1 Sekunde halten | Verborgenes Menü öffnen |
+
+Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
+
+## Menü
+
+Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
+Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu.
+Zwei Themen (Einstellungen, Menü-Stil): Klavierlack und Tokyo Neon. Gespeichert in `user://questdrop.cfg`.
+
+- `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Themen, `app/shaders/panel.gdshader`: Lack und Neonröhren
+- `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
+- Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL
+
+## Musik
+
+MP3, OGG oder WAV in den Ordner `Music` der Quest:
+`.tools/sdk/platform-tools/adb push titel.mp3 /sdcard/Music/`
+
+Quest-Version: SoundCloud läuft als normale Website in einem WebView. Die App liest nur Spektrum und
+Wellenform des laufenden Tons mit und speichert kein Audio.
+
+## Aufbau
+
+- `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
+- `app/scripts/visuals.gd`, `app/shaders/`: die 13 Visuals (OpenGL-Fassung: zehn)
+- `app/scripts/arena.gd`, `app/shaders/arena_*`: "Lichtrenner", Fahrt durch die Neonstadt, Abbiegen am Taktanfang
+- `app/shaders/threads*.gdshader*`, `Visuals._step_threads`: "Fadenspiel", sechs Figuren aus geraden Fäden, abwechselnd hell auf dunkel und dunkel auf hell
+- `app/shaders/story.gdshader`, `Visuals._step_story`: "Funkenflug", eine Geschichte in fünf Kapiteln und 32 Sekunden nach Art der 64K-Demos
+- `app/shaders/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
+- Einstellungen "Effektstärke" (Auflösung, Rechenschritte, Teilchenzahl) und "Raytracing": `Visuals.level`, `Visuals.traced`
+- `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
+- `app/scripts/chladni.gd`, `app/compute/chladni_sand.glsl`: "Chladni-Figuren", die Tonhöhe wählt das Muster
+- `app/scripts/browser.gd`, `android/`: SoundCloud-Panel (WebView auf OpenXR-Fläche)
+
+## Lizenz
+
+MIT, siehe `LICENSE`. Ausgenommen sind die Schriften in `app/fonts` (SIL Open Font License 1.1, Texte liegen daneben).
+Godot und das Plugin Godot OpenXR Vendors gehören nicht zum Repo, `tools/setup.sh` lädt sie herunter.
+Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder SoundCloud.

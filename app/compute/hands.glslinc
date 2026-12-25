@@ -1,0 +1,26 @@
+// Each hand is a nozzle: (start, on) (end, trigger) (velocity at start, wind) (velocity at end, jet).
+// It always blows along its beam and drags things sideways when swiped. The trigger turns
+// the wind into a tight jet that carries freshly made particles. A held grip (on = 2) stops
+// the wind and gathers what is near its beam into a turning cloud that follows the hand.
+vec3 swept(vec3 x, vec3 v, float dt) {
+	for (int n = 0; n < 2; n++) {
+		vec4 a = u.hand[n * 4], b = u.hand[n * 4 + 1];
+		if (a.w <= 0.0) continue;
+		vec3 ab = b.xyz - a.xyz;
+		float t = clamp(dot(x - a.xyz, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+		vec3 d = x - a.xyz - ab * t, hv = mix(u.hand[n * 4 + 2].xyz, u.hand[n * 4 + 3].xyz, t);
+		if (a.w > 1.5) {
+			vec3 to = mix(a.xyz, b.xyz, 0.45) - x;
+			float near = exp(-dot(to, to) / 1.7);
+			vec3 want = mix(u.hand[n * 4 + 2].xyz, u.hand[n * 4 + 3].xyz, 0.45) + to * 2.4 + 1.6 * cross(normalize(ab + 1e-5), to);
+			v = mix(v, want, 1.0 - exp(-dt * 7.0 * near));
+			continue;
+		}
+		float rad = 0.24 + 0.34 * t, r2 = dot(d, d) / (rad * rad);
+		v = mix(v, hv, 1.0 - exp(-dt * 16.0 * exp(-r2) * smoothstep(0.25, 1.1, length(hv))));
+		vec3 axis = normalize(ab + 1e-5);
+		float blow = mix(u.hand[n * 4 + 2].w * exp(-r2), u.hand[n * 4 + 3].w * exp(-r2 * 2.0) * (1.0 - 0.6 * t), b.w);
+		v += (axis + 0.35 * cross(axis, d) / rad) * blow * dt;
+	}
+	return v;
+}

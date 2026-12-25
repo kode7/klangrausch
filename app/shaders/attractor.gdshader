@@ -1,0 +1,25 @@
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
+#include "common.gdshaderinc"
+uniform float morph = 0.0;
+uniform float thin = 1.0;
+varying vec3 tint;
+varying vec2 corner;
+void vertex() {
+	corner = UV;
+	float id = UV2.x;
+	vec3 p = mix(VERTEX, CUSTOM0.xyz, smoothstep(0.0, 1.0, morph));
+	float s = spec(fract(id * 40.0) * 0.8);
+	p *= 1.0 + 0.14 * a_beat + 0.25 * (s - 0.3) * a_energy;
+	float hand = lit_by_hand(normalize((MODEL_MATRIX * vec4(p, 1.0)).xyz - a_centre), 40.0);
+	p *= 1.0 + 0.22 * hand;
+	float flow = pow(fract(id * 14.0 - a_phase * 0.22), 6.0);
+	VERTEX = (MODELVIEW_MATRIX * vec4(p, 1.0)).xyz;
+	float size = (0.006 + 0.018 * flow + 0.007 * s) * smoothstep(0.2, 0.8, -VERTEX.z) * thin;
+	VERTEX.xy += corner * size;
+	tint = pal(id * 0.8 + length(p) * 0.18 + a_phase * 0.04) * (0.22 + 1.5 * flow + 0.7 * s) * (1.0 + 2.0 * hand) + pal(id * 0.8 + 0.5) * hand * 0.4;
+}
+void fragment() {
+	float d = max(1.0 - length(corner), 0.0);
+	ALBEDO = display(tint * d * share_of(WHERE, glowing(tint)));
+}

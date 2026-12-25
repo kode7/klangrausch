@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://pptmpev6falg"
+path="res://.godot/imported/fluid_particles.glsl-33a249a49c25263700261a0d1eed76d1.res"
+
+[deps]
+
+source_file="res://compute/fluid_particles.glsl"
+dest_files=["res://.godot/imported/fluid_particles.glsl-33a249a49c25263700261a0d1eed76d1.res"]
+
+[params]
+

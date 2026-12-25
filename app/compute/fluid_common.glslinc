@@ -1,0 +1,9 @@
+layout(set = 0, binding = 0, std140) uniform Params {
+	vec4 a;       // dt, time, beat, energy
+	vec4 b;       // bass, mid, treble, particle rows
+	vec4 c;       // grid cells, domain metres, frame, vorticity
+	vec4 em[48];  // 16 emitters: (pos, radius) (force, weight sum) (hue, heat, -, -)
+	vec4 hand[8];
+} u;
+#define H (u.c.y / u.c.x)
+vec3 world(ivec3 i) { return ((vec3(i) + 0.5) / u.c.x - 0.5) * u.c.y; }

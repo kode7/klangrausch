@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://r8mapil682mg"
+path="res://.godot/imported/fluid_project.glsl-41cd7057979d682f0917a1e4a38bb4d8.res"
+
+[deps]
+
+source_file="res://compute/fluid_project.glsl"
+dest_files=["res://.godot/imported/fluid_project.glsl-41cd7057979d682f0917a1e4a38bb4d8.res"]
+
+[params]
+

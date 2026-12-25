@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://nu63qc6w0rwf"
+path="res://.godot/imported/fluid_jacobi.glsl-ca95371810e15d8f445c42146a51d46a.res"
+
+[deps]
+
+source_file="res://compute/fluid_jacobi.glsl"
+dest_files=["res://.godot/imported/fluid_jacobi.glsl-ca95371810e15d8f445c42146a51d46a.res"]
+
+[params]
+

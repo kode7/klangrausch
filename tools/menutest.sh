@@ -1,0 +1,9 @@
+#!/bin/bash
+# Clicks through the whole menu, and tests pointer, menu gesture and quitting. Runs on the Mac.
+cd "$(dirname "$0")/.."
+G=.tools/godot/Godot.app/Contents/MacOS/Godot
+BAD=$(timeout 30 $G --headless --path app --import 2>&1 | grep -A2 -E "SCRIPT ERROR|SHADER ERROR")
+[ -n "$BAD" ] && { echo "$BAD"; exit 1; }
+# QD_BLUR takes the focus from the window in the middle of every click.
+for i in 0 1; do ONLY=$i QD_BLUR=1 QD_UI=1 timeout 40 $G --headless --path app --xr-mode off --audio-driver Dummy -- --test-clicks 2>&1 | grep -E "TEST|SCRIPT|at: _" | uniq -c | head -30 & done
+for t in pointer menu quit; do timeout 40 $G --headless --path app --xr-mode off --audio-driver Dummy -- --test-$t 2>&1 | grep -E "TEST|SCRIPT|at: _|BEENDET" | head -60 & done; wait
