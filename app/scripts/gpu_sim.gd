@@ -42,6 +42,11 @@ func thin_out(n: int) -> void:
 		chunks = n
 
 
+## Its shaders lie next to the script.
+func _folder() -> String:
+	return (get_script() as Script).resource_path.get_base_dir()
+
+
 func mix_side(side: float) -> void:
 	_mat.set_shader_parameter("mix_side", side)
 
@@ -93,7 +98,7 @@ func _ready() -> void:
 	if OS.has_environment("KR_CHUNKS"):
 		chunks = int(OS.get_environment("KR_CHUNKS"))
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://shaders/%s.gdshader" % draw_shader)
+	_mat.shader = load(_folder().path_join(draw_shader + ".gdshader"))
 	_mat.set_shader_parameter("audio_tex", Audio.texture)
 	_mat.set_shader_parameter("pos_tex", _pos_tex)
 	_mat.set_shader_parameter("look_tex", _look_tex)
@@ -160,7 +165,9 @@ func _sheet(format: RenderingDevice.DataFormat) -> RID:
 
 
 func _pipeline(shader: String) -> void:
-	var file: RDShaderFile = load("res://compute/%s.glsl" % shader)
+	var path := _folder().path_join(shader)
+	# A fetched module brings it already translated, see tools/pack_modules.gd.
+	var file: RDShaderFile = load(path + (".glsl" if ResourceLoader.exists(path + ".glsl") else ".res"))
 	_shaders[shader] = _own(_rd.shader_create_from_spirv(file.get_spirv()))
 	_pipes[shader] = _own(_rd.compute_pipeline_create(_shaders[shader]))
 

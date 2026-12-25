@@ -1,0 +1,12 @@
+{
+	"id": "tunnel",
+	"name": "Tunnel",
+	"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

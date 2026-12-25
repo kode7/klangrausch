@@ -1,0 +1,12 @@
+{
+	"id": "lichtrenner",
+	"name": "Lichtrenner",
+	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt. Halte den Griff und zeig zur Seite, um abzubiegen.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

@@ -80,7 +80,7 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 
 ## Module
 
-Ein Visual kann als Modul kommen: ein kleines Paket, das die App lädt, ohne neu gebaut zu werden. Das Kaleidoskop ist das erste, die anderen folgen.
+Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden kann, ohne neu gebaut zu werden.
 
 - `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
@@ -93,14 +93,14 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erke
 ## Aufbau
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
-- `app/scripts/visuals.gd`, `app/shaders/`: die 13 Visuals (OpenGL-Fassung: zehn)
-- `app/scripts/arena.gd`, `app/shaders/arena_*`: "Lichtrenner", Fahrt durch die Neonstadt, Abbiegen am Taktanfang
-- `app/shaders/threads*.gdshader*`, `Visuals._step_threads`: "Fadenspiel", sechs Figuren aus geraden Fäden, abwechselnd hell auf dunkel und dunkel auf hell
-- `app/shaders/story.gdshader`, `Visuals._step_story`: "Funkenflug", eine Geschichte in fünf Kapiteln und 32 Sekunden nach Art der 64K-Demos
-- `app/shaders/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
+- `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 13 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: zehn)
+- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, Abbiegen am Taktanfang
+- `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, abwechselnd hell auf dunkel und dunkel auf hell
+- `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und 32 Sekunden nach Art der 64K-Demos
+- `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
 - Einstellungen "Effektstärke" (Auflösung, Rechenschritte, Teilchenzahl) und "Raytracing": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
-- `app/scripts/chladni.gd`, `app/compute/chladni_sand.glsl`: "Chladni-Figuren", die Tonhöhe wählt das Muster
+- `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster
 
 ## Lizenz
 

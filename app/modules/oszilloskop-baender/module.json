@@ -1,0 +1,12 @@
+{
+	"id": "oszilloskop-baender",
+	"name": "Oszilloskop-Bänder",
+	"description": "Leuchtende Bänder tragen die Wellenform durch einen Raum aus Sechs- und Fünfecken.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

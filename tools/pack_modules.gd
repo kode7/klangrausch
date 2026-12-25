@@ -26,11 +26,18 @@ func _init() -> void:
 		var name := "%s-%s" % [m.id, m.version]
 		var pack := out.path_join(name + ".pck")
 		var p := PCKPacker.new()
+		var made_files: Array[String] = []
 		p.pck_start(pack)
 		for file in DirAccess.get_files_at(folder):
 			if file.get_extension() in ["gd", "gdshader", "gdshaderinc"]:
 				p.add_file("res://modules/%s/%s/%s" % [m.id, m.version, file], ProjectSettings.globalize_path(folder.path_join(file)))
+			elif file.get_extension() == "glsl":  # translated by the import, the app cannot do it itself
+				var made := OS.get_cache_dir().path_join("%s-%s.res" % [name, file.get_basename()])
+				ResourceSaver.save(load(folder.path_join(file)), made)
+				p.add_file("res://modules/%s/%s/%s.res" % [m.id, m.version, file.get_basename()], made)
+				made_files.append(made)
 		p.flush()
+		made_files.map(DirAccess.remove_absolute)
 		picture.save_png(out.path_join(name + ".png"))
 		m.sha256 = FileAccess.get_sha256(pack)
 		m.size = FileAccess.get_file_as_bytes(pack).size()

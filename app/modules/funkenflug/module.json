@@ -1,0 +1,14 @@
+{
+	"id": "funkenflug",
+	"name": "Funkenflug",
+	"description": "Eine Geschichte in fünf Kapiteln: Ein Funke fällt ins Wasser, Kristalle wachsen, am Ende steht der Sternenhimmel.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": [
+		"compute"
+	]
+}

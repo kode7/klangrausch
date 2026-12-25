@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c6whkyrphaw6l"
+path="res://.godot/imported/fluid_project.glsl-5650047f0615b1cc5b5e9bef8862a75c.res"
+
+[deps]
+
+source_file="res://modules/supernova/fluid_project.glsl"
+dest_files=["res://.godot/imported/fluid_project.glsl-5650047f0615b1cc5b5e9bef8862a75c.res"]
+
+[params]
+

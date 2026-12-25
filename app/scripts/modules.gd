@@ -128,17 +128,6 @@ func make(id: String) -> Visual:
 	return null
 
 
-## The shaders of the version that would be shown.
-func shaders(id: String) -> Array:
-	var visual := make(id)
-	if visual == null:
-		return []
-	var folder := (visual.get_script() as Script).resource_path.get_base_dir()
-	visual.free()
-	return Array(ResourceLoader.list_directory(folder)).filter(func(f: String) -> bool:
-		return f.ends_with(".gdshader")).map(func(f: String) -> String: return folder.path_join(f))
-
-
 func _load(m: Dictionary) -> bool:
 	var file: String = m.at + "/module.pck"
 	if _open.has(file):

@@ -1,0 +1,12 @@
+{
+	"id": "fraktal",
+	"name": "Fraktal",
+	"description": "Eine zerklüftete Kugel schwebt vor dir, bis Spiegel aus allen Richtungen näher rücken.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

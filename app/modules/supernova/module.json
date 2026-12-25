@@ -1,0 +1,14 @@
+{
+	"id": "supernova",
+	"name": "Supernova",
+	"description": "Millionen Teilchen in einem glühenden Gas, das du mit beiden Händen verwirbelst.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": [
+		"compute"
+	]
+}

@@ -1,0 +1,80 @@
+#[compute]
+#version 450
+// Sand on a sounding sphere around the listener: every grain slides to where the standing
+// wave is still. The wave is the classic product of cosines, evaluated by direction, so
+// the still places are sheets seen edge-on from the middle, as lines with depth.
+layout(local_size_x = 64, local_size_y = 4) in;
+layout(set = 0, binding = 0, std140) uniform Params {
+	vec4 a;     // dt, frame, kick, flow along the lines
+	vec4 b;     // spin, blend from old to new figure, unrest, breath
+	vec4 from;  // n, m, l, share of the mirrored half
+	vec4 to;
+	vec4 hand[8];
+} u;
+layout(set = 0, binding = 1, rgba32f) uniform image2D pos;   // xyz, age
+layout(set = 0, binding = 2, rgba16f) uniform image2D look;  // velocity, heat
+#include "res://compute/hands.glslinc"
+const float PI = 3.14159265;
+uint s;
+uint pcg(uint v) { v = v * 747796405u + 2891336453u; uint w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u; return (w >> 22u) ^ w; }
+float rnd() { s = pcg(s); return float(s >> 8) / 16777216.0; }
+float fix(uint id, uint k) { return float(pcg(id * 7u + k) >> 8) / 16777216.0; }
+vec3 ball() {
+	float z = rnd() * 2.0 - 1.0, a = rnd() * 2.0 * PI;
+	return vec3(sqrt(max(1.0 - z * z, 0.0)) * vec2(cos(a), sin(a)), z).xzy;
+}
+// The wave and its slope.
+vec4 wave(vec3 q, vec4 k) {
+	vec3 cn = cos(PI * k.x * q), sn = sin(PI * k.x * q), cm = cos(PI * k.y * q), sm = sin(PI * k.y * q), cl = cos(PI * k.z * q), sl = sin(PI * k.z * q);
+	float n = k.x, m = k.y, l = k.z, w = k.w;
+	float f = cn.x * cm.y * cl.z + cl.x * cn.y * cm.z + cm.x * cl.y * cn.z - w * (cm.x * cn.y * cl.z + cn.x * cl.y * cm.z + cl.x * cm.y * cn.z);
+	vec3 g = vec3(
+		n * sn.x * cm.y * cl.z + l * sl.x * cn.y * cm.z + m * sm.x * cl.y * cn.z - w * (m * sm.x * cn.y * cl.z + n * sn.x * cl.y * cm.z + l * sl.x * cm.y * cn.z),
+		m * cn.x * sm.y * cl.z + n * cl.x * sn.y * cm.z + l * cm.x * sl.y * cn.z - w * (n * cm.x * sn.y * cl.z + l * cn.x * sl.y * cm.z + m * cl.x * sm.y * cn.z),
+		l * cn.x * cm.y * sl.z + m * cl.x * cn.y * sm.z + n * cm.x * cl.y * sn.z - w * (l * cm.x * cn.y * sl.z + m * cn.x * cl.y * sm.z + n * cl.x * cm.y * sn.z));
+	return vec4(g * -PI, f);
+}
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	uint id = uint(at.y) * 4096u + uint(at.x);
+	vec4 p = imageLoad(pos, at), v = imageLoad(look, at);
+	float dt = u.a.x;
+	s = id * 1973u + uint(u.a.y) * 26699u;
+	rnd();
+	// A few loose shells, and curtains hanging between them.
+	float pick = fix(id, 1u), home = 2.3 + 5.2 * pow(fix(id, 2u), 0.8);
+	if (pick < 0.50) {
+		float shell = floor(fix(id, 3u) * 5.0);
+		home = 2.5 + shell * (0.75 + 0.09 * shell) + 0.22 * fix(id, 2u) * fix(id, 4u);
+	}
+	home *= 1.0 + u.b.w * sin(home * 1.7 + fix(id, 4u) * 0.6);
+	if (p.w == 0.0 || rnd() < dt * 0.10) {
+		p = vec4(ball() * home, p.w == 0.0 ? 0.01 + 2.0 * rnd() : 0.01);
+		v = vec4(0.0);
+	}
+	p.w += dt;
+	float r = max(length(p.xyz), 0.05);
+	vec3 out_dir = p.xyz / r;
+	// Deeper layers are turned a little further, so the lines lean away into the distance.
+	float turn = u.b.x + 0.10 * (r - 4.0), c1 = cos(turn), s1 = sin(turn);
+	mat3 spin = mat3(c1, 0.0, -s1, 0.0, 1.0, 0.0, s1, 0.0, c1) * mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6);
+	float size = 0.80 + 0.022 * (r - 4.0);
+	vec3 q = transpose(spin) * out_dir * size;
+	vec4 w = mix(wave(q, u.from), wave(q, u.to), u.b.y);
+	vec3 g = spin * w.xyz * size / r;
+	g -= out_dir * dot(g, out_dir);
+	float steep = dot(g, g);
+	vec3 slide = -w.w * g / (steep + 0.35);
+	slide *= min(1.0, 0.45 / max(length(slide), 1e-4));
+	vec3 along = cross(out_dir, g / sqrt(steep + 0.02));
+	// The kick throws the sand off its lines; it falls back before the next one.
+	v.xyz += (ball() * vec3(1.0) + out_dir * 0.5) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
+	v.xyz = swept(p.xyz, v.xyz, dt) * exp(-dt * 5.5);
+	vec3 move = slide * (1.0 - exp(-dt * 6.5)) + along * u.a.w * (0.4 + 1.2 * fix(id, 5u)) * dt;
+	p.xyz += move + v.xyz * dt + ball() * sqrt(dt) * u.b.z * rnd();
+	p.xyz += out_dir * (home - r) * (1.0 - exp(-dt * 2.2));
+	float lost = clamp(length(slide) * 5.0, 0.0, 1.0);  // how far from its line
+	v.w = mix(v.w, max(lost, min(length(v.xyz) * 0.8, 1.0)), 1.0 - exp(-dt * 5.0));
+	imageStore(pos, at, p);
+	imageStore(look, at, v);
+}

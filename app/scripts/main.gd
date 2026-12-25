@@ -163,7 +163,7 @@ func _ready() -> void:
 
 
 func _first_visual() -> void:
-	visuals.show_visual(Visuals.NOVA if visuals.rich else 0)
+	visuals.show_visual(maxi(visuals.ids.find("supernova"), 0))
 
 
 ## The opening, once everything is loaded and the headset is on somebody's head.
@@ -266,7 +266,7 @@ func _overlay(color: Color) -> StandardMaterial3D:
 
 func _wire_menu() -> void:
 	menu.audius = audius
-	menu.visuals_count = visuals.count()
+	menu.names = visuals.names
 	menu.picked.connect(_pick)
 	menu.skipped.connect(_skip)
 	menu.play_pressed.connect(_toggle_play)
@@ -318,26 +318,27 @@ func _keep(section: String, key: String, value: Variant) -> void:
 		_cfg.save(CONFIG)
 
 
-## The line as it was left, by name, so that it outlives changes to the list of visuals.
-## Visuals it has never heard of join at the end.
+## The line as it was left. Visuals it has never heard of join at the end. Until the end of
+## 2026 the names were saved instead of the ids.
 func _read_line() -> Array[int]:
+	var place := func(word: String) -> int: return maxi(visuals.ids.find(word), visuals.names.find(word))
 	var out: Array[int] = []
-	for name: String in _cfg.get_value("visuals", "strecke", []):
-		var i := Visuals.NAMES.find(name)
-		if i >= 0 and i < visuals.count() and i not in out:
+	for word: String in _cfg.get_value("visuals", "strecke", []):
+		var i: int = place.call(word)
+		if i >= 0 and i not in out:
 			out.append(i)
-	var off: Array = _cfg.get_value("visuals", "aus", [])
+	var off: Array = _cfg.get_value("visuals", "aus", []).map(place)
 	for i in visuals.count():
-		if i not in out and (Visuals.NAMES[i] not in off or (out.is_empty() and i == visuals.count() - 1)):
+		if i not in out and (i not in off or (out.is_empty() and i == visuals.count() - 1)):
 			out.append(i)
 	return out
 
 
 func _lay_line(line: Array[int]) -> void:
 	_line = line
-	var names := func(which: Array) -> Array: return which.map(func(i: int) -> String: return Visuals.NAMES[i])
-	_cfg.set_value("visuals", "aus", names.call(range(visuals.count()).filter(func(i: int) -> bool: return i not in line)))
-	_keep("visuals", "strecke", names.call(line))
+	var words := func(which: Array) -> Array: return which.map(func(i: int) -> String: return visuals.ids[i])
+	_cfg.set_value("visuals", "aus", words.call(range(visuals.count()).filter(func(i: int) -> bool: return i not in line)))
+	_keep("visuals", "strecke", words.call(line))
 
 
 ## On to the next visual of the line, or back.
@@ -528,7 +529,8 @@ func _process(delta: float) -> void:
 	_govern(delta)
 	_auto_clock += delta
 	# A story is told to its end, and only once.
-	var over := visuals.told > 0 if visuals.index == 12 else _auto_clock > AUTO_SECONDS
+	var ended: Variant = visuals.ended()
+	var over: bool = ended if ended != null else _auto_clock > AUTO_SECONDS
 	if _auto and over and Audio.beat > 0.9:
 		_travel(1)
 	_inform()
@@ -604,7 +606,7 @@ func _test_blend() -> void:
 	Audio.source = Audio.Source.SYNTH
 	ui_open = false
 	menu.visible = false
-	while visuals.index < 0 or visuals._warm < Visuals.NAMES.size() * 2:
+	while visuals.index < 0 or not visuals.warmed_up():
 		await get_tree().process_frame
 	print("BLENDTEST bereit nach %.1f s" % (Time.get_ticks_msec() / 1000.0))
 	var n := 0
@@ -617,7 +619,7 @@ func _test_blend() -> void:
 		var worst := visuals.worst_ms
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/blend%d.png" % [OS.get_environment("SHOT_DIR"), n])
-		print("BLENDTEST %s + %s, laengstes Bild bis zur Mitte %.1f ms" % [Visuals.NAMES[pair[0]], Visuals.NAMES[pair[1]], worst])
+		print("BLENDTEST %s + %s, laengstes Bild bis zur Mitte %.1f ms" % [visuals.names[pair[0]], visuals.names[pair[1]], worst])
 		n += 1
 		while visuals.blending():
 			await get_tree().process_frame
@@ -693,7 +695,7 @@ func _test_modules() -> void:
 			await get_tree().process_frame
 			worst = maxf(worst, (Time.get_ticks_usec() - last) / 1000.0)
 			last = Time.get_ticks_usec()
-		var from := (visuals._now.root.get_script() as Script).resource_path
+		var from := (visuals._now.get_script() as Script).resource_path
 		return [from, worst]
 	var own := FileAccess.get_md5("res://shaders/common.gdshaderinc")
 	while not visuals.warmed_up() or visuals.index < 0:
@@ -1059,7 +1061,7 @@ func _reach_in(delta: float) -> void:
 			grab = 1.0 if t < 2.0 else 0.0
 			var grip := t > 1.8 and t < 3.25
 			if grip and not visuals.grips[1]:
-				print("WURF gefangen=", visuals.catch_ball(1))
+				print("WURF gefangen=", visuals.catch(1))
 			visuals.grips[1] = grip
 		if live and h.on > 0.0 and delta > 0.0:
 			var k := 1.0 - exp(-delta * 30.0)
@@ -1070,7 +1072,7 @@ func _reach_in(delta: float) -> void:
 			h.v_to = Vector3.ZERO
 		h.from = from
 		h.to = to
-		h.on = (2.0 if _held == i and visuals.index == 10 else 1.0) if live else 0.0
+		h.on = (2.0 if _held == i and visuals.feels_grip() else 1.0) if live else 0.0
 		h.grab = grab if live else 0.0
 		visuals.shine(i, to - visuals.global_position, h.grab, delta)
 
@@ -1100,7 +1102,7 @@ func _grips(delta: float) -> void:
 	if _grip_wait == 0.0:
 		_held_from = now
 	for i in 2:
-		if _grip[i] and not was[i] and visuals.catch_ball(i):
+		if _grip[i] and not was[i] and visuals.catch(i):
 			hands[i].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.04, 0.0)
 			if _grip_wait == 0.0:
 				_held = i
@@ -1234,9 +1236,8 @@ func _govern_desktop(delta: float) -> void:
 		elif _gpu_ms < budget * [0.30, 0.62, 0.74][visuals.level] and _slow_checks == 0:
 			sim.chunks = mini(sim.chunks + 1, GpuSim.MAX_CHUNKS)
 	if OS.has_environment("KR_STATS"):
-		print("WERTE film=%.1f phase=%.1f drift=%.1f breath=%.2f energy=%.2f takt=%.2f mitte=%s kopf=%s" % [visuals.story, Audio.phase, visuals._drift,
-			visuals._breath, Audio.energy, Audio.clock.confidence, visuals.global_position.snapped(Vector3.ONE * 0.01), camera.global_position.snapped(Vector3.ONE * 0.01)])
-		print("STATS %s chunks=%d gpu=%.2f sim=%.2f frame=%.2f size=%s" % [Visuals.NAMES[visuals.shown()],
+		print("WERTE phase=%.1f energy=%.2f takt=%.2f mitte=%s kopf=%s %s" % [Audio.phase, Audio.energy, Audio.clock.confidence, visuals.global_position.snapped(Vector3.ONE * 0.01), camera.global_position.snapped(Vector3.ONE * 0.01), visuals.state()])
+		print("STATS %s chunks=%d gpu=%.2f sim=%.2f frame=%.2f size=%s" % [visuals.names[visuals.shown()],
 			sim.chunks if sim else 0, _gpu_ms, sim.gpu_ms if sim else 0.0, _frame_ms,
 			xr.get_render_target_size() if xr else Vector2(get_viewport().size)])
 
@@ -1275,7 +1276,7 @@ func _test_opening() -> void:
 		var took := (Time.get_ticks_msec() - shown) / 1000.0
 		await get_tree().create_timer(0.5).timeout
 		var good: bool = closed and playing and ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
-			and visuals.index == visuals.count() - 1 - (2 if visuals.rich else visuals.count() - 1) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
+			and visuals.index == maxi(visuals.ids.find("supernova"), 0) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
 		print("INTROTEST %s: %s, %.1f s, gewartet %.1f s, Titel %d, Visual %d, Menü %s" % ["ok" if good else "FEHLER",
 			"übersprungen" if skipped else "ganz", took, (shown - began) / 1000.0, Audio.current, visuals.index, "offen" if ui_open else "zu"])
 	get_tree().quit()
@@ -1340,7 +1341,7 @@ func _film_flashes() -> void:
 			img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
 			film.store_buffer(img.get_data())
 		film.close()
-		print("FILM %d %s" % [i + 1, Visuals.NAMES[i]])
+		print("FILM %d %s" % [i + 1, visuals.names[i]])
 	get_tree().quit()
 
 
@@ -1354,15 +1355,21 @@ func _shoot() -> void:
 		out = OS.get_environment("SHOT_DIR")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(out)
-	for i in Visuals.NAMES.size():
+	for i in visuals.names.size():
 		if OS.has_environment("ONLY") and not str(i + 1) in OS.get_environment("ONLY").split(","):
 			continue
+		seed(i + 1)
 		visuals.show_visual(i)
 		await get_tree().create_timer(float(OS.get_environment("WAIT")) if OS.has_environment("WAIT") else 2.5).timeout
 		var a := Performance.get_monitor(Performance.TIME_FPS)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/%02d.png" % [out, i + 1])
-		print("SHOT %d %s fps=%d" % [i + 1, Visuals.NAMES[i], a])
+		var picture := get_viewport().get_texture().get_image()
+		picture.save_png("%s/%02d.png" % [out, i + 1])
+		picture.resize(16, 10, Image.INTERPOLATE_TRILINEAR)
+		var light := 0.0
+		for at in 160:
+			light = maxf(light, picture.get_pixel(at % 16, at / 16).get_luminance())
+		print("SHOT %d %s fps=%d %s%s" % [i + 1, visuals.names[i], a, visuals._now.folder(), "" if light > 0.02 else "  FEHLER: fast schwarz"])
 	get_tree().quit()
 
 
@@ -1554,7 +1561,7 @@ func _test_clicks() -> void:
 		await click.call(menu.leaf, middle.call(ruler[4]))
 		var traced := visuals.traced
 		await click.call(menu.leaf, middle.call(ruler[5]))
-		expect.call("Raytracing umgeschaltet", visuals.traced != traced and Arena.rays == (visuals.traced and visuals.rich))
+		expect.call("Raytracing umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
 		await click.call(menu.leaf, middle.call(ruler[5]))
 		expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
 		await click.call(menu.leaf, middle.call(ruler[7]))
@@ -1589,7 +1596,7 @@ func _test_long() -> void:
 	ui_open = false
 	menu.visible = false
 	visuals.show_visual(9)
-	while visuals._warm < Visuals.NAMES.size() * 2 or visuals.index != 9 or visuals.blending():
+	while not visuals.warmed_up() or visuals.index != 9 or visuals.blending():
 		await get_tree().process_frame
 	var bright: Array[float] = []
 	var set_breath := float(OS.get_environment("KR_BREATH"))
@@ -1600,16 +1607,15 @@ func _test_long() -> void:
 			small.resize(8, 8, Image.INTERPOLATE_BILINEAR)
 			bright.append(small.get_pixel(1, 4).get_luminance() + small.get_pixel(6, 4).get_luminance())
 			continue
-		visuals._trance_time = i * 4.0
-		visuals._drift = i * 4.0 * 0.14
-		visuals._breath = set_breath
+		visuals._now._time = i * 4.0
+		visuals._now._drift = i * 4.0 * 0.14
+		visuals._now._breath = set_breath
 		if i == 10 and OS.has_environment("KR_POISON"):  # one broken number, as from a bad sample
 			Audio.surge = NAN
 			Audio.energy = NAN
 			Audio.phase = NAN
 			Audio.bands[5] = NAN
-			visuals._drift = NAN
-			visuals._pace = NAN
+			visuals._now._drift = NAN
 			visuals.position.x = NAN
 		for k in 2:
 			await RenderingServer.frame_post_draw

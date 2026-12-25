@@ -1,0 +1,12 @@
+{
+	"id": "partikelgalaxie",
+	"name": "Partikelgalaxie",
+	"description": "Zwei Galaxien ziehen aneinander vorbei. Jeder Stern folgt der Schwerkraft beider.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

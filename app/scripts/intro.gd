@@ -31,7 +31,7 @@ func _init(rich: bool) -> void:
 	_lines.shader = load("res://shaders/intro.gdshader")
 	_lines.set_shader_parameter("name_tex", load("res://intro/name.png"))
 	_lines.set_shader_parameter("lines", float(count))
-	_add(MeshInstance3D.new(), Visuals.ribbons(count, 900 if rich else 460), _lines)
+	_add(MeshInstance3D.new(), Visual.ribbons(count, 900 if rich else 460), _lines)
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 1.5
 	_drop.shader = load("res://shaders/intro_drop.gdshader")

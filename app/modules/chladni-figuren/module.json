@@ -1,0 +1,14 @@
+{
+	"id": "chladni-figuren",
+	"name": "Chladni-Figuren",
+	"description": "Sand auf einer klingenden Kugel. Der Ton der Musik wählt die Figur, wie bei Ernst Chladni.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": [
+		"compute"
+	]
+}

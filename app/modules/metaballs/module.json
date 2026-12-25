@@ -1,0 +1,12 @@
+{
+	"id": "metaballs",
+	"name": "Metaballs",
+	"description": "Flüssiges Metall, das mit der Musik verschmilzt. Blas mit dem Trigger eigene Kugeln auf und wirf sie hinein.",
+	"author": "kode7",
+	"version": "1.0.0",
+	"published": "2026-12-25",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dt3bq825y57gv"
+path="res://.godot/imported/galaxy_stars.glsl-dd727f09f5989b576f487dca919bdb40.res"
+
+[deps]
+
+source_file="res://modules/partikelgalaxie/galaxy_stars.glsl"
+dest_files=["res://.godot/imported/galaxy_stars.glsl-dd727f09f5989b576f487dca919bdb40.res"]
+
+[params]
+

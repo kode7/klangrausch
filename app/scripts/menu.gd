@@ -34,7 +34,7 @@ var over := ""  # where the music comes from
 var title := ""
 var playing := false
 var shown := 0  # visual
-var visuals_count := 0
+var names: Array[String] = []  # of all visuals
 var line: Array[int] = []  # the visuals that take turns, in their order; the others rest
 var auto := true
 var radio := -1
@@ -127,7 +127,7 @@ func _process(delta: float) -> void:
 		for k: Node in _sheet.find_children("*", "BaseButton", true, false):
 			(k as Control).queue_redraw()
 	_title.text = title if over == "" else "%s  ·  %s" % [over, title]
-	_seen.text = Visuals.NAMES[shown] if shown >= 0 else ""
+	_seen.text = names[shown] if shown >= 0 else ""
 
 
 ## Key with haptics: the hand feels each one the pointer reaches.
@@ -428,7 +428,7 @@ class LoopMap:
 		_path = _curve.get_baked_points() if not look.neon else PackedVector2Array(
 			range(_curve.point_count).map(func(i: int) -> Vector2: return _curve.get_point_position(i)))
 		_laid = menu.line.duplicate()
-		for i in menu.visuals_count:
+		for i in menu.names.size():
 			var k := menu._key(STATION, _paint_stop.bind(i))
 			k.alive = true
 			k.gui_input.connect(_touch.bind(i))
@@ -447,7 +447,7 @@ class LoopMap:
 
 	func _parked() -> Array[int]:
 		var out: Array[int] = []
-		for i in menu.visuals_count:
+		for i in menu.names.size():
 			if i not in _laid:
 				out.append(i)
 		return out
@@ -486,7 +486,7 @@ class LoopMap:
 	func _process(delta: float) -> void:
 		if not _pulling:
 			_laid = menu.line.duplicate()
-		var rows := (2 if menu.visuals_count - _laid.size() <= 10 else 3) if changing else ceili((menu.visuals_count - _laid.size()) / float(ROW))
+		var rows := (2 if menu.names.size() - _laid.size() <= 10 else 3) if changing else ceili((menu.names.size() - _laid.size()) / float(ROW))
 		if not _pulling:
 			custom_minimum_size = Vector2(AREA.x, AREA.y if rows == 0 else DEPOT + 4.0 + rows * PARKED.y)
 		_settle(1.0 - exp(-delta * 10.0))
@@ -594,13 +594,13 @@ class LoopMap:
 			look.line(self, _path, look.lit2.lerp(look.faint, 0.35), 3.0, 0.45)
 		else:
 			draw_polyline(_path, Color(look.ink, 0.85), 5.0, true)
-		if changing or _laid.size() < menu.visuals_count:
+		if changing or _laid.size() < menu.names.size():
 			draw_rect(Rect2(8, DEPOT - 32.0, AREA.x - 16.0, 1), look.faint)
 			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet"
 			look.write(self, Vector2(24, DEPOT - 6.0), text, 18, look.lit2 if changing and look.neon else look.dim)
 		if menu.shown < 0:
 			return
-		var name: String = Visuals.NAMES[menu.shown]
+		var name: String = menu.names[menu.shown]
 		if look.neon:
 			look.shine(self, Vector2(0, 186), name, 54, look.lit, look.title, 1.0, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
@@ -652,7 +652,7 @@ class LoopMap:
 				k.draw_circle(train, big + 2.0, look.lit, true, -1.0, true)
 		if changing:
 			UI.symbol(k, "minus" if on else "plus", c, 7.0, Color("141518") if k.chosen else look.ink)
-		var name: String = Visuals.NAMES[i]
+		var name: String = menu.names[i]
 		if not on:
 			look.write(k, Vector2(48, 29), name, 18, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
 			return

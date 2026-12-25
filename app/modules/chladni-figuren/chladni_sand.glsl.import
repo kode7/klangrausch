@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c70lva12aloaj"
+path="res://.godot/imported/chladni_sand.glsl-31ae5f12ee71188a06a3dc1924d3d887.res"
+
+[deps]
+
+source_file="res://modules/chladni-figuren/chladni_sand.glsl"
+dest_files=["res://.godot/imported/chladni_sand.glsl-31ae5f12ee71188a06a3dc1924d3d887.res"]
+
+[params]
+

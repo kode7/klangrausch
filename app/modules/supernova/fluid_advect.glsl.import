@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://twfl265k804b"
+path="res://.godot/imported/fluid_advect.glsl-0497689b98926ed0561369c51858a120.res"
+
+[deps]
+
+source_file="res://modules/supernova/fluid_advect.glsl"
+dest_files=["res://.godot/imported/fluid_advect.glsl-0497689b98926ed0561369c51858a120.res"]
+
+[params]
+
