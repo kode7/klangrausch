@@ -273,7 +273,7 @@ func _music() -> Control:
 	var col := UI.column(0)
 	var chips := UI.row(12)
 	col.add_child(chips)
-	if Radio.available() or OS.has_environment("QD_UI"):
+	if Radio.available() or OS.has_environment("KR_UI"):
 		var stations := _fold(_radio_list(), radio >= 0)
 		chips.add_child(_chip("radio", "Radio", "%d Sender" % Radio.STATIONS.size(), stations, func() -> bool: return radio >= 0))
 	var own := _fold(_track_list(), radio < 0 and track >= 0 and not on_pc and Audio.tracks.size() > 1)
@@ -695,7 +695,7 @@ func _settings() -> Control:
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)
-	col.add_child(_setting("QuestDrop beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
+	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return col
 

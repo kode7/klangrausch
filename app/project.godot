@@ -1,7 +1,7 @@
 config_version=5
 
 [application]
-config/name="QuestDrop"
+config/name="Klangrausch"
 config/version="0.1.0"
 config/icon="res://icon.png"
 run/flush_stdout_on_print=true
@@ -18,7 +18,7 @@ window/size/viewport_height=800
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/questdrop_android/plugin.cfg")
+enabled=PackedStringArray("res://addons/klangrausch_android/plugin.cfg")
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

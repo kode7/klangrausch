@@ -37,7 +37,7 @@ var _ready_gpu := false
 
 
 func thin_out(n: int) -> void:
-	if not OS.has_environment("QD_CHUNKS"):
+	if not OS.has_environment("KR_CHUNKS"):
 		_gain *= float(chunks) / n
 		chunks = n
 
@@ -90,8 +90,8 @@ static func _make_points() -> ArrayMesh:
 
 
 func _ready() -> void:
-	if OS.has_environment("QD_CHUNKS"):
-		chunks = int(OS.get_environment("QD_CHUNKS"))
+	if OS.has_environment("KR_CHUNKS"):
+		chunks = int(OS.get_environment("KR_CHUNKS"))
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/%s.gdshader" % draw_shader)
 	_mat.set_shader_parameter("audio_tex", Audio.texture)

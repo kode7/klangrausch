@@ -1,4 +1,4 @@
-package org.questdrop.android;
+package org.klangrausch.android;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -39,8 +39,8 @@ import java.util.regex.Pattern;
  * Shows a WebView on an OpenXR surface and reports live levels of its audio.
  * Only the current spectrum and waveform (192 bytes) leave the page; no audio is stored.
  */
-public class QuestDropPlugin extends GodotPlugin {
-    private static final String TAG = "QuestDrop";
+public class KlangrauschPlugin extends GodotPlugin {
+    private static final String TAG = "Klangrausch";
     private static final byte[] NONE = new byte[0];
 
     /** Taps media elements the page plays. Same 64 log bands as audio.gd. */
@@ -61,7 +61,7 @@ public class QuestDropPlugin extends GodotPlugin {
             + "b=Math.max(a+1,Math.ceil(35*Math.pow(400,(i+1)/64)/hz)),m=0;"
             + "for(var k=a;k<b&&k<1024;k++)if(F[k]>m)m=F[k];out[i]=m;}"
             + "for(i=0;i<128;i++)out[64+i]=W[i*8];"
-            + "QuestDropAudio.push(btoa(String.fromCharCode.apply(null,out)));}"
+            + "KlangrauschAudio.push(btoa(String.fromCharCode.apply(null,out)));}"
             + "var p=HTMLMediaElement.prototype.play;"
             + "HTMLMediaElement.prototype.play=function(){hook(this);return p.apply(this,arguments);};"
             + "document.querySelectorAll('audio,video').forEach(function(e){if(!e.paused)hook(e);});"
@@ -77,13 +77,13 @@ public class QuestDropPlugin extends GodotPlugin {
     private volatile long frameTime;
     private volatile String title = "";
 
-    public QuestDropPlugin(Godot godot) {
+    public KlangrauschPlugin(Godot godot) {
         super(godot);
     }
 
     @Override
     public String getPluginName() {
-        return "QuestDropAndroid";
+        return "KlangrauschAndroid";
     }
 
     private final class AudioBridge {
@@ -106,7 +106,7 @@ public class QuestDropPlugin extends GodotPlugin {
             Activity activity = getActivity();
             if (activity == null || web != null) return;
             DisplayManager dm = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
-            display = dm.createVirtualDisplay("questdrop-web", width, height, 160, surface,
+            display = dm.createVirtualDisplay("klangrausch-web", width, height, 160, surface,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
                             | DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
             presentation = new Presentation(activity, display.getDisplay());
@@ -123,7 +123,7 @@ public class QuestDropPlugin extends GodotPlugin {
             Matcher m = Pattern.compile("Chrome/[0-9.]+").matcher(s.getUserAgentString());
             s.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + (m.find() ? m.group() : "Chrome/140.0.0.0") + " Safari/537.36");
-            web.addJavascriptInterface(new AudioBridge(), "QuestDropAudio");
+            web.addJavascriptInterface(new AudioBridge(), "KlangrauschAudio");
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageStarted(WebView v, String u, Bitmap icon) {

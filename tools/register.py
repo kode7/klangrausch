@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Puts QuestDrop into the VR library, on the gaming PC. Two ways, because either may fail:
+"""Puts Klangrausch into the VR library, on the gaming PC. Two ways, because either may fail:
 tells a running SteamVR about it, and ticks "Include in VR library" in Steam's own shortcut
-(Steam reads that when it starts). With --launch it also starts QuestDrop through SteamVR."""
+(Steam reads that when it starts). With --launch it also starts Klangrausch through SteamVR."""
 import ctypes, glob, json, os, shutil, struct, sys
 
 HOME = os.path.expanduser("~")
-DIR = HOME + "/Games/QuestDrop"
-KEY = "questdrop.visualizer"
+DIR = HOME + "/Games/Klangrausch"
+KEY = "klangrausch.visualizer"
 
-manifest = DIR + "/questdrop.vrmanifest"
+manifest = DIR + "/klangrausch.vrmanifest"
 json.dump({"source": "builtin", "applications": [{
-    "app_key": KEY, "launch_type": "binary", "binary_path_linux": DIR + "/questdrop.sh",
+    "app_key": KEY, "launch_type": "binary", "binary_path_linux": DIR + "/klangrausch.sh",
     "working_directory": DIR, "arguments": "", "image_path": DIR + "/icon.png",
     "is_dashboard_overlay": False,
-    "strings": {"en_us": {"name": "QuestDrop", "description": "Musik-Visuals in VR"},
-                "de_de": {"name": "QuestDrop", "description": "Musik-Visuals in VR"}}}]},
+    "strings": {"en_us": {"name": "Klangrausch", "description": "Musik-Visuals in VR"},
+                "de_de": {"name": "Klangrausch", "description": "Musik-Visuals in VR"}}}]},
     open(manifest, "w"), indent=1)
 
 
 def tick(path):
     raw = open(path, "rb").read()
-    at = raw.find(b"questdrop.sh")
+    at = raw.find(b"klangrausch.sh")
     flag = raw.find(b"\x02OpenVR\x00", at)
     if at < 0 or flag < 0:
         return "kein Eintrag"
@@ -29,7 +29,7 @@ def tick(path):
     flag += 8
     if raw[flag:flag + 4] == struct.pack("<I", 1):
         return "Haken gesetzt"
-    shutil.copy2(path, path + ".vor-questdrop")
+    shutil.copy2(path, path + ".vor-klangrausch")
     new = raw[:flag] + struct.pack("<I", 1) + raw[flag + 4:]
     with open(path + ".neu", "wb") as f:
         f.write(new)

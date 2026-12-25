@@ -4,7 +4,7 @@ render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shado
 // String art around the listener. Every thread is dead straight; circles, parabolas and
 // hearts exist only where neighbours cross. Going from one figure to the next, each thread
 // slides its two ends to new pins and stays straight on the way. Ends may only creep along
-// the pins: a dense web that slides fast flickers (tools/flash.sh "1" with QD_THREADS=seconds).
+// the pins: a dense web that slides fast flickers (tools/flash.sh "1" with KR_THREADS=seconds).
 uniform float N = 1536.0;  // threads of a figure; beyond them two bundles for the hands
 uniform vec2 figures = vec2(0.0, 1.0);
 uniform float weave = 0.0;  // how much of the next figure is done

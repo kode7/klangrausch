@@ -6,22 +6,22 @@ cd "$(dirname "$0")"
 [ -f tools/pc.env ] && . tools/pc.env  # see tools/pc.sh
 H="${1:-${PC:-deck@steamdeck.local}}"
 SSH=(ssh -o ConnectTimeout=6 -o StrictHostKeyChecking=yes ${PC_KEY:+-o HostKeyAlias=$PC_KEY})
-"${SSH[@]}" "$H" 'mkdir -p ~/Games/QuestDrop ~/.local/share/applications'
+"${SSH[@]}" "$H" 'mkdir -p ~/Games/Klangrausch ~/.local/share/applications'
 mkdir -p build/linux
-.tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/questdrop.x86_64"
-cp tools/questdrop.sh tools/register.py build/linux/; cp app/icon.png build/linux/
-rsync -a -e "${SSH[*]}" build/linux/ "$H:Games/QuestDrop/"
-"${SSH[@]}" "$H" 'cat > ~/.local/share/applications/questdrop.desktop <<X
+.tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/klangrausch.x86_64"
+cp tools/klangrausch.sh tools/register.py build/linux/; cp app/icon.png build/linux/
+rsync -a -e "${SSH[*]}" build/linux/ "$H:Games/Klangrausch/"
+"${SSH[@]}" "$H" 'cat > ~/.local/share/applications/klangrausch.desktop <<X
 [Desktop Entry]
 Type=Application
-Name=QuestDrop
+Name=Klangrausch
 Comment=Musik-Visuals in SteamVR
-Exec=$HOME/Games/QuestDrop/questdrop.sh
-Icon=$HOME/Games/QuestDrop/icon.png
+Exec=$HOME/Games/Klangrausch/klangrausch.sh
+Icon=$HOME/Games/Klangrausch/icon.png
 Categories=AudioVideo;
 X
 command -v parec >/dev/null && echo "PC-Ton: parec vorhanden" || echo "PC-Ton: parec FEHLT"
-grep -qa "Games/QuestDrop/questdrop.sh" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf 2>/dev/null \
-  || steamos-add-to-steam ~/.local/share/applications/questdrop.desktop >/dev/null 2>&1 || echo "Nicht in Steam eingetragen"
-python3 ~/Games/QuestDrop/register.py
-ls ~/Games/QuestDrop'
+grep -qa "Games/Klangrausch/klangrausch.sh" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf 2>/dev/null \
+  || steamos-add-to-steam ~/.local/share/applications/klangrausch.desktop >/dev/null 2>&1 || echo "Nicht in Steam eingetragen"
+python3 ~/Games/Klangrausch/register.py
+ls ~/Games/Klangrausch'

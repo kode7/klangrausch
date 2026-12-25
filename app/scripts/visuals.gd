@@ -45,11 +45,11 @@ var _s: Stage  # the one being built or stepped
 var _burst := 0.0
 var _balls := PackedVector4Array()
 var _attractors: ArrayMesh
-var _trance_time := float(OS.get_environment("QD_TRANCE"))  # start time, for tests
+var _trance_time := float(OS.get_environment("KR_TRANCE"))  # start time, for tests
 var _drift := 0.0
 var _breath := 0.0
 var _fractal_time := 0.0
-var _travel := float(OS.get_environment("QD_TRAVEL"))
+var _travel := float(OS.get_environment("KR_TRAVEL"))
 var _pace := 2.0
 var _calm_pace := 2.0
 var _now_loud := 0.0
@@ -411,7 +411,7 @@ func _build(i: int) -> void:
 			_mesh(_ball(40.0), "threads_ground", -10)
 			_mesh(_threads(threads + threads / 8, 10), "threads").get_surface_override_material(0) \
 				.set_shader_parameter("N", float(threads))
-			_thread_time = float(OS.get_environment("QD_THREADS"))
+			_thread_time = float(OS.get_environment("KR_THREADS"))
 			_day_time = _thread_time
 		1:
 			if rich:
@@ -421,7 +421,7 @@ func _build(i: int) -> void:
 				_mesh(_grid(144, 200), "tunnel")
 		2:
 			_mesh(_ball(40.0), "fractal")
-			_fractal_time = float(OS.get_environment("QD_FRACTAL"))
+			_fractal_time = float(OS.get_environment("KR_FRACTAL"))
 		3:
 			if rich:
 				_s.sim = Galaxy.new()
@@ -873,7 +873,7 @@ const STORY := 32.0  # seconds
 const TUBE := 3.4  # radius of the geode
 const MOODS := [[Color(0.30, 0.55, 1.0), Color(0.85, 0.92, 1.0)], [Color(0.05, 0.75, 0.80), Color(1.0, 0.62, 0.15)],
 	[Color(0.35, 0.16, 1.0), Color(1.0, 0.16, 0.50)], [Color(0.55, 0.05, 0.35), Color(1.0, 0.36, 0.08)], [Color(0.35, 0.55, 1.0), Color(1.0, 0.70, 0.40)]]
-var story := float(OS.get_environment("QD_STORY"))  # seconds into it
+var story := float(OS.get_environment("KR_STORY"))  # seconds into it
 var told := 0  # how often it has come to its end
 var _story_travel := 0.0
 var _trail := PackedVector4Array()
@@ -882,7 +882,7 @@ var _title_time := 0.0
 
 
 func _open_story() -> void:
-	story = float(OS.get_environment("QD_STORY"))
+	story = float(OS.get_environment("KR_STORY"))
 	told = 0
 	_story_travel = 0.0
 	_trail.clear()

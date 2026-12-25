@@ -5,7 +5,7 @@ extends Node3D
 const AUTO_SECONDS := 45.0
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
-const CONFIG := "user://questdrop.cfg"
+const CONFIG := "user://klangrausch.cfg"
 
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -74,7 +74,7 @@ func _ready() -> void:
 		env.environment.tonemap_white = 5.0
 	add_child(env)
 	add_child(visuals)
-	if OS.has_environment("QD_THROW"):
+	if OS.has_environment("KR_THROW"):
 		visuals.plopped.connect(func(hand: int) -> void: print("WURF verschmolzen, Hand ", hand))
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
 	add_child(radio)
@@ -84,10 +84,10 @@ func _ready() -> void:
 	_line = _read_line()
 	visuals.level = _cfg.get_value("grafik", "staerke", 1)
 	visuals.traced = _cfg.get_value("grafik", "raytracing", false)
-	if OS.has_environment("QD_RAYS"):
-		visuals.traced = OS.get_environment("QD_RAYS") == "1"
-	if OS.has_environment("QD_LEVEL"):
-		visuals.level = int(OS.get_environment("QD_LEVEL"))
+	if OS.has_environment("KR_RAYS"):
+		visuals.traced = OS.get_environment("KR_RAYS") == "1"
+	if OS.has_environment("KR_LEVEL"):
+		visuals.level = int(OS.get_environment("KR_LEVEL"))
 	menu.level = visuals.level
 	menu.traced = visuals.traced
 	Look.wear(_cfg.get_value("menue", "stil", 0))
@@ -202,7 +202,7 @@ func _overlay(color: Color) -> StandardMaterial3D:
 func _wire_menu() -> void:
 	menu.visuals_count = visuals.count()
 	menu.pc_ready = _hears_system()
-	menu.web_ready = Engine.has_singleton("QuestDropAndroid") or _hears_system()
+	menu.web_ready = Engine.has_singleton("KlangrauschAndroid") or _hears_system()
 	menu.picked.connect(_pick)
 	menu.skipped.connect(_skip)
 	menu.play_pressed.connect(_toggle_play)
@@ -346,7 +346,7 @@ func _skip(by: int) -> void:
 
 
 func _hears_system() -> bool:
-	return OS.get_name() == "Linux" or OS.has_environment("QD_CAPTURE")
+	return OS.get_name() == "Linux" or OS.has_environment("KR_CAPTURE")
 
 
 func _use_pc_sound() -> void:
@@ -489,8 +489,8 @@ func _test_quit() -> void:
 ## SteamVR's compositor dies with an app that is killed mid-frame, so the launcher
 ## turns signals into this file and lets the session close properly.
 func _check_quit() -> void:
-	if Engine.get_process_frames() % 30 == 0 and OS.has_environment("QD_QUIT_FILE") \
-			and FileAccess.file_exists(OS.get_environment("QD_QUIT_FILE")):
+	if Engine.get_process_frames() % 30 == 0 and OS.has_environment("KR_QUIT_FILE") \
+			and FileAccess.file_exists(OS.get_environment("KR_QUIT_FILE")):
 		_quit("Startskript (Signal oder Neustart)")
 
 
@@ -590,7 +590,7 @@ func _test_blend() -> void:
 func _radio_streams() -> int:
 	var o := []
 	OS.execute("pactl", ["list", "sink-inputs"], o)
-	return str(o[0]).count("application.name = \"QuestDrop Radio\"")
+	return str(o[0]).count("application.name = \"Klangrausch Radio\"")
 
 
 func _test_radio() -> void:
@@ -706,7 +706,7 @@ func _menu_gesture(delta: float, down: int) -> void:
 		_toggle_menu()
 
 
-## Uses SoundCloud the way a hand would, in a throwaway profile (QD_PROFILE).
+## Uses SoundCloud the way a hand would, in a throwaway profile (KR_PROFILE).
 func _test_web() -> void:
 	var out := OS.get_environment("SHOT_DIR")
 	var snap := func(n: String) -> void:
@@ -827,13 +827,13 @@ func _reach_in(delta: float) -> void:
 		var grab := hands[i].get_float("trigger")
 		if hands[i].is_button_pressed("trigger_click"):
 			grab = 1.0
-		if xr == null and i == 1 and OS.has_environment("QD_HAND"):  # a swiping robot arm for tests
+		if xr == null and i == 1 and OS.has_environment("KR_HAND"):  # a swiping robot arm for tests
 			var a := sin(Time.get_ticks_msec() * 0.0035) * 0.8
 			live = true
 			from = camera.global_position + Vector3(0.2, -0.3, -0.3)
 			to = from + Vector3(sin(a), 0.05, -cos(a)) * 4.5
-			grab = float(OS.get_environment("QD_HAND"))
-		if xr == null and i == 1 and OS.has_environment("QD_THROW"):  # blows up a ball, takes it and throws it
+			grab = float(OS.get_environment("KR_HAND"))
+		if xr == null and i == 1 and OS.has_environment("KR_THROW"):  # blows up a ball, takes it and throws it
 			var t := fposmod(Time.get_ticks_msec() * 0.001, 6.0)
 			var swing := smoothstep(3.0, 3.35, t)
 			live = true
@@ -859,8 +859,8 @@ func _reach_in(delta: float) -> void:
 
 
 func _grips(delta: float) -> void:
-	if xr == null and OS.has_environment("QD_GRAB"):  # a turning robot hand for tests: radians per second
-		var v := OS.get_environment("QD_GRAB").split_floats(",")
+	if xr == null and OS.has_environment("KR_GRAB"):  # a turning robot hand for tests: radians per second
+		var v := OS.get_environment("KR_GRAB").split_floats(",")
 		visuals.hold(Vector3(v[0], v[1], v[2]) * delta, v[3] * delta if v.size() > 3 else 0.0, delta)
 		return
 	var pull: Array[float] = [0.0, 0.0]
@@ -996,7 +996,7 @@ func _govern_desktop(delta: float) -> void:
 	if look != _last_look:
 		_last_look = look
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
-		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("QD_SCALE")) if OS.has_environment("QD_SCALE") else 1.0)
+		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta
 	if _govern_clock < 0.7:
@@ -1006,7 +1006,7 @@ func _govern_desktop(delta: float) -> void:
 	if xr and float(xr.get("display_refresh_rate")) > 30.0:
 		hz = xr.get("display_refresh_rate")
 	var budget := 1000.0 / hz
-	if sim and not OS.has_environment("QD_CHUNKS"):
+	if sim and not OS.has_environment("KR_CHUNKS"):
 		# The rest is left for SteamVR's compositor and the video encoder.
 		# Wide dead band and two bad readings before shrinking, so the count settles.
 		_slow_checks = _slow_checks + 1 if _gpu_ms > budget * [0.45, 0.78, 0.88][visuals.level] or _frame_ms > budget * 1.12 else 0
@@ -1016,7 +1016,7 @@ func _govern_desktop(delta: float) -> void:
 			_govern_clock = -2.0
 		elif _gpu_ms < budget * [0.30, 0.62, 0.74][visuals.level] and _slow_checks == 0:
 			sim.chunks = mini(sim.chunks + 1, GpuSim.MAX_CHUNKS)
-	if OS.has_environment("QD_STATS"):
+	if OS.has_environment("KR_STATS"):
 		print("WERTE film=%.1f phase=%.1f drift=%.1f breath=%.2f energy=%.2f takt=%.2f mitte=%s kopf=%s" % [visuals.story, Audio.phase, visuals._drift,
 			visuals._breath, Audio.energy, Audio.clock.confidence, visuals.global_position.snapped(Vector3.ONE * 0.01), camera.global_position.snapped(Vector3.ONE * 0.01)])
 		print("STATS %s chunks=%d gpu=%.2f sim=%.2f frame=%.2f size=%s" % [Visuals.NAMES[visuals.shown()],
@@ -1120,7 +1120,7 @@ func _test_clicks() -> void:
 				"dir": ((spot.call(menu.dock, Vector2(500, 60)) as Vector3) - eye).normalized()}
 			var pair: Array[Dictionary] = [idle, use]
 			_point_with(pair)
-			if frame == 5 and OS.has_environment("QD_BLUR"):  # the window loses the focus in mid-click
+			if frame == 5 and OS.has_environment("KR_BLUR"):  # the window loses the focus in mid-click
 				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 			await get_tree().process_frame
 	var expect := func(what: String, good: bool) -> void:
@@ -1171,7 +1171,7 @@ func _test_clicks() -> void:
 				var at: Vector2 = from.lerp(on_map.call(to), smoothstep(8.0, 28.0, frame))
 				var use := {"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(),
 					"pressed": frame >= 4 and frame < 34, "scroll": 0.0}
-				if frame == 18 and OS.has_environment("QD_BLUR"):
+				if frame == 18 and OS.has_environment("KR_BLUR"):
 					get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 				var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false, "scroll": 0.0}, use]
 				_point_with(pair)
@@ -1298,9 +1298,9 @@ func _test_long() -> void:
 	while visuals._warm < Visuals.NAMES.size() * 2 or visuals.index != 9 or visuals.blending():
 		await get_tree().process_frame
 	var bright: Array[float] = []
-	var set_breath := float(OS.get_environment("QD_BREATH"))
+	var set_breath := float(OS.get_environment("KR_BREATH"))
 	for i in 60:
-		if OS.has_environment("QD_POISON") and i > 10:
+		if OS.has_environment("KR_POISON") and i > 10:
 			await RenderingServer.frame_post_draw
 			var small := get_viewport().get_texture().get_image()
 			small.resize(8, 8, Image.INTERPOLATE_BILINEAR)
@@ -1309,7 +1309,7 @@ func _test_long() -> void:
 		visuals._trance_time = i * 4.0
 		visuals._drift = i * 4.0 * 0.14
 		visuals._breath = set_breath
-		if i == 10 and OS.has_environment("QD_POISON"):  # one broken number, as from a bad sample
+		if i == 10 and OS.has_environment("KR_POISON"):  # one broken number, as from a bad sample
 			Audio.surge = NAN
 			Audio.energy = NAN
 			Audio.phase = NAN
@@ -1332,7 +1332,7 @@ func _test_long() -> void:
 	get_tree().quit()
 
 
-## Pictures of the menu in both looks. QD_UI=1 lists the PC's radio stations elsewhere too.
+## Pictures of the menu in both looks. KR_UI=1 lists the PC's radio stations elsewhere too.
 func _test_ui() -> void:
 	_frozen = true
 	_auto = false
@@ -1340,12 +1340,12 @@ func _test_ui() -> void:
 	menu.pc_ready = true
 	menu.web_ready = true
 	camera.fov = 58.0
-	if OS.has_environment("QD_POSE"):  # pitch, yaw, roll of the head, seen as wide as in the headset
-		var pose := OS.get_environment("QD_POSE").split_floats(",")
+	if OS.has_environment("KR_POSE"):  # pitch, yaw, roll of the head, seen as wide as in the headset
+		var pose := OS.get_environment("KR_POSE").split_floats(",")
 		camera.rotation_degrees = Vector3(pose[0], pose[1], pose[2])
 		camera.fov = 96.0
 	_place_ui()
-	if not OS.has_environment("QD_POSE"):
+	if not OS.has_environment("KR_POSE"):
 		camera.rotation.x = -0.06
 	visuals.show_visual(1)
 	var snap := func(n: String) -> void:
@@ -1363,7 +1363,7 @@ func _test_ui() -> void:
 			if section == 1:
 				visuals.show_visual(4 + i * 3)
 			await get_tree().create_timer(0.16).timeout
-			if section == 1 and OS.has_environment("QD_LINE"):  # three taken out, then being changed
+			if section == 1 and OS.has_environment("KR_LINE"):  # three taken out, then being changed
 				await get_tree().create_timer(0.9).timeout
 				await snap.call("%d_linie" % i)
 				_lay_line([10, 4, 11, 1, 6, 5, 3, 7, 9] as Array[int])

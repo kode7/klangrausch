@@ -19,8 +19,8 @@ var _last := Vector2.ZERO
 
 func _ready() -> void:
 	visible = false
-	if Engine.has_singleton("QuestDropAndroid"):
-		_web = Engine.get_singleton("QuestDropAndroid")
+	if Engine.has_singleton("KlangrauschAndroid"):
+		_web = Engine.get_singleton("KlangrauschAndroid")
 		_layer = OpenXRCompositionLayerQuad.new()
 		_layer.quad_size = QUAD
 		_layer.android_surface_size = SIZE

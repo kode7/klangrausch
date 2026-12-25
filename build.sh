@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/questdrop.apk. With --install it also goes onto the connected Quest.
+# Builds build/klangrausch.apk. With --install it also goes onto the connected Quest.
 set -euo pipefail
 cd "$(dirname "$0")"
 R="$PWD"; T="$R/.tools"
@@ -18,8 +18,8 @@ W="$R/build/plugin"; rm -rf "$W"; mkdir -p "$W/classes" "$W/aar"
   -d "$W/classes" $(find android/src -name '*.java')
 "$JAVA_HOME/bin/jar" cf "$W/aar/classes.jar" -C "$W/classes" .
 cp android/AndroidManifest.xml "$W/aar/"; : > "$W/aar/R.txt"
-rm -f app/addons/questdrop_android/questdrop_android.aar
-(cd "$W/aar" && zip -qr "$R/app/addons/questdrop_android/questdrop_android.aar" .)
+rm -f app/addons/klangrausch_android/klangrausch_android.aar
+(cd "$W/aar" && zip -qr "$R/app/addons/klangrausch_android/klangrausch_android.aar" .)
 
 S="$T/godot/editor_data/editor_settings-4.8.tres"
 grep -q "$ANDROID_HOME" "$S" 2>/dev/null || cat > "$S" <<X
@@ -30,9 +30,9 @@ export/android/java_sdk_path = "$JAVA_HOME"
 export/android/android_sdk_path = "$ANDROID_HOME"
 X
 TPL=(); [ -d app/android/build ] || TPL=(--install-android-build-template)
-"$GODOT" --headless --path app ${TPL[@]+"${TPL[@]}"} --export-debug Quest "$R/build/questdrop.apk"
-ls -la build/questdrop.apk
+"$GODOT" --headless --path app ${TPL[@]+"${TPL[@]}"} --export-debug Quest "$R/build/klangrausch.apk"
+ls -la build/klangrausch.apk
 if [ "${1:-}" = --install ]; then
-  "$ANDROID_HOME/platform-tools/adb" install -r build/questdrop.apk
-  "$ANDROID_HOME/platform-tools/adb" shell monkey -p org.questdrop.app -c android.intent.category.LAUNCHER 1 >/dev/null
+  "$ANDROID_HOME/platform-tools/adb" install -r build/klangrausch.apk
+  "$ANDROID_HOME/platform-tools/adb" shell monkey -p org.klangrausch.app -c android.intent.category.LAUNCHER 1 >/dev/null
 fi

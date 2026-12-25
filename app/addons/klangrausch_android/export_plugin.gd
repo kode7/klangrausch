@@ -16,10 +16,10 @@ func _exit_tree() -> void:
 
 class Exporter extends EditorExportPlugin:
 	func _get_name() -> String:
-		return "QuestDropAndroid"
+		return "KlangrauschAndroid"
 
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
 		return platform is EditorExportPlatformAndroid
 
 	func _get_android_libraries(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
-		return ["questdrop_android/questdrop_android.aar"]
+		return ["klangrausch_android/klangrausch_android.aar"]

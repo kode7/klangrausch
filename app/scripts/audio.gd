@@ -46,7 +46,7 @@ var _hist_data := PackedByteArray()
 var _data := PackedByteArray()
 var _slow_bands := PackedFloat32Array()
 var calm := 0.0  # slow bass
-var _synth_gap := 60.0 / (float(OS.get_environment("QD_BPM")) if OS.has_environment("QD_BPM") else 120.0)
+var _synth_gap := 60.0 / (float(OS.get_environment("KR_BPM")) if OS.has_environment("KR_BPM") else 120.0)
 var _web: Object
 var _synth_t := 0.0
 var _sys_spectrum: AudioEffectSpectrumAnalyzerInstance
@@ -80,8 +80,8 @@ func _ready() -> void:
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
 		Image.create_from_data(BANDS, 128, false, Image.FORMAT_R8, _hist_data))
-	if Engine.has_singleton("QuestDropAndroid"):
-		_web = Engine.get_singleton("QuestDropAndroid")
+	if Engine.has_singleton("KlangrauschAndroid"):
+		_web = Engine.get_singleton("KlangrauschAndroid")
 
 
 func music_dir() -> String:
@@ -92,7 +92,7 @@ func music_dir() -> String:
 
 func scan() -> void:
 	var playing := tracks[current] if current >= 0 and current < tracks.size() else ""
-	tracks = ["res://demo/questdrop_demo.mp3"]
+	tracks = ["res://demo/klangrausch_demo.mp3"]
 	_scan_dir(music_dir(), 0)
 	current = tracks.find(playing)
 
@@ -168,9 +168,9 @@ func use_system() -> bool:
 
 func _start_capture() -> bool:
 	var cmd := PackedStringArray(["parec", "--device=@DEFAULT_MONITOR@", "--format=float32le",
-		"--rate=48000", "--channels=1", "--latency-msec=15", "--client-name=QuestDrop"])
-	if OS.has_environment("QD_CAPTURE"):  # test hook: any command writing float32le mono 48 kHz
-		cmd = OS.get_environment("QD_CAPTURE").split(" ")
+		"--rate=48000", "--channels=1", "--latency-msec=15", "--client-name=Klangrausch"])
+	if OS.has_environment("KR_CAPTURE"):  # test hook: any command writing float32le mono 48 kHz
+		cmd = OS.get_environment("KR_CAPTURE").split(" ")
 	elif OS.get_name() != "Linux":
 		return false
 	_sys_pipe = OS.execute_with_pipe(cmd[0], cmd.slice(1), false)

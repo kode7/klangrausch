@@ -397,8 +397,8 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("rays", rays)
 	if rays:
 		_feed_rays()
-	if OS.has_environment("QD_BIKE"):  # a close look, for tests
-		var a := float(OS.get_environment("QD_BIKE"))
+	if OS.has_environment("KR_BIKE"):  # a close look, for tests
+		var a := float(OS.get_environment("KR_BIKE"))
 		_others[0].cycle.transform = _world.transform.affine_inverse() * Transform3D(Basis(Vector3.UP, a), Vector3(0.1, FLOOR + 0.45, -2.6))
 
 

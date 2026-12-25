@@ -32,7 +32,7 @@ func start(size: Vector2i, url: String) -> void:
 	_size = size
 	_home = url
 	_profile = OS.get_environment("HOME") + "/.var/app/%s/data/%s" % [APP,
-		OS.get_environment("QD_PROFILE") if OS.has_environment("QD_PROFILE") else "questdrop"]
+		OS.get_environment("KR_PROFILE") if OS.has_environment("KR_PROFILE") else "klangrausch"]
 	DirAccess.remove_absolute(_port_file())
 	OS.create_process("flatpak", ["run", APP, "--headless=new", "--remote-debugging-port=0",
 		"--remote-debugging-address=127.0.0.1", "--user-data-dir=" + _profile, "--no-first-run",

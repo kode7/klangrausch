@@ -30,8 +30,8 @@ func _init() -> void:
 	render_scale = 0.9
 	brightness = 5.0
 	_tones.resize(Audio.BANDS)
-	if OS.has_environment("QD_FIGURE"):  # for tests
-		figure = int(OS.get_environment("QD_FIGURE"))
+	if OS.has_environment("KR_FIGURE"):  # for tests
+		figure = int(OS.get_environment("KR_FIGURE"))
 		_wait = -1e6
 
 

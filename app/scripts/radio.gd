@@ -41,8 +41,8 @@ func play(i: int) -> void:
 	# The comment marks the process, so the launcher can clean up after a crash.
 	_pipe = OS.execute_with_pipe("/usr/bin/ffmpeg", ["-hide_banner", "-nostdin", "-nostats",
 		"-loglevel", "verbose", "-rw_timeout", "10000000", "-reconnect", "1", "-reconnect_streamed", "1",
-		"-reconnect_delay_max", "5", "-i", STATIONS[current][1], "-vn", "-metadata", "comment=questdrop-radio",
-		"-f", "pulse", "-name", "QuestDrop Radio", "Radio"], false)
+		"-reconnect_delay_max", "5", "-i", STATIONS[current][1], "-vn", "-metadata", "comment=klangrausch-radio",
+		"-f", "pulse", "-name", "Klangrausch Radio", "Radio"], false)
 
 
 func stop() -> void:

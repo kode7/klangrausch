@@ -1,25 +1,25 @@
-# QuestDrop
+# Klangrausch
 
-MilkDrop-artige Musik-Visuals für VR (Godot 4.8, OpenXR), für SteamVR unter Linux/SteamOS
-oder direkt auf der Quest 3.
+Musik-Visuals für PC-VR in der Tradition von MilkDrop: SteamVR unter Linux und SteamOS, gebaut mit Godot 4.8 und OpenXR.
+Eine schlankere Fassung läuft auch ohne PC direkt auf der Quest 3. Das Projekt hieß bis Dezember 2026 QuestDrop.
 
 **Warnung:** Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld. Bei Photosensitivität oder
 Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCAG-Grenze von drei Blitzen pro Sekunde, ersetzt aber keine zertifizierte Prüfung.
 
 ## SteamVR (SteamOS)
 
-1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/QuestDrop`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
-2. Quest per Steam Link verbinden, SteamVR starten, dann QuestDrop aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
+1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/Klangrausch`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
+2. Quest per Steam Link verbinden, SteamVR starten, dann Klangrausch aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
    **Radio:** im Menü unter Musik (`app/scripts/radio.gd`, Test: `tools/radiotest.sh`).
-3. Unter Musik öffnet **SoundCloud** die Webseite auf einer Tafel in VR (unsichtbares Chromium: `flatpak install --user flathub org.chromium.Chromium`; eigenes Profil in `~/.var/app/org.chromium.Chromium/data/questdrop`; Test: `tools/webtest.sh`). **PC-Ton** hört auf alles, was der PC abspielt.
+3. Unter Musik öffnet **SoundCloud** die Webseite auf einer Tafel in VR (unsichtbares Chromium: `flatpak install --user flathub org.chromium.Chromium`; eigenes Profil in `~/.var/app/org.chromium.Chromium/data/klangrausch`; Test: `tools/webtest.sh`). **PC-Ton** hört auf alles, was der PC abspielt.
 
 Am PC läuft Vulkan mit GPU-Simulation (Visuals "Supernova" und "Chladni-Figuren") und feineren Details.
-Startet kein Bild in der Brille: `./questdrop.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
-Das Log liegt in `~/Games/QuestDrop/questdrop.log`.
+Startet kein Bild in der Brille: `./klangrausch.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
+Das Log liegt in `~/Games/Klangrausch/klangrausch.log`.
 
 ## Quest direkt und Entwicklung
 
-- `./build.sh` baut `build/questdrop.apk`, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
+- `./build.sh` baut `build/klangrausch.apk`, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
 - `tools/setup.sh` lädt die komplette Toolchain nach `.tools/`. Ordner löschen entfernt alles. Voraussetzung: Homebrew `openjdk@21`.
 - Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Pfeiltasten: Visual, M: Menü, Leertaste: Pause).
 - Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.
@@ -48,7 +48,7 @@ Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 
 Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
 Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu.
-Zwei Themen (Einstellungen, Menü-Stil): Klavierlack und Tokyo Neon. Gespeichert in `user://questdrop.cfg`.
+Zwei Themen (Einstellungen, Menü-Stil): Klavierlack und Tokyo Neon. Gespeichert in `user://klangrausch.cfg`.
 
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Themen, `app/shaders/panel.gdshader`: Lack und Neonröhren
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
