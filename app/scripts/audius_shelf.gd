@@ -10,7 +10,6 @@ var menu: Menu
 var audius: Audius
 var typing := false
 var _body := Control.new()
-var _field: UI.Tap
 
 
 func _init(m: Menu) -> void:
@@ -19,9 +18,12 @@ func _init(m: Menu) -> void:
 	add_theme_constant_override("separation", 12)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pills := UI.row(8)
-	pills.add_child(_pill("Suche", func() -> bool: return typing or (audius.shelf < 0 and audius.words != ""), _start_typing))
+	pills.add_child(menu.pill("Playlist", func() -> bool: return not typing and audius.shelf == Audius.KEPT, func() -> void:
+		typing = false
+		audius.browse_kept(menu.playlists.now.tracks)))
+	pills.add_child(menu.pill("Suche", func() -> bool: return typing or (audius.shelf == -1 and audius.words != ""), _start_typing))
 	for i in Audius.SHELVES.size():
-		pills.add_child(_pill(Audius.SHELVES[i][0], func() -> bool: return not typing and audius.shelf == i, func() -> void:
+		pills.add_child(menu.pill(Audius.SHELVES[i][0], func() -> bool: return not typing and audius.shelf == i, func() -> void:
 			typing = false
 			audius.browse(i)))
 	add_child(pills)
@@ -35,21 +37,6 @@ func _init(m: Menu) -> void:
 func _start_typing() -> void:
 	typing = not typing
 	_fill()
-
-
-func _pill(text: String, active: Callable, action: Callable) -> UI.Tap:
-	var k := menu._key(Vector2(40, 48), func(k: UI.Tap) -> void:
-		var look := Look.now
-		k.chosen = active.call()
-		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
-		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
-		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
-		look.write(k, Vector2(0, 31), text, 20, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
-			HORIZONTAL_ALIGNMENT_CENTER), action)
-	k.alive = true
-	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.size_flags_stretch_ratio = Look.now.wide(text, 20) + 20.0  # they share the row by the length of their words
-	return k
 
 
 func _fill() -> void:
@@ -84,7 +71,8 @@ func _tracks() -> Control:
 	return roll
 
 
-func _track(i: int, t: Dictionary) -> UI.Tap:
+## The track, and beside it the key that puts it into the playlist or takes it out.
+func _track(i: int, t: Dictionary) -> Control:
 	var k := menu._key(Vector2(200, LINE), func(k: UI.Tap) -> void:
 		var look := Look.now
 		k.chosen = audius.current.get("id", "") == t.id
@@ -104,25 +92,27 @@ func _track(i: int, t: Dictionary) -> UI.Tap:
 		look.write(k, Vector2(58, 54), t.artist, 19, look.dim, look.text, room),
 		menu.picked.emit.bind({"audius": i}))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return k
+	var keep := menu._key(Vector2(56, LINE), func(k: UI.Tap) -> void:
+		var look := Look.now
+		var c := k.size * 0.5
+		k.chosen = t.id in menu.playlists.now.tracks
+		look.ring(k, c, 17.0, look.faint.lerp(look.lit2, maxf(k.heat, k.on * 0.7)), 1.5, k.heat)
+		if k.chosen and audius.shelf != Audius.KEPT and k.heat < 0.5:
+			UI.icon(k, "check", c, 9.0, look.lit2, 0.4)
+		else:
+			UI.symbol(k, "minus" if k.chosen else "plus", c, 7.0, look.dim.lerp(look.ink, k.heat)),
+		menu.track_kept.emit.bind(t.id))
+	keep.alive = true
+	var line := UI.row(0)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(k)
+	line.add_child(keep)
+	return line
 
 
 func _pad() -> Control:
 	var col := UI.column(8)
-	_field = UI.Tap.new(Vector2(200, 56), func(k: UI.Tap) -> void:
-		var look := Look.now
-		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
-		look.fill(k, r, look.tile, 10.0)
-		look.line(k, look.field(r, 10.0), look.lit2, 1.5, 0.5)
-		var s := audius.words
-		while look.wide(s, 26) > k.size.x - 60.0:
-			s = s.substr(1)  # the end is what is being written
-		look.write(k, Vector2(20, 38), s if s != "" else "Titel oder Künstler", 26, look.ink if s != "" else look.dim)
-		if s != "" and fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6:
-			k.draw_rect(Rect2(24 + look.wide(s, 26), 14, 2, 30), look.lit))
-	_field.alive = true
-	_field.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_field)
+	col.add_child(menu.field(func() -> String: return audius.words, "Titel oder Künstler"))
 	col.add_child(UI.keyboard(_typed))
 	return col
 

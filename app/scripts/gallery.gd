@@ -40,7 +40,7 @@ func build() -> void:
 	var back := menu._key(Vector2(166, 44), func(k: UI.Tap) -> void:
 		var tone := Look.now.dim.lerp(Look.now.lit2, k.heat)
 		UI.icon(k, "loop", Vector2(22, 22), 11.0, tone, k.heat)
-		Look.now.write(k, Vector2(46, 29), "Zur Linie", 21, tone), func() -> void: menu.browse_modules(false))
+		Look.now.write(k, Vector2(46, 29), "Zur Linie", 21, tone), func() -> void: menu.show_page(Menu.LINE))
 	back.position = Vector2(AREA.x - 150, 0)
 	for k: UI.Tap in _cards + _pages + [_view, on, back]:
 		k.size = k.custom_minimum_size

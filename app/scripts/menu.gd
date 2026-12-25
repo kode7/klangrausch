@@ -18,6 +18,11 @@ signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
+signal list_started(i: int)  # playlists
+signal list_set(key: String, value: Variant)
+signal list_added
+signal list_removed
+signal track_kept(id: String)  # into the playlist or out of it
 signal touched  # the pointer reached something new
 
 const W := 1180
@@ -25,6 +30,7 @@ const DOCK := 128
 const LEAF := 720
 const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
+enum { LINE, CATALOG, LIST }  # the pages under Visuals
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
 
 var dock := Panel3D.new()
@@ -45,6 +51,7 @@ var line: Array[int] = []  # the visuals that take turns, in their order; the ot
 var auto := true
 var radio := -1
 var audius: Audius
+var playlists: Playlists
 var track := -1
 var quit_asked := false
 var level := 1  # effect strength
@@ -61,7 +68,7 @@ var _sheet: Control
 var _title: UI.Ticker
 var _seen: UI.Ticker
 var _folds: Array[UI.Fold] = []
-var _browsing := false  # the catalog instead of the line
+var _page := LINE  # what is open under Visuals
 var looked_at := ""  # id of the one chosen in the catalog
 var _marked := ""  # what the lists show as being played
 
@@ -230,14 +237,27 @@ func modules_id(i: int) -> String:
 	return ids[i] if i >= 0 and i < ids.size() else ""
 
 
-## From the line to the catalog, or back.
-func browse_modules(on: bool) -> void:
-	_browsing = on
+## From the line to the catalog or the page of a playlist, or back.
+func show_page(which: int) -> void:
+	_page = which
 	trouble = ""
 	looked_at = modules_id(shown)
-	if on:
+	if which == CATALOG:
 		modules.browse()
 	_unfold(1)
+
+
+## To the music, with the tracks of the playlist in front, or the charts to choose the first from.
+func choose_tracks() -> void:
+	if playlists.now.tracks.is_empty():
+		audius.browse(maxi(audius.shelf, 0))
+	else:
+		audius.browse_kept(playlists.now.tracks)
+	_page = LINE
+	_wanted = 0
+	_unfold(0)
+	for f in _folds:
+		f.open = f.inside.get_child(0) is AudiusShelf
 
 
 ## Modules came or went.
@@ -393,8 +413,45 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 	return k
 
 
+## A small key with a word, one of several to choose from. They share the row by the length of
+## their words.
+func pill(text: String, active: Callable, action: Callable) -> UI.Tap:
+	var k := _key(Vector2(40, 48), func(k: UI.Tap) -> void:
+		var look := Look.now
+		k.chosen = active.call()
+		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
+		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
+		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
+		look.write(k, Vector2(0, 31), text, 20, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
+			HORIZONTAL_ALIGNMENT_CENTER), action)
+	k.alive = true
+	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	k.size_flags_stretch_ratio = Look.now.wide(text, 20) + 20.0
+	return k
+
+
+## A line of text being written. `words` returns it, `hint` stands there while it is empty.
+func field(words: Callable, hint: String) -> UI.Tap:
+	var k := UI.Tap.new(Vector2(200, 56), func(k: UI.Tap) -> void:
+		var look := Look.now
+		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
+		look.fill(k, r, look.tile, 10.0)
+		look.line(k, look.field(r, 10.0), look.lit2, 1.5, 0.5)
+		var s: String = words.call()
+		while look.wide(s, 26) > k.size.x - 60.0:
+			s = s.substr(1)  # the end is what is being written
+		look.write(k, Vector2(20, 38), s if s != "" else hint, 26, look.ink if s != "" else look.dim)
+		if s != "" and fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6:
+			k.draw_rect(Rect2(24 + look.wide(s, 26), 14, 2, 30), look.lit))
+	k.alive = true
+	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return k
+
+
 func _visuals() -> Control:
-	if _browsing:
+	if _page == LIST:
+		return PlaylistPage.new(self)
+	if _page == CATALOG:
 		var g := Gallery.new()
 		g.menu = self
 		g.chosen = looked_at
@@ -406,18 +463,20 @@ func _visuals() -> Control:
 	return map
 
 
-## The visuals as stations of a circle line; those switched off wait in the depot below.
+## The visuals as stations of a circle line; those switched off wait in the depot below, and
+## above it lie the playlists, each of them a line of its own.
 ## A press travels there. While the line is being changed, a press takes a station out or
 ## puts it back, and pulling moves it.
 class LoopMap:
 	extends Control
-	const AREA := Vector2(1108, 376)
-	const TRACK := Rect2(56, 92, 996, 192)
+	const HEAD := 62.0  # the playlists
+	const AREA := Vector2(1108, HEAD + 376)
+	const TRACK := Rect2(56, HEAD + 92, 996, 192)
 	const TURN := 74.0
 	const STATION := Vector2(164, 104)
 	const PARKED := Vector2(212, 44)
 	const ROW := 5  # parked side by side
-	const DEPOT := 412.0
+	const DEPOT := HEAD + 412.0
 	const PULL := 34.0  # pixels before a press becomes a pull
 	var menu: Menu
 	var changing := false
@@ -453,15 +512,58 @@ class LoopMap:
 			_keys.append(k)
 			_at.append(_place_of(i))
 			add_child(k)
+		add_child(_lists())
 		var x := AREA.x * 0.5 - 456.0
-		for part: Array in [[170.0, _word.bind("grid", "Katalog"), func() -> void: menu.browse_modules(true)], [170.0, _word.bind("shuffle", "Mischen"), _shuffle], [170.0, _change_word, _change],
+		for part: Array in [[170.0, _word.bind("grid", "Katalog"), func() -> void: menu.show_page(CATALOG)], [170.0, _word.bind("shuffle", "Mischen"), _shuffle], [170.0, _change_word, _change],
 				[330.0, _auto_word, func() -> void: menu.auto_set.emit(not menu.auto)]]:
 			var k := menu._key(Vector2(part[0], 52), part[1], part[2])
-			k.position = Vector2(x, 218)
+			k.position = Vector2(x, HEAD + 218)
 			k.size = k.custom_minimum_size
 			x += float(part[0]) + 24.0
 			add_child(k)
 		_settle(1.0)
+
+	## A press starts a playlist. On the one that runs it opens its page.
+	func _lists() -> Control:
+		var look := Look.now
+		var row := UI.row(8)
+		row.size = Vector2(AREA.x, 48)
+		var all := menu.playlists.all
+		var last := "" if all.size() > 1 else "Neue Playlist"
+		var need := 60.0 + look.wide(last, 20)
+		for p in all:
+			need += look.wide(p.name, 20) + 78.0
+		var tight := minf(AREA.x / need, 1.0)
+		for i in all.size():
+			var k := menu._key(Vector2((look.wide(all[i].name, 20) + 70.0) * tight, 48), _paint_list.bind(i), func() -> void:
+				if menu.playlists.at == i:
+					menu.show_page(LIST)
+				else:
+					menu.list_started.emit(i))
+			k.alive = true
+			row.add_child(k)
+		if all.size() < Playlists.MOST:
+			row.add_child(menu._key(Vector2(52.0 + look.wide(last, 20), 48), func(k: UI.Tap) -> void:
+				var tone := Look.now.dim.lerp(Look.now.lit2, k.heat)
+				UI.symbol(k, "plus", Vector2(26, 24), 8.0, tone)
+				Look.now.write(k, Vector2(46, 31), last, 20, tone), func() -> void:
+				menu.list_added.emit()
+				menu.show_page(LIST)))
+		return row
+
+	func _paint_list(k: UI.Tap, i: int) -> void:
+		var look := Look.now
+		if i >= menu.playlists.all.size():
+			return
+		k.chosen = menu.playlists.at == i
+		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
+		var tone := look.dim.lerp(look.ink, maxf(k.heat, k.on))
+		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
+		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
+		var room := k.size.x - (52.0 if k.chosen else 28.0)
+		look.write(k, Vector2(14, 31), look.fit(menu.playlists.all[i].name, 20, look.text, room), 20, tone)
+		if k.chosen:
+			UI.icon(k, "pencil", Vector2(k.size.x - 24, 24), 9.0, look.dim.lerp(look.lit2, k.heat), k.heat)
 
 	func _parked() -> Array[int]:
 		var out: Array[int] = []
@@ -616,7 +718,7 @@ class LoopMap:
 		if menu.shown < 0:
 			return
 		var name: String = menu.names[menu.shown]
-		look.shine(self, Vector2(0, 186), name, 54, look.lit, look.title, 1.0, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
+		look.shine(self, Vector2(0, HEAD + 186), name, 54, look.lit, look.title, 1.0, AREA.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 	func _word(k: UI.Tap, icon: String, text: String) -> void:
 		var look := Look.now

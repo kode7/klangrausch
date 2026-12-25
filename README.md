@@ -90,8 +90,18 @@ Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 
 Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
 Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu. „Katalog“ zeigt alle Module mit Bild und Beschreibung, auch neue von der [Webseite](https://kode7.github.io/klangrausch/module.html): „Ansehen“ holt sie bei Bedarf und zeigt sie sofort.
+
+Über der Linie stehen die **Playlists**, bis zu sechs. Jede hat eine eigene Linie. Antippen startet eine, noch einmal antippen öffnet ihre Seite:
+
+- *Reihenfolge*: wie auf der Linie oder zufällig, dann kommt jedes Visual einmal je Runde
+- *Nächstes Visual*: von Hand, nach 45 Sekunden oder mit jedem neuen Titel. Sender ohne Titelanzeige wechseln nach der Zeit.
+- *Musik*: frei gewählt, zufällig aus einem Genre von Audius oder feste Titel. Einen Titel legt das Plus daneben in die laufende Playlist, das Fach „Playlist“ zeigt sie alle (höchstens 100).
+
+Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
+
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
+- `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
@@ -111,7 +121,7 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 
 - `app/scripts/audius.gd`: Listen, Suche und Reihenfolge, `audius_shelf.gd`: das Feld im Menü
 - `tools/audiustest.sh` prüft Listen, Ton, Pause, Verbindungsabbruch und Titelwechsel gegen das echte Netzwerk
-- Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher, nichts landet auf der Platte.
+- Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher. Auf der Platte stehen nur die Nummern der Titel in den Playlists.
 - Wer Audius darüber nutzt, für den gelten dessen [API-Bedingungen](https://audius.co/legal/api-terms) und [Datenschutzhinweise](https://audius.co/legal/privacy-policy).
 
 ## Module

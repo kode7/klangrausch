@@ -13,6 +13,8 @@ const SHELVES: Array[Array] = [["Charts", ""], ["Techno", "Techno"], ["Trance", 
 	["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
 	["Downtempo", "Downtempo"], ["Ambient", "Ambient"]]  # name, genre
 
+const KEPT := -2  # the shelf with the tracks of the playlist
+
 var shelf := -1  # -1: search results
 var words := ""  # what is being searched for
 var list: Array[Dictionary] = []  # id, title, artist, seconds
@@ -57,6 +59,19 @@ func browse(i: int) -> void:
 	_ask("trending?time=month&limit=%d%s" % [MANY, "&genre=" + genre.uri_encode() if genre != "" else ""])
 
 
+## The tracks with these numbers, in this order. What else there is to know about them is
+## asked for each time, since only the numbers may be kept.
+func browse_kept(ids: Array) -> void:
+	shelf = KEPT
+	if ids.is_empty():
+		_ticket += 1
+		_http.cancel_request()
+		list = []
+		_say("Noch leer: Das Plus neben einem Titel legt ihn hierher")
+		return
+	_ask("?" + "&".join(ids.map(func(id: String) -> String: return "id=" + id.uri_encode())))
+
+
 func search() -> void:
 	words = words.strip_edges()
 	if words != "":
@@ -92,6 +107,10 @@ func _parse(body: PackedByteArray) -> void:
 	_tidy()
 	_task = WorkerThreadPool.add_task(func() -> void:
 		var found := sift(JSON.parse_string(body.get_string_from_utf8()))
+		if what.begins_with("?"):  # they come in any order
+			var ids := Array(what.trim_prefix("?").split("&")).map(func(s: String) -> String: return s.trim_prefix("id=").uri_decode())
+			found = found.filter(func(t: Dictionary) -> bool: return t.id in ids)
+			found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ids.find(a.id) < ids.find(b.id))
 		_show.call_deferred(ticket, what, found))
 
 
@@ -147,10 +166,16 @@ static func clock(seconds: float) -> String:
 	return "%d:%02d:%02d" % [s / 3600, s / 60 % 60, s % 60] if s >= 3600 else "%d:%02d" % [s / 60, s % 60]
 
 
-func play(i: int) -> void:
+## `mixed`: whatever follows comes in random order.
+func play(i: int, mixed := false) -> void:
 	if i >= 0 and i < list.size():
-		_queue = list
+		_queue = list.duplicate()
 		_at = i
+		if mixed:
+			var first: Dictionary = _queue.pop_at(i)
+			_queue.shuffle()
+			_queue.push_front(first)
+			_at = 0
 		_misses = 0
 		_start()
 
@@ -177,6 +202,8 @@ func leave() -> void:
 
 func _start() -> void:
 	current = _queue[_at]
+	if OS.has_environment("KR_AUDIUS"):
+		return  # these tracks do not exist
 	Audio.play_net(API + str(current.id).uri_encode() + "/stream?" + APP, current.seconds)
 
 

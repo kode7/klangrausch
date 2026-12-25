@@ -26,7 +26,12 @@ var _frozen := false  # tests leave the settings alone
 var _auto := true
 var _auto_clock := 0.0
 var _line: Array[int] = []  # the visuals that take turns, in their order
-var _line_at := 0  # where on the line the current one is, or was
+var _line_at := 0  # where in the order the current one is, or was
+var _order: Array[int] = []  # the line as it is travelled: as it lies, or mixed
+var playlists := Playlists.new()
+var _picks := 0  # how often somebody chose music
+var _heard := ""  # what plays, to notice the next track
+var _next_track := false  # it has come, and no visual for it yet
 var _stick_ready := true
 var _quality := 1.0
 var _slow := 0.0
@@ -99,7 +104,9 @@ func _ready() -> void:
 	_cfg.load(CONFIG)
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
-	_line = _read_line()
+	playlists.read(_cfg, visuals.ids, visuals.names)
+	_line = playlists.line(visuals.ids)
+	_mix()
 	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
@@ -150,7 +157,7 @@ func _ready() -> void:
 	var shots := OS.get_cmdline_user_args()
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
-		audius.browse(_genre)  # so that the list is there when the opening ends
+		_ask_music()  # so that the list is there when the opening ends
 	if shots.is_empty():
 		OnWindows.register()
 		if not xr and OS.get_name() != "Android":
@@ -175,7 +182,7 @@ func _ready() -> void:
 		_test_audius.call_deferred()
 	elif "--test-pointer" in shots:
 		_test_pointer.call_deferred()
-	elif "--test-clicks" in shots:
+	elif "--test-clicks" in shots or "--test-lists" in shots:
 		_test_clicks.call_deferred()
 	elif "--test-ui" in shots:
 		_test_ui.call_deferred()
@@ -221,16 +228,41 @@ func _first_visual() -> void:
 	visuals.show_visual(maxi(visuals.ids.find("supernova"), 0))
 
 
-## Something from Audius, of the genre chosen last. Without the net or ffmpeg the built-in track.
-func _first_music() -> void:
-	var until := Time.get_ticks_msec() + 6000
-	while Audius.available() and audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+## What the playlist wants to hear. Without a wish, or without a track, it is the genre chosen last.
+func _ask_music() -> void:
+	var p := playlists.now
+	if p.music == Playlists.TRACKS and not p.tracks.is_empty():
+		audius.browse_kept(p.tracks)
+	else:
+		var genre := Playlists.genre(p.music)
+		audius.browse(genre if genre >= 0 else _genre)
+
+
+## Plays what _ask_music asked for, once it is here. False if nothing came, true too if somebody
+## was quicker and chose or looked for something else.
+func _play_asked() -> bool:
+	var p := playlists.now
+	var picks := _picks
+	var shelf := audius.shelf
+	var until := Time.get_ticks_msec() + 8000
+	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
+	if _picks != picks or audius.shelf != shelf or not is_same(p, playlists.now):
+		return true
+	if audius.list.is_empty():
+		return false
+	var mixed: bool = p.shuffle or shelf != Audius.KEPT
+	radio.leave()
+	audius.play(randi() % audius.list.size() if mixed else 0, mixed)
+	_heard = audius.current.id  # this one belongs to the visual that is on
+	return true
+
+
+## Without the net or ffmpeg the built-in track.
+func _first_music() -> void:
 	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
 		return  # somebody was quicker
-	if Audius.available() and not audius.list.is_empty():
-		_pick({"audius": randi() % audius.list.size()})
-	else:
+	if not Audius.available() or not await _play_asked():
 		Audio.play_index(0)
 
 
@@ -370,6 +402,16 @@ func _wire_menu() -> void:
 	menu.quit_pressed.connect(_ask_quit)
 	menu.visual_picked.connect(_show_now)
 	menu.line_laid.connect(_lay_line)
+	menu.playlists = playlists
+	menu.list_started.connect(_start_list)
+	menu.list_set.connect(_set_list)
+	menu.track_kept.connect(_keep_track)
+	menu.list_added.connect(func() -> void:
+		playlists.add(visuals.ids)
+		_take_list())
+	menu.list_removed.connect(func() -> void:
+		playlists.remove()
+		_take_list())
 	menu.auto_set.connect(func(on: bool) -> void:
 		_auto = on
 		_auto_clock = 0.0
@@ -405,38 +447,85 @@ func _keep(section: String, key: String, value: Variant) -> void:
 		_cfg.save(CONFIG)
 
 
-## The line as it was left. Visuals it has never heard of join at the end. Until the end of
-## 2026 the names were saved instead of the ids.
-func _read_line() -> Array[int]:
-	var place := func(word: String) -> int: return maxi(visuals.ids.find(word), visuals.names.find(word))
-	var out: Array[int] = []
-	for word: String in _cfg.get_value("visuals", "strecke", []):
-		var i: int = place.call(word)
-		if i >= 0 and i not in out:
-			out.append(i)
-	var off: Array = _cfg.get_value("visuals", "aus", []).map(place)
-	for i in visuals.count():
-		if i not in out and (i not in off or (out.is_empty() and i == visuals.count() - 1)):
-			out.append(i)
-	return out
-
-
 func _lay_line(line: Array[int]) -> void:
 	_line = line
-	var words := func(which: Array) -> Array: return which.map(func(i: int) -> String: return visuals.ids[i])
-	_cfg.set_value("visuals", "aus", words.call(range(visuals.count()).filter(func(i: int) -> bool: return i not in line)))
-	_keep("visuals", "strecke", words.call(line))
+	playlists.lay(line, visuals.ids)
+	_mix()
+	_keep_lists()
+
+
+func _keep_lists() -> void:
+	playlists.write(_cfg)
+	if not _frozen:
+		_cfg.save(CONFIG)
+
+
+## The order for the next round. The one that is on comes first, so that nothing is seen twice in a row.
+func _mix() -> void:
+	_order = _line.duplicate()
+	if playlists.now.shuffle:
+		_order.shuffle()
+		if visuals.shown() in _order:
+			_order.erase(visuals.shown())
+			_order.push_front(visuals.shown())
+
+
+## The playlist is another one, but nothing on stage changes yet.
+func _take_list() -> void:
+	_line = playlists.line(visuals.ids)
+	_mix()
+	_keep_lists()
+	_inform()
+
+
+## Another playlist, or the same from the start: its first visual, and its music if it has any.
+func _start_list(i: int) -> void:
+	playlists.at = i
+	_take_list()
+	if playlists.now.shuffle:
+		_order.shuffle()
+	for goal in _order:
+		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
+			_show_now(goal)
+			break
+	_start_music()
+
+
+func _start_music() -> void:
+	var p := playlists.now
+	if p.music != Playlists.FREE and not (p.music == Playlists.TRACKS and p.tracks.is_empty()) and Audius.available():
+		_picks += 1  # whoever still waits for an earlier list gives up
+		_ask_music()
+		await _play_asked()
+
+
+## One property of the playlist, from its page in the menu.
+func _set_list(key: String, value: Variant) -> void:
+	var same: bool = playlists.now[key] == value
+	playlists.now[key] = value
+	_keep_lists()
+	if key == "shuffle":
+		_mix()
+	elif key == "music" and not same:
+		_start_music()
+
+
+## A track taken out stays in sight until the next look, so that it can be put back.
+func _keep_track(id: String) -> void:
+	playlists.toggle(id)
+	_keep_lists()
 
 
 func _show_now(i: int) -> void:
 	_auto_clock = 0.0
-	if i not in _line and visuals.shown() in _line:
+	_next_track = false
+	if i not in _order and visuals.shown() in _order:
 		_line_at += 1  # a detour: afterwards it goes on with the next station
 	visuals.show_visual(i)
 
 
 ## Shows a module from the catalog, and fetches it first if need be. A new one also joins the
-## end of the line, as it would at the next start.
+## end of a line that grows, as it would at the next start.
 func _view(m: Dictionary) -> void:
 	if menu.fetching != "" or m.is_empty() or Modules.expired(m):
 		return
@@ -447,11 +536,9 @@ func _view(m: Dictionary) -> void:
 			await get_tree().process_frame
 		var fresh: bool = m.id not in visuals.ids
 		if await visuals.modules.install(m):
-			var i := visuals.take_in(m.id)
+			visuals.take_in(m.id)
 			if fresh:
-				var longer := _line.duplicate()
-				longer.append(i)
-				_lay_line(longer)
+				_lay_line(playlists.line(visuals.ids))
 				_inform()
 				menu.refresh()
 			await visuals.ready_up(m.id)
@@ -463,24 +550,52 @@ func _view(m: Dictionary) -> void:
 
 ## On to the next visual of the line, or back. Modules that ran out are left out.
 func _travel(by: int) -> void:
-	var at := _line.find(visuals.shown())
+	var at := _order.find(visuals.shown())
 	if at < 0:
 		at = _line_at - (1 if by > 0 else 0)
-	var goal := _line[posmod(at + by, _line.size())]
-	for more in _line.size():
+	if playlists.now.shuffle and at + by >= _order.size():
+		_mix()  # another round, in another order
+		at = _order.find(visuals.shown())
+	var goal := _order[posmod(at + by, _order.size())]
+	for more in _order.size():
 		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
 			break
-		goal = _line[posmod(at + by * (more + 2), _line.size())]
+		goal = _order[posmod(at + by * (more + 2), _order.size())]
 	_auto_clock = 0.0
+	_next_track = false
 	if goal != visuals.shown():
 		visuals.show_visual(goal)
+
+
+## Whether it is time for the next visual. A story is told to its end, and only once.
+func _time_is_up() -> bool:
+	var ended: Variant = visuals.ended()
+	if ended != null:
+		return ended
+	if playlists.now.by_track and _heard != "":  # a station without titles goes by the clock
+		return _next_track
+	return _auto_clock > AUTO_SECONDS
+
+
+## Notices when another track begins.
+func _listen_for_next() -> void:
+	var what := ""
+	if not audius.current.is_empty():
+		what = audius.current.id
+	elif radio.current >= 0:
+		what = "%d %s" % [radio.current, radio.song] if radio.song != "" and radio.playing() else ""
+	elif Audio.current >= 0:
+		what = Audio.tracks[Audio.current]
+	if what != _heard:
+		_next_track = _heard != "" and what != ""
+		_heard = what
 
 
 ## Tells the menu what it should show.
 func _inform() -> void:
 	menu.shown = visuals.shown()
 	menu.line = _line
-	_line_at = _line.find(menu.shown) if menu.shown in _line else _line_at
+	_line_at = _order.find(menu.shown) if menu.shown in _order else _line_at
 	menu.auto = _auto
 	menu.radio = radio.current
 	menu.track = Audio.current
@@ -499,6 +614,7 @@ func _inform() -> void:
 
 
 func _pick(what: Dictionary) -> void:
+	_picks += 1
 	if what.has("audius"):
 		radio.leave()
 		audius.play(what.audius)
@@ -671,10 +787,8 @@ func _process(delta: float) -> void:
 	_reach_in(delta)
 	_govern(delta)
 	_auto_clock += delta
-	# A story is told to its end, and only once.
-	var ended: Variant = visuals.ended()
-	var over: bool = ended if ended != null else _auto_clock > AUTO_SECONDS
-	if _auto and over and Audio.beat > 0.9:
+	_listen_for_next()
+	if _auto and _time_is_up() and Audio.beat > 0.9:
 		_travel(1)
 	_inform()
 
@@ -1049,7 +1163,7 @@ func _test_mouse() -> void:
 	await press.call(MOUSE_BUTTON_LEFT)
 	print("MAUSTEST %s: Audius geöffnet, %d Titel" % ["ok" if audius.list.size() > 0 else "FEHLER", audius.list.size()])
 	var shown: Array[Node] = keys.call(menu.leaf)
-	await move.call(menu.leaf, shown[-audius.list.size() + 2])
+	await move.call(menu.leaf, shown[-2 * audius.list.size() + 4])
 	var roll := menu._sheet.find_children("*", "ScrollContainer", true, false).filter(func(k: Control) -> bool: return k.is_visible_in_tree())[0] as ScrollContainer
 	await press.call(MOUSE_BUTTON_WHEEL_DOWN)
 	print("MAUSTEST %s: gescrollt um %d" % ["ok" if roll.scroll_vertical > 0 else "FEHLER", roll.scroll_vertical])
@@ -1159,6 +1273,26 @@ func _test_audius() -> void:
 	while audius.current.is_empty() and Time.get_ticks_msec() - t0 < 8000:
 		await get_tree().process_frame
 	expect.call("Erste Musik kommt aus dem gemerkten Genre: %s" % audius.title(), _genre == 2 and audius.current in audius.list)
+	# A playlist with tracks of its own.
+	var wanted: Array[String] = [audius.list[7].id, audius.list[3].id]
+	var titles: Array = [audius.list[7].title, audius.list[3].title]
+	audius.browse(0)
+	playlists.add(visuals.ids)
+	playlists.now.tracks = wanted
+	playlists.now.music = Playlists.TRACKS
+	_start_list(playlists.at)
+	t0 = Time.get_ticks_msec()
+	while audius.current.get("id") != wanted[0] and Time.get_ticks_msec() - t0 < 8000:
+		await get_tree().process_frame
+	await sounds.call()
+	expect.call("Playlist mit festen Titeln: %s, danach %s" % [audius.title(), audius._queue[-1].title],
+		audius._queue.map(func(t: Dictionary) -> String: return t.title) == titles and audius._at == 0 and net.position() > 0.0)
+	_set_list("music", "Techno")
+	t0 = Time.get_ticks_msec()
+	while audius.current.id == wanted[0] and Time.get_ticks_msec() - t0 < 8000:
+		await get_tree().process_frame
+	await sounds.call()
+	expect.call("Auf Techno umgestellt, läuft sofort: %s" % audius.title(), audius.shelf == 1 and audius._queue.size() > 30 and net.position() > 0.0)
 	_pick({"audius": 2})
 	await sounds.call()
 	var pid: int = net._pipe.pid
@@ -1867,6 +2001,10 @@ func _test_clicks() -> void:
 	await click.call(menu.dock, middle.call(dock[4]))
 	await wait.call()
 	expect.call("Visuals aufgeklappt", menu.section == 1)
+	if "--test-lists" in OS.get_cmdline_user_args():
+		await _test_lists(click, wait, keys, expect)
+		get_tree().quit()
+		return
 	var stops: Array[Node] = keys.call()
 	var hits := 0
 	for i in visuals.count():
@@ -1923,7 +2061,9 @@ func _test_clicks() -> void:
 	expect.call("5 ins Depot gezogen", 5 not in _line)
 	await pull.call(5, Menu.LoopMap._slot(1, all.size()))
 	expect.call("5 aus dem Depot an Platz 1 gezogen", _line.find(5) == 1)
-	expect.call("Reihenfolge übersteht einen Neustart", _read_line() == _line)
+	var later := Playlists.new()
+	later.read(_cfg, visuals.ids, visuals.names)
+	expect.call("Reihenfolge übersteht einen Neustart", later.line(visuals.ids) == _line)
 	var line := _line.duplicate()
 	await click.call(menu.leaf, middle.call(stops[-3]))
 	var a := line.duplicate()
@@ -1987,17 +2127,37 @@ func _test_clicks() -> void:
 	await click.call(menu.leaf, middle.call(many[1]))
 	await wait.call()
 	var net: Array[Node] = keys.call()
-	var pills := Audius.SHELVES.size() + 1
+	var pills := Audius.SHELVES.size() + 2
 	expect.call("Audius auf, Radio zu, %d Titel" % audius.list.size(), menu._folds[1].open and not menu._folds[0].open
-		and audius.list.size() == 24 and net.size() == few + pills + 24)
+		and audius.list.size() == 24 and net.size() == few + pills + 48)
 	expect.call("Titel bereinigt", audius.list[0].title == "Gezeiten" and audius.list[3].title == "Sommerset 2026")
-	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
+	await click.call(menu.leaf, middle.call(net[few + pills + 2]))
 	expect.call("zweiter Titel", done[-1] == 'picked { "audius": 1 }')
-	await click.call(menu.leaf, middle.call(net[few + 2]))
+	# The plus beside a track.
+	for i: int in [4, 1]:
+		await click.call(menu.leaf, middle.call(net[few + pills + 2 * i + 1]))
+	expect.call("Zwei Titel in die Playlist: %s" % [playlists.now.tracks],
+		playlists.now.tracks == ([audius.list[4].id, audius.list[1].id] as Array[String]) and playlists.now.music == Playlists.TRACKS)
+	await click.call(menu.leaf, middle.call(net[few]))
+	await wait.call()
+	expect.call("Fach Playlist, in dieser Reihenfolge", audius.shelf == Audius.KEPT and audius.list.map(func(t: Dictionary) -> String: return t.id) == Array(playlists.now.tracks))
+	net = keys.call()
+	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
+	expect.call("Einer raus, bleibt zum Zurücklegen stehen", playlists.now.tracks.size() == 1 and audius.list.size() == 2)
+	await click.call(menu.leaf, middle.call(net[few + pills + 1]))
+	expect.call("Wieder drin", playlists.now.tracks.size() == 2)
+	for i in 2:
+		await click.call(menu.leaf, middle.call(net[few + pills + 2 * i + 1]))
+	expect.call("Ohne Titel wieder freie Musik", playlists.now.music == Playlists.FREE)
+	await click.call(menu.leaf, middle.call(net[few]))
+	await wait.call()
+	expect.call("Leeres Fach sagt, was zu tun ist", audius.list.is_empty() and "Plus" in audius.note)
+	net = keys.call()
+	await click.call(menu.leaf, middle.call(net[few + 3]))
 	await wait.call()
 	expect.call("Techno", audius.shelf == 1)
 	net = keys.call()
-	await click.call(menu.leaf, middle.call(net[few]))
+	await click.call(menu.leaf, middle.call(net[few + 1]))
 	await wait.call()
 	net = keys.call()
 	for at: int in [10, 24, 0]:  # ü is the 11th letter of the second row
@@ -2006,7 +2166,7 @@ func _test_clicks() -> void:
 	expect.call("Getippt und gelöscht: %s" % audius.words, audius.words == "üy")
 	await click.call(menu.leaf, middle.call(net[-1]))
 	await wait.call()
-	expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 24)
+	expect.call("Gesucht", audius.shelf == -1 and (keys.call() as Array).size() == few + pills + 48)
 	audius.words = ""
 	audius.shelf = 0
 	menu.picked.connect(_pick)
@@ -2113,6 +2273,146 @@ func _test_long() -> void:
 
 
 ## Pictures of the menu in both looks.
+## Playlists: a new one, its page, its name, switching, music, and what is left after a restart.
+func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callable) -> void:
+	var all: Array[int] = []
+	all.assign(range(visuals.count()))
+	var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
+	var tabs := func() -> Array[Node]:
+		return menu._sheet.get_child(0).get_children().filter(func(k: Node) -> bool: return k is HBoxContainer)[0].get_children()
+	var tab := func(i: int) -> void:
+		await click.call(menu.leaf, middle.call((tabs.call() as Array)[i]))
+		await wait.call()
+	var press := func(at: int) -> void:
+		await click.call(menu.leaf, middle.call((keys.call() as Array)[at]))
+		await wait.call()
+	var page := func() -> PlaylistPage: return menu._sheet.get_child(0) as PlaylistPage
+	var file := ConfigFile.new()  # an old one, with names, as it was until the end of 2026
+	file.set_value("visuals", "strecke", [visuals.names[3], visuals.ids[1]])
+	file.set_value("visuals", "aus", [visuals.ids[0], visuals.names[5]])
+	var lists := Playlists.new()
+	lists.read(file, visuals.ids, visuals.names)
+	var old := lists.line(visuals.ids)
+	expect.call("Alte Linie übernommen: %s" % [old], lists.all.size() == 1 and old.slice(0, 2) == ([3, 1] as Array[int])
+		and 0 not in old and 5 not in old and old.size() == visuals.count() - 2)
+	file.set_value("playlists", "alle", [{"name": 7, "line": "x", "music": "Polka"}, 3, {"line": [visuals.ids[2], "gibt.es.nicht", 4]}])
+	file.set_value("playlists", "jetzt", 99)
+	lists.read(file, visuals.ids, visuals.names)
+	expect.call("Verdorbene Einträge stören nicht", lists.all.size() == 2 and lists.at == 1 and lists.line(visuals.ids) == ([2] as Array[int])
+		and lists.all[0].music == Playlists.FREE and lists.all[0].name == "7")
+	_lay_line([4, 2, 6, 1] as Array[int])
+	visuals.show_visual(2)
+	await wait.call()
+	await tab.call(1)
+	expect.call("Neue Playlist, ihre Seite ist offen", playlists.all.size() == 2 and playlists.at == 1 and page.call() != null)
+	expect.call("Sie beginnt als Kopie, das Visual bleibt", _line == ([4, 2, 6, 1] as Array[int]) and visuals.shown() == 2)
+	# Keys of the page: name, delete, line; order 3 4; next 5 6 7; music 8 9 10.
+	await press.call(0)
+	var key := func(word: String) -> Control:
+		return (keys.call() as Array).filter(func(k: Node) -> bool: return k.has_meta("text") and k.get_meta("text") == word)[0]
+	for i in 10:
+		await click.call(menu.leaf, middle.call(key.call("Löschen")))
+	expect.call("Name gelöscht", playlists.now.name == "")
+	for ch in "tee":
+		await click.call(menu.leaf, middle.call(key.call(ch)))
+	expect.call("Neuer Name %s" % playlists.now.name, playlists.now.name == "tee")
+	await press.call(0)
+	expect.call("Tastatur wieder zu", not page.call()._naming.open)
+	expect.call("Seite passt aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	await press.call(4)
+	var mixed := _order.duplicate()
+	mixed.sort()
+	expect.call("Zufällig: Folge %s, die Linie bleibt" % [_order], playlists.now.shuffle and _order[0] == 2 and mixed == [1, 2, 4, 6] and _line == ([4, 2, 6, 1] as Array[int]))
+	var seen := {}
+	for i in _line.size():
+		seen[visuals.shown()] = true
+		var before := visuals.shown()
+		_travel(1)
+		if visuals.shown() == before:
+			seen.clear()
+	expect.call("Eine Runde zeigt jedes einmal", seen.size() == _line.size())
+	await press.call(3)
+	expect.call("Wieder wie auf der Linie", not playlists.now.shuffle and _order == _line)
+	await press.call(5)
+	expect.call("Von Hand", not _auto)
+	await press.call(7)
+	expect.call("Mit jedem Titel, schaltet die Automatik ein", _auto and playlists.now.by_track)
+	visuals.show_visual(2)
+	audius.current = {"id": "eins"}
+	_heard = ""
+	_listen_for_next()
+	_auto_clock = AUTO_SECONDS + 1.0
+	expect.call("Derselbe Titel: kein Wechsel, auch nach langer Zeit", not _time_is_up())
+	audius.current = {"id": "zwei"}
+	_listen_for_next()
+	expect.call("Nächster Titel: Wechsel", _time_is_up())
+	_travel(1)
+	_listen_for_next()
+	expect.call("Nur einmal", not _time_is_up())
+	audius.current = {}
+	_listen_for_next()
+	_auto_clock = AUTO_SECONDS + 1.0
+	expect.call("Ohne Titel geht es nach der Zeit", visuals.ended() != null or _time_is_up() or _heard != "")
+	await press.call(6)
+	expect.call("Nach Zeit", _auto and not playlists.now.by_track)
+	await press.call(5)
+	# Music of its own.
+	await press.call(9)
+	expect.call("Genre %s läuft: %s" % [playlists.now.music, audius.current.get("title")], playlists.now.music == "Charts" and audius.shelf == 0 and not audius.current.is_empty())
+	await press.call(12)
+	expect.call("Techno", playlists.now.music == "Techno" and audius.shelf == 1 and audius._queue.size() == 24)
+	var ids := audius.list.map(func(t: Dictionary) -> String: return t.id)
+	await press.call(10)
+	expect.call("Feste Titel, noch keine: die Musik läuft weiter", playlists.now.music == Playlists.TRACKS and not audius.current.is_empty())
+	_keep_track(ids[5])
+	_keep_track(ids[2])
+	await press.call(2)
+	expect.call("Zur Linie", menu._sheet.get_child(0) is Menu.LoopMap)
+	await tab.call(0)
+	expect.call("Erste Playlist läuft mit ihrem ersten Visual", playlists.at == 0 and visuals.shown() == _line[0])
+	_lay_line(all.duplicate())
+	expect.call("Die Linien sind getrennt", playlists.all[1].line.size() == 4)
+	await wait.call()  # without the depot the page is lower
+	await tab.call(1)
+	expect.call("Zweite: Visual %d, ihr erster Titel" % visuals.shown(), playlists.at == 1 and visuals.shown() == 4 and audius.current.get("id") == ids[5])
+	audius.step(1)
+	expect.call("Dann ihr zweiter", audius.current.id == ids[2])
+	audius.step(1)
+	expect.call("Und wieder von vorn", audius.current.id == ids[5])
+	var text := _cfg.encode_to_text()
+	var back := ConfigFile.new()
+	expect.call("Datei lesbar", back.parse(text) == OK)
+	lists.read(back, visuals.ids, visuals.names)
+	expect.call("Übersteht einen Neustart", lists.all == playlists.all and lists.at == 1)
+	expect.call("Von den Titeln stehen nur die Nummern darin", audius.list.all(func(t: Dictionary) -> bool: return t.title not in text and t.artist not in text))
+	# Deleting asks first.
+	await tab.call(1)
+	expect.call("Zweiter Druck öffnet ihre Seite", page.call() != null)
+	await press.call(1)
+	expect.call("Löschen fragt nach", playlists.all.size() == 2)
+	await press.call(1)
+	expect.call("Gelöscht, die erste läuft", playlists.all.size() == 1 and playlists.at == 0 and _line == all and menu._sheet.get_child(0) is Menu.LoopMap)
+	for i in Playlists.MOST + 1:
+		menu.list_added.emit()
+	menu.show_page(Menu.LINE)
+	await wait.call()
+	for p in playlists.all.slice(1):
+		p.name = "MMMMMMMMMMMMMMMMMM"
+	menu.show_page(Menu.LINE)
+	await wait.call()
+	expect.call("%d Playlists, mehr nicht, alle auf dem Blatt" % playlists.all.size(), playlists.all.size() == Playlists.MOST
+		and (tabs.call() as Array).size() == Playlists.MOST and ((tabs.call() as Array)[-1] as Control).get_global_rect().end.x <= (menu._sheet.get_child(0) as Control).get_global_rect().end.x + 1.0)
+	while playlists.all.size() > 1:
+		playlists.at = playlists.all.size() - 1
+		menu.list_removed.emit()
+	audius.leave()
+	audius.shelf = 0
+	audius.list = []
+	_lay_line(all.duplicate())
+	menu.show_page(Menu.LINE)
+	await wait.call()
+
+
 func _test_ui() -> void:
 	_frozen = true
 	_auto = false
@@ -2153,10 +2453,30 @@ func _test_ui() -> void:
 			await get_tree().create_timer(0.8).timeout
 		await snap.call("%d_offen" % (section + 1))
 		if section == 1:
-			menu.browse_modules(true)
+			menu.show_page(Menu.CATALOG)
 			await get_tree().create_timer(1.6).timeout
 			await snap.call("katalog")
-			menu.browse_modules(false)
+			for name: String in ["Kopfkino", "Ruhig ausklingen", "Nur Kugeln"]:
+				playlists.add(visuals.ids)
+				playlists.now.name = name
+			playlists.at = 1
+			menu.show_page(Menu.LINE)
+			await get_tree().create_timer(1.2).timeout
+			await snap.call("listen")
+			menu.show_page(Menu.LIST)
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("playlist")
+			playlists.now.merge({"music": "Techno", "shuffle": true}, true)
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("playlist_genre")
+			playlists.now.merge({"music": Playlists.TRACKS, "tracks": ["a", "b", "c"], "by_track": true}, true)
+			(menu._sheet.get_child(0) as PlaylistPage)._name()
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("playlist_name")
+			(menu._sheet.get_child(0) as PlaylistPage)._name_done()
+			await get_tree().create_timer(0.8).timeout
+			await snap.call("playlist_titel")
+			menu.show_page(Menu.LINE)
 		if section == 0:
 			Audio.current = -1
 			audius.wake()
@@ -2165,6 +2485,8 @@ func _test_ui() -> void:
 			while audius.note != "" and Time.get_ticks_msec() < until:
 				await get_tree().process_frame
 			audius.current = audius.list[2] if audius.list.size() > 2 else {}
+			if audius.list.size() > 4:
+				playlists.now.tracks.assign([audius.list[1].id, audius.list[4].id])
 			await get_tree().create_timer(0.8).timeout
 			_inform()
 			await snap.call("1_audius")
