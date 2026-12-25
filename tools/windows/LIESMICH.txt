@@ -12,15 +12,12 @@ DU BRAUCHST
 - PC und Quest im selben Netz, den PC am besten per Kabel am Router
 
 STARTEN
-1. Diese ZIP-Datei ganz entpacken, zum Beispiel nach Dokumente.
-2. Auf der Quest "Steam Link" öffnen und mit dem PC verbinden,
+1. Auf der Quest "Steam Link" öffnen und mit dem PC verbinden,
    bis du die SteamVR-Umgebung siehst.
-3. Auf dem PC START.bat doppelklicken.
-   Windows warnt beim ersten Mal, weil die App nicht signiert ist:
-   "Weitere Informationen", dann "Trotzdem ausführen".
-4. Beim ersten Start fragt das Fenster nach ffmpeg. Mit J installieren,
-   sonst gibt es weder Radio noch Audius, nur deine eigenen Musikdateien
-   aus dem Ordner "Musik".
+2. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch wählen.
+   Oder auf dem PC das Symbol "Klangrausch" doppelklicken.
+Ohne Installer: ZIP-Datei ganz entpacken und einmal klangrausch.exe
+starten. Danach steht Klangrausch auch in der SteamVR-Bibliothek.
 
 STEUERN MIT BLOSSEN HÄNDEN
 - Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
@@ -31,9 +28,10 @@ STEUERN MIT BLOSSEN HÄNDEN
 Controller gehen auch.
 
 WENN ETWAS NICHT GEHT
+- Fehlt in der Bibliothek:  SteamVR einmal beenden und neu starten.
 - Bild nur auf dem Monitor: App schließen, erst die Quest verbinden, dann starten.
 - Kein Bild oder Absturz:   in einer Eingabeaufforderung in diesem Ordner
-                            START.bat --rendering-method gl_compatibility
+                            klangrausch.exe --rendering-method gl_compatibility
                             (leichtere Fassung mit weniger Visuals)
 - Das Protokoll liegt hier: %APPDATA%\Godot\app_userdata\Klangrausch\logs\godot.log
 

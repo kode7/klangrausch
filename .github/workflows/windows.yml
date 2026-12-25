@@ -1,51 +1,110 @@
-# Tries the Windows package of a release on a real Windows, without a headset: the starter,
-# ffmpeg from winget, and sound from a radio station. gh workflow run windows.yml -f tag=v0.1.0
+# Makes what others install from the ZIP in a draft release: adds ffmpeg, builds the installer and
+# tries both on a real Windows, without a headset. Uploads only if everything works.
+# gh workflow run windows.yml -f tag=v0.2.0
 name: Windows
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release to try, may be a draft
+        description: Release with the ZIP, may be a draft
         required: true
 permissions:
-  contents: write  # drafts are hidden from readers
+  contents: write
 jobs:
-  try:
+  setup:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      FF: ffmpeg-n9.1-latest-win64-lgpl-shared-9.1
     defaults:
       run:
         shell: pwsh
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch the package
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
         run: |
-          gh release download $env:TAG --repo ${{ github.repository }} --pattern "*-windows.zip"
-          Expand-Archive *-windows.zip -DestinationPath .
-      - name: ffmpeg as the starter installs it
+          gh release download $env:TAG --repo ${{ github.repository }} --pattern "*-windows.zip" --dir in
+          Expand-Archive in\*-windows.zip -DestinationPath out
+      - name: Add ffmpeg
         run: |
-          winget install --id Gyan.FFmpeg --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
-          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Links" -ErrorAction SilentlyContinue
-          [Environment]::GetEnvironmentVariable('Path','User') -split ';' | Select-String -Pattern FFmpeg
-      - name: Starter finds SteamVR
-        run: |
-          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", "C:\Fake Steam\SteamVR" | Out-Null
-          Set-Content "C:\Fake Steam\SteamVR\steamxr_win64.json" "{}"
-          @{ runtime = @("C:\Fake Steam\SteamVR") } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
-          $env:KR_CHECK = "1"
-          $env:Path += ";" + [Environment]::GetEnvironmentVariable('Path','User')
-          $said = cmd /c "call Klangrausch\START.bat & set XR_RUNTIME_JSON" 2>&1 | Out-String
+          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "$env:FF.zip" --pattern checksums.sha256 --dir ff
+          $want = (Select-String -Path ff\checksums.sha256 -Pattern ([regex]::Escape("$env:FF.zip") + '$')).Line.Split(' ')[0]
+          if ((Get-FileHash "ff\$env:FF.zip").Hash -ne $want) { throw "ffmpeg: wrong checksum" }
+          Expand-Archive "ff\$env:FF.zip" -DestinationPath ff
+          $bin = "ff\$env:FF\bin"
+          Copy-Item "$bin\ffmpeg.exe", "$bin\*.dll" out\Klangrausch
+          $said = (& out\Klangrausch\ffmpeg.exe -version)[0..2] -join "`r`n"
           $said
-          if ($said -notmatch 'XR_RUNTIME_JSON=C:\\Fake Steam\\SteamVR\\steamxr_win64.json') { throw "SteamVR not found" }
-      - name: Radio
+          if ($said -match '--enable-gpl|--enable-nonfree') { throw "ffmpeg: not the LGPL build" }
+          $note = "`r`n=== FFmpeg (ffmpeg.exe, av*.dll, sw*.dll) ===`r`n`r`n$said`r`n`r`nUnverändert von https://github.com/BtbN/FFmpeg-Builds, dort liegt auch die Bauanleitung.`r`nQuelltext: https://git.ffmpeg.org/ffmpeg.git`r`n`r`n"
+          Add-Content out\Klangrausch\LIZENZEN.txt ($note + (Get-Content -Raw "ff\$env:FF\LICENSE.txt"))
+      - name: Build the installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$($env:TAG.TrimStart('v'))" "/DFrom=$PWD\out\Klangrausch" "/O$PWD\up" tools\windows\setup.iss
+          if ($LASTEXITCODE) { throw "no installer" }
+          Compress-Archive out\Klangrausch "up\$((Get-Item in\*.zip).Name)"
+          Get-ChildItem up | Format-Table Name, Length
+      - name: Fetch SteamVR
+        run: |
+          Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip
+          Expand-Archive steamcmd.zip -DestinationPath C:\steamcmd
+          foreach ($i in 1..3) {
+            & C:\steamcmd\steamcmd.exe +force_install_dir C:\SteamVR +login anonymous +app_update 250820 +quit | Select-Object -Last 3
+            if (Test-Path C:\SteamVR\bin\win64\vrserver.exe) { break }
+          }
+          if (-not (Test-Path C:\SteamVR\bin\win64\openvr_api.dll)) { throw "no SteamVR" }
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", C:\SteamConfig | Out-Null
+          @{ runtime = @("C:\SteamVR"); config = @("C:\SteamConfig"); log = @("C:\SteamConfig"); jsonid = "vrpathreg"; version = 1 } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
+          '{ "manifest_paths": [ "C:\\other\\app.vrmanifest" ] }' | Set-Content C:\SteamConfig\appconfig.json
+      - name: Install, and be in SteamVR's library
+        run: |
+          Start-Process -Wait up\Klangrausch-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=$PWD\setup.log"
+          $app = "$env:LOCALAPPDATA\Programs\Klangrausch"
+          if (-not (Test-Path "$app\klangrausch.exe")) { Get-Content setup.log | Select-Object -Last 40; throw "not installed" }
+          Get-ChildItem $app | Format-Table Name, Length
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Klangrausch.lnk")) { throw "no icon" }
+          Get-Content "$app\klangrausch.vrmanifest", C:\SteamConfig\appconfig.json
+          $paths = (Get-Content -Raw C:\SteamConfig\appconfig.json | ConvertFrom-Json).manifest_paths
+          if ($paths.Count -ne 2 -or $paths[1] -ne "$app\klangrausch.vrmanifest") { throw "not in the library" }
+      - name: Tell a running SteamVR
+        run: |
+          $server = Start-Process C:\SteamVR\bin\win64\vrserver.exe -ArgumentList "--keepalive" -PassThru
+          Start-Sleep 10
+          if ($server.HasExited) { "vrserver does not run here, code $($server.ExitCode)"; exit 0 }
+          $said = powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Klangrausch\register.ps1" 2>&1 | Out-String
+          $said
+          Get-Content C:\SteamConfig\appconfig.json
+          Stop-Process $server -Force -ErrorAction SilentlyContinue
+          if ($said -notmatch 'told, code 0\b') { throw "SteamVR did not take it" }
+      - name: Radio, and SteamVR instead of another runtime
         env:
           ONLY: "0,1"
         run: |
-          $env:Path += ";" + [Environment]::GetEnvironmentVariable('Path','User')
-          $p = Start-Process Klangrausch\klangrausch.exe -ArgumentList "--headless","--xr-mode","off","--audio-driver","Dummy","--","--test-radio" -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill() }
-          $log = Get-Content "$env:APPDATA\Godot\app_userdata\Klangrausch\logs\godot.log"
-          $log
-          if (($log | Select-String "RADIOTEST ok").Count -lt 2 -or ($log | Select-String "SCRIPT ERROR")) { throw "no sound" }
+          $app = "$env:LOCALAPPDATA\Programs\Klangrausch"
+          $log = "$env:APPDATA\Godot\app_userdata\Klangrausch\logs\godot.log"
+          Start-Process "$app\klangrausch.exe" -ArgumentList "--headless", "--xr-mode", "off", "--audio-driver", "Dummy", "--", "--test-radio"
+          foreach ($i in 1..60) {
+            Start-Sleep 2
+            if (-not (Get-Process klangrausch -ErrorAction SilentlyContinue)) { break }
+          }
+          Get-Process klangrausch -ErrorAction SilentlyContinue | Stop-Process -Force
+          $logs = Get-ChildItem (Split-Path $log) | Sort-Object LastWriteTime
+          $said = $logs | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName }
+          $said
+          if (-not ($said | Select-String "starte mit SteamVR neu")) { throw "kept the other runtime" }
+          if (($said | Select-String "RADIOTEST ok").Count -lt 2 -or ($said | Select-String "SCRIPT ERROR")) { throw "no sound" }
+      - name: Uninstall
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Klangrausch"
+          Start-Process -Wait "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
+          Start-Sleep 5
+          if (Test-Path "$app\klangrausch.exe") { throw "still there" }
+          Get-Content C:\SteamConfig\appconfig.json
+          if ((Get-Content -Raw C:\SteamConfig\appconfig.json) -match "Klangrausch") { throw "still in the library" }
+          if ((Get-Content -Raw C:\SteamConfig\appconfig.json) -notmatch "other") { throw "took out somebody else" }
+      - name: Upload
+        run: |
+          Get-FileHash up\* | Format-List Hash, Path
+          gh release upload $env:TAG (Get-Item up\*).FullName --repo ${{ github.repository }} --clobber

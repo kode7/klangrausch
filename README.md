@@ -8,13 +8,13 @@ Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCA
 
 ## Installieren unter Windows
 
-Die fertige Fassung liegt unter [Releases](https://github.com/kode7/klangrausch/releases). Du brauchst SteamVR und eine Brille, zum Beispiel eine Quest 3 mit Steam Link.
+1. [Klangrausch-Setup.exe herunterladen](https://github.com/kode7/klangrausch/releases) und öffnen. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
+2. Brille mit SteamVR verbinden, zum Beispiel eine Quest 3 über Steam Link.
+3. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch starten.
 
-1. ZIP-Datei herunterladen und ganz entpacken.
-2. Brille mit SteamVR verbinden, dann `START.bat` öffnen. Windows warnt beim ersten Mal, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
-3. Für Radio und Audius bietet der Starter an, `ffmpeg` über winget zu installieren.
+Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmpeg` für Radio und Audius. Die ZIP-Datei daneben ist dasselbe ohne Installation.
 
-Alles Weitere steht in der `LIESMICH.txt` daneben. `tools/release.sh` baut das Paket, `.github/workflows/windows.yml` probiert es auf einem Windows-Rechner von GitHub aus (Starter und Radio, ohne Brille).
+**Neue Fassung bauen:** `tools/release.sh` baut die ZIP-Datei auf dem Mac, sie kommt in einen Release-Entwurf. `gh workflow run windows.yml -f tag=<tag>` ergänzt dort `ffmpeg`, baut den Installer und probiert beides auf einem Windows-Rechner von GitHub aus (Installation, SteamVR-Bibliothek, Radio, ohne Brille).
 
 ## SteamVR (SteamOS)
 

@@ -70,6 +70,10 @@ var _intro_held := true  # a button held since before does not skip it
 
 
 func _ready() -> void:
+	if OnWindows.restarted():
+		set_process(false)
+		get_tree().quit()
+		return
 	add_child(origin)
 	origin.add_child(camera)
 	camera.near = 0.05
@@ -147,6 +151,10 @@ func _ready() -> void:
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
 		audius.browse(_genre)  # so that the list is there when the opening ends
+	if shots.is_empty():
+		OnWindows.register()
+		if not xr and OS.get_name() != "Android":
+			_miss_headset()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
 		_first_visual()
 	if "--test-hands" in shots:
@@ -190,6 +198,23 @@ func _ready() -> void:
 		_first_music()
 	else:
 		Audio.play_index(0)
+
+
+## In the window, for somebody who starts the app before the headset is connected.
+func _miss_headset() -> void:
+	var layer := CanvasLayer.new()
+	var text := Label.new()
+	text.text = "Keine Brille verbunden. Fenster schließen, Brille mit SteamVR verbinden, dann neu starten."
+	text.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_theme_font_size_override("font_size", 22)
+	text.add_theme_color_override("font_outline_color", Color.BLACK)
+	text.add_theme_constant_override("outline_size", 8)
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(text)
+	add_child(layer)
+	get_tree().create_timer(20.0).timeout.connect(layer.queue_free)
 
 
 func _first_visual() -> void:

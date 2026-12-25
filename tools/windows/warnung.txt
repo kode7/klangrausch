@@ -1,0 +1,17 @@
+﻿WARNUNG
+
+Klangrausch zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld.
+Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.
+Wird dir unwohl: Brille abnehmen.
+
+
+DU BRAUCHST
+
+- Steam und darin SteamVR (kostenlos)
+- eine VR-Brille, zum Beispiel eine Quest 3 mit der App "Steam Link"
+
+
+SO STARTEST DU
+
+1. Brille mit SteamVR verbinden.
+2. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch wählen.
