@@ -86,6 +86,7 @@ Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden k
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
 - `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Im Browser zeigt <http://localhost:8750> sie als Übersicht im Stil des Menüs (`web/`), bisher nur zum Ansehen. Auf dem PC startet `klangrausch.sh` diesen Server mit.
 - Eigene Module: `tools/modul.sh neu mein-modul "Mein Modul"` legt eins aus einer Vorlage an, `tools/modul.sh test mein-modul` prüft es. Die [Anleitung](docs/module.md) erklärt den Aufbau. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
+- `tools/pages.sh` stellt die Übersicht nach <https://kode7.github.io/klangrausch/>, nur zum Ansehen und ohne die Pakete.
 - Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
 - `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
 
@@ -94,7 +95,7 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erke
 ## Aufbau
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
-- `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 13 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: zehn)
+- `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 14 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: elf)
 - `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, Abbiegen am Taktanfang
 - `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, abwechselnd hell auf dunkel und dunkel auf hell
 - `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und 32 Sekunden nach Art der 64K-Demos

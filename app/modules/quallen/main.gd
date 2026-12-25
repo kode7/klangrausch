@@ -1,0 +1,195 @@
+extends Visual
+## A forest of glowing jellyfish, with the listener floating in the middle of it. Each animal swims
+## on its own: it squeezes its bell, shoots up, glides. A beat runs outwards through the forest, and
+## whoever is rested answers it with a stroke. The light of a hand lures them, a grip turns the water.
+
+const TOP := 6.5  # they leave the water here and come back as deep below
+const WAVE := 5.5  # metres per second at which a beat runs outwards
+const PAINTS: Array[Array] = [
+	[Color(0.05, 0.55, 1.0), Color(0.85, 0.15, 0.80)],
+	[Color(0.45, 0.20, 1.0), Color(1.0, 0.35, 0.40)],
+	[Color(0.0, 0.80, 0.65), Color(0.25, 0.35, 1.0)],
+	[Color(0.10, 0.35, 1.0), Color(1.0, 0.55, 0.20)],
+]
+const PAINT_TIME := 55.0  # seconds from one pair of colours to the next
+
+
+class Jelly:
+	var home := Vector2.ZERO
+	var y := 0.0
+	var rise := 0.0
+	var size := 0.5
+	var own := 0.0
+	var stroke := 0.0  # 0 begins to squeeze, from about 0.75 on it rests
+	var squeeze := 0.0
+	var light := 0.4
+	var hand := 0.0
+	var lure := 0.0  # how far it has come to the light
+	var drag := Vector3.ZERO
+
+
+var _time := 0.0
+var _jellies: Array[Jelly] = []
+var _waves := PackedFloat32Array()
+var _last := 0.0
+var _place := PackedVector4Array()
+var _crown := PackedVector4Array()
+var _mood := PackedVector4Array()
+var _drag := PackedVector4Array()
+
+
+func _count() -> int:
+	return 64 if rich else 36
+
+
+func _threads() -> int:
+	return 24 if rich else 12
+
+
+func _bells() -> ArrayMesh:
+	return _crowd(_count(), 48 if rich else 24, 18 if rich else 9)
+
+
+func _strings() -> ArrayMesh:
+	return ribbons(_count() * _threads(), 48 if rich else 20)
+
+
+func ahead() -> Dictionary:
+	return {"bell_mesh": _bells(), "thread_mesh": _strings()}
+
+
+func build() -> void:
+	lasting = ["_time"]
+	settles = 0.9
+	mesh(ball(40.0), "water", -10)
+	mesh(once("specks", ribbons.bind(1400 if rich else 400, 1)), "plankton")
+	mesh(once("thread_mesh", _strings), "threads")
+	mesh(once("bell_mesh", _bells), "bells")
+	mats[2].set_shader_parameter("each", float(_threads()))
+	for list: PackedVector4Array in [_place, _crown, _mood, _drag]:
+		list.resize(64)
+	_waves.resize(6)
+	_waves.fill(100.0)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 11
+	for i in _count():
+		var j := Jelly.new()
+		var far := 2.1 + 8.2 * sqrt((i + 0.5) / _count())
+		j.home = Vector2.from_angle(i * 2.39996 - 1.2) * far
+		j.y = dice.randf_range(-TOP, TOP)
+		j.size = lerpf(0.24, 0.90, dice.randf() ** 1.7) * lerpf(0.65, 1.30, far / 9.0)
+		if i == 0:  # the mother of them all, far enough away to be seen whole
+			j.home = Vector2(3.5, -8.5)
+			j.y = 1.2
+			j.size = 2.3
+		j.own = dice.randf()
+		j.stroke = dice.randf()
+		_jellies.append(j)
+
+
+## Animals in one mesh: x runs around the bell, y from crown to rim, z is the number.
+static func _crowd(count: int, around: int, down: int) -> ArrayMesh:
+	var one := grid(around, down).surface_get_arrays(0)
+	var points: PackedVector3Array = one[Mesh.ARRAY_VERTEX]
+	var corners: PackedInt32Array = one[Mesh.ARRAY_INDEX]
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in count:
+		var base := v.size()
+		for p in points:
+			v.append(Vector3(p.x, p.y, i))
+		for c in corners:
+			idx.append(base + c)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+func step(delta: float) -> void:
+	_time += delta
+	for i in _waves.size():
+		_waves[i] += WAVE * delta
+	if Audio.beat > _last + 0.25:
+		var oldest := 0
+		for i in _waves.size():
+			if _waves[i] > _waves[oldest]:
+				oldest = i
+		_waves[oldest] = 0.0
+	_last = Audio.beat
+
+
+## Here `grab` is already the one of this frame.
+func turned(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var nearer := pow(2.0, -0.8 * pull)
+	var current := Vector3(sin(_time * 0.13), 0, cos(_time * 0.09))
+	for i in _jellies.size():
+		var j := _jellies[i]
+		var slow := sqrt(0.5 / j.size)  # large ones take their time
+		var sway := Vector2(sin(_time * 0.11 + j.own * 40.0), cos(_time * 0.09 + j.own * 70.0)) * 0.7
+		var own := Vector3(j.home.x + sway.x, j.y, j.home.y + sway.y)
+		var far := own.length()
+
+		# The stroke. A beat passing by wakes whoever has rested; without music they swim on slowly.
+		j.stroke += dt * 0.55 * slow * (0.55 + 0.9 * Audio.energy)
+		var called := false
+		for w in _waves:
+			called = called or (w >= far and w - WAVE * delta < far)
+		if j.stroke > 1.5 or (called and j.stroke > 0.72):
+			j.stroke = 0.0
+		var goal := smoothstep(0.0, 0.16, j.stroke) * (1.0 - smoothstep(0.20, 0.75, j.stroke))
+		j.squeeze += (goal - j.squeeze) * (1.0 - exp(-dt / 0.05))
+		if j.stroke < 0.18:
+			j.rise += dt * 2.6 * sqrt(j.size) * (0.7 + 0.6 * Audio.bass)
+		j.rise *= exp(-dt * 1.3)
+		j.y += (j.rise + 0.04) * dt
+		if j.y > TOP:
+			j.y -= 2.0 * TOP
+
+		# Light follows its part of the spectrum, but slowly: nothing here may flash.
+		var band := 2 + (i * 7) % 52
+		j.light += (clampf(Audio.bands[band] * 1.2, 0.0, 1.0) - j.light) * (1.0 - exp(-dt / 0.7))
+
+		# The light of a hand: they warm up first, then come nearer.
+		var to := (grab * own).normalized()
+		var hand := 0.0
+		for lamp in host.lamps:
+			hand += lamp.w * exp(-to.distance_squared_to(Vector3(lamp.x, lamp.y, lamp.z)) * 9.0)
+		j.hand += (minf(hand, 1.0) - j.hand) * (1.0 - exp(-dt / 0.35))
+		j.lure += (j.hand - j.lure) * (1.0 - exp(-dt / 1.6))
+		own *= lerpf(nearer, minf(nearer, (1.5 + 2.0 * j.size) / maxf(far, 0.1)), 0.75 * j.lure)
+
+		var at := grab * own
+		var lean := Vector3(sin(_time * 0.23 + j.own * 50.0) * 0.28, 1.0, cos(_time * 0.19 + j.own * 30.0) * 0.28)
+		var pull_back := (-spin.cross(at) * 0.55).limit_length(3.5 * j.size + 0.6) + grab * current * 0.9 * j.size
+		j.drag += (pull_back - j.drag) * (1.0 - exp(-dt / 0.45))
+		var there := smoothstep(TOP, TOP - 2.5, absf(j.y))
+		_place[i] = Vector4(at.x, at.y, at.z, j.size)
+		var crown := (grab * lean).normalized()
+		_crown[i] = Vector4(crown.x, crown.y, crown.z, j.squeeze)
+		_mood[i] = Vector4(j.light, smoothstep(0.25, 0.85, j.own), j.hand, j.stroke)
+		_drag[i] = Vector4(j.drag.x, j.drag.y, j.drag.z, there)
+
+	var turn := fposmod(_time / PAINT_TIME, PAINTS.size())
+	var part := smoothstep(0.45, 1.0, fposmod(turn, 1.0))
+	var paint := PAINTS[int(turn)]
+	var next := PAINTS[(int(turn) + 1) % PAINTS.size()]
+	for m in mats:
+		m.set_shader_parameter("clock", _time)
+		m.set_shader_parameter("tone_a", _rgb((paint[0] as Color).lerp(next[0], part)))
+		m.set_shader_parameter("tone_b", _rgb((paint[1] as Color).lerp(next[1], part)))
+	mats[1].set_shader_parameter("waves", _waves)
+	for m: ShaderMaterial in [mats[2], mats[3]]:
+		m.set_shader_parameter("place", _place)
+		m.set_shader_parameter("crown", _crown)
+		m.set_shader_parameter("mood", _mood)
+		m.set_shader_parameter("drag", _drag)
+
+
+## A Color would be converted on its way into the shader.
+static func _rgb(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
