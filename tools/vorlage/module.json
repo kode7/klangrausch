@@ -6,7 +6,7 @@
 	"version": "1.0.0",
 	"published": "DATUM",
 	"expires": null,
-	"api": 2,
+	"api": 3,
 	"engine": "4.8",
 	"needs": []
 }

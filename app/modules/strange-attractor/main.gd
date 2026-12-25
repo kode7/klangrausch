@@ -2,7 +2,8 @@ extends Visual
 ## The paths of Lorenz and Aizawa, one changing into the other. Raised hands hold the ball
 ## between them: apart they draw it out, together they press it small, and it turns with them.
 ## It stays an arm's length beyond the hands, so that it keeps its depth. Let go, it stays
-## where it is, and one can walk around it.
+## where it is, and one can walk around it. Open sounds let it grow, before a drop it draws
+## together, and when that falls it bursts into the other shape.
 
 const FAR := 1.5  # metres from the listener to its middle
 const REACH := 1.5  # its radius as the mesh is made
@@ -11,6 +12,8 @@ const MOST := 3.3
 
 var _radius := 1.0
 var _place := Vector3(0, 0, -FAR)
+var _room := 1.0  # the music widens and narrows it on top of the hands
+var _burst := 0.0  # how far drops have pushed it from one shape to the other
 var _turning := Vector3.ZERO  # with the hands, radians per second
 
 
@@ -21,7 +24,7 @@ func ahead() -> Dictionary:
 
 func build() -> void:
 	settles = 1.2
-	lasting = ["_radius", "_place"]
+	lasting = ["_radius", "_place", "_room", "_burst"]
 	pinned = mesh(once("paths", _attractor_mesh), "attractor")
 	_put()
 	mats[0].set_shader_parameter("thin", 0.55 if rich else 1.0)
@@ -42,8 +45,12 @@ func _aims() -> float:
 	return smoothstep(0.15, 0.35, Vector2(middle.x, middle.z).length())
 
 
-func step(_delta: float) -> void:
-	var cycle := pingpong(Audio.phase * 0.045, 1.0)
+func step(delta: float) -> void:
+	var goal := lerpf(0.78, 1.26, Audio.wide) * (1.0 - 0.24 * Audio.tension) * (1.0 + 0.18 * Audio.drop)
+	goal = minf(goal, 1.28)  # not into the listener's face
+	_room = lerpf(_room, goal, 1.0 - exp(-delta / 0.35))
+	_burst = fmod(_burst + delta * Audio.drop * 0.3, 2.0)
+	var cycle := pingpong(Audio.phase * 0.045 + _burst, 1.0)
 	mats[0].set_shader_parameter("morph", clampf(cycle * 1.8 - 0.4, 0.0, 1.0))
 
 
@@ -54,7 +61,7 @@ func turned(delta: float) -> void:
 
 
 func _put() -> void:
-	pinned.transform = Transform3D(grab.scaled(Vector3.ONE * _radius / REACH), _place)
+	pinned.transform = Transform3D(grab.scaled(Vector3.ONE * _radius * _room / REACH), _place)
 
 
 func _attractor_mesh() -> ArrayMesh:

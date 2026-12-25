@@ -1,0 +1,192 @@
+extends SceneTree
+## See tools/scoretest.sh. The piece: eight seconds of dry, dark beat, eight seconds of break
+## with a wide, bright pad, and the beat again, louder.
+
+const RATE := 48000.0
+const GAP := 0.5
+const BREAK := 8.0
+const DROP := 16.0
+const LONG := 25.0
+
+var kicks: Array[float] = []
+var snares: Array[float] = []
+var hats: Array[float] = []
+var bad := 0
+var audio: Node
+
+
+func expect(what: String, good: bool) -> void:
+	print("SCORETEST %s: %s" % ["ok" if good else "FEHLER", what])
+	bad += int(not good)
+
+
+func _init() -> void:
+	for n in int(LONG / GAP) - 1:
+		var t := 0.02 + n * GAP
+		if t < BREAK or t > DROP:
+			kicks.append(t)
+			hats.append(t + GAP * 0.5)
+			if n % 2 == 1:
+				snares.append(t)
+	match OS.get_environment("PART"):
+		"paper": _paper()
+		"net": _heard.call_deferred(true)
+		"file": _heard.call_deferred(false)
+
+
+func _make() -> PackedVector2Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var out := PackedVector2Array()
+	out.resize(int(LONG * RATE))
+	var add := func(times: Array[float], seconds: float, sound: Callable) -> void:
+		for t in times:
+			for i in int(seconds * RATE):
+				out[int(t * RATE) + i] += Vector2.ONE * sound.call(i / RATE)
+	add.call(kicks, 0.25, func(x: float) -> float:
+		return 0.7 * exp(-x * 14.0) * sin(TAU * (48.0 * x + 5.0 * (1.0 - exp(-x * 35.0)))) + 0.1 * exp(-x * 300.0) * rng.randf_range(-1, 1))
+	add.call(snares, 0.2, func(x: float) -> float:
+		return 0.28 * exp(-x * 18.0) * rng.randf_range(-1, 1) + 0.2 * exp(-x * 25.0) * sin(TAU * 190.0 * x))
+	add.call(hats, 0.06, func(x: float) -> float: return 0.09 * exp(-x * 70.0) * rng.randf_range(-1, 1))
+	for i in range(int(BREAK * RATE), int(DROP * RATE)):
+		var x := i / RATE
+		var loud := 0.05 * minf((x - BREAK) * 3.0, 1.0) * minf((DROP - x) * 5.0, 1.0)
+		for hz: float in [220.0, 331.0, 1760.0, 2640.0, 5280.0]:
+			out[i] += Vector2(sin(TAU * hz * x), sin(TAU * hz * x + 2.0)) * loud
+	for i in out.size():
+		out[i] += Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.0004
+	return out
+
+
+func _paper() -> void:
+	var piece := _make()
+	var bytes := PackedByteArray()
+	bytes.resize(piece.size() * 4)
+	for i in piece.size():
+		bytes.encode_s16(i * 4, int(clampf(piece[i].x, -1, 1) * 32767))
+		bytes.encode_s16(i * 4 + 2, int(clampf(piece[i].y, -1, 1) * 32767))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.stereo = true
+	wav.mix_rate = int(RATE)
+	wav.data = bytes
+	wav.save_to_wav(OS.get_environment("PIECE"))
+	var score := Score.new()
+	score.threaded = false
+	score.begin()
+	var t0 := Time.get_ticks_usec()
+	for a in range(0, piece.size(), 8192):
+		score.feed(piece.slice(a, a + 8192))
+		score.work(0.0, RATE, 10.0)
+	expect("Rechenzeit %.0f ms je Sekunde Musik" % ((Time.get_ticks_usec() - t0) / 1000.0 / LONG), true)
+	for kind: Array in [["Bassdrum", Score.KICK, kicks], ["Snare", Score.SNARE, snares], ["Hi-Hat", Score.HAT, hats]]:
+		var got: Array[float] = []
+		for e in score.events:
+			if int(e.y) == kind[1]:
+				got.append(e.x)
+		_compare(kind[0], kind[2].filter(func(t: float) -> bool: return t < score.until - 3.0), got, 0.02)
+	var turns := score.events.filter(func(e: Vector3) -> bool: return e.y >= Score.PAD)
+	expect("Fläche ab %.0f s und Drop bei %.0f s erkannt: %s" % [BREAK, DROP, turns], turns.size() == 2
+		and int(turns[0].y) == Score.PAD and absf(turns[0].x - BREAK) < 0.4 and int(turns[1].y) == Score.DROP and absf(turns[1].x - DROP) < 0.15)
+	quit(mini(bad, 1))
+
+
+func _compare(what: String, truth: Array, got: Array[float], tolerance: float) -> void:
+	var hit := 0
+	var off := 0.0
+	var worst := 0.0
+	for t: float in truth:
+		var best := 9.0
+		for g in got:
+			best = g - t if absf(g - t) < absf(best) else best
+		if absf(best) <= tolerance:
+			hit += 1
+			off += best * 1000.0
+			worst = maxf(worst, absf(best) * 1000.0)
+	expect("%s: %d von %d getroffen, %d gemeldet, im Mittel %+.0f ms, höchstens %.0f ms daneben" % [what, hit, truth.size(), got.size(), off / maxi(hit, 1), worst],
+		hit >= truth.size() - 1 and got.size() <= truth.size() * (1.35 if what != "Hi-Hat" else 2.2))
+
+
+## The place moves in steps, and the silent sound card runs a little slow: a line through half a
+## second on both sides tells what was heard at that moment.
+func _place(places: PackedVector2Array, wall: float) -> float:
+	var mean := Vector2.ZERO
+	var near := PackedVector2Array()
+	for p in places:
+		if absf(p.x - wall) < 0.5:
+			near.append(p)
+			mean += p
+	mean /= maxi(near.size(), 1)
+	var up := 0.0
+	var along := 1e-9
+	for p in near:
+		up += (p.x - mean.x) * (p.y - mean.y)
+		along += (p.x - mean.x) * (p.x - mean.x)
+	return mean.y + (wall - mean.x) * up / along
+
+
+## Plays it, and notes when each value jumps.
+func _heard(from_net: bool) -> void:
+	audio = root.get_node("Audio")
+	Engine.max_fps = 90
+	await process_frame
+	var path := OS.get_environment("SITE") + "/piece.wav" if from_net else OS.get_environment("PIECE")
+	var t0 := Time.get_ticks_msec()
+	if from_net:
+		audio.play_net(path, LONG)
+	else:
+		audio.tracks.assign([path])
+		audio.play_index(0)
+	var before := [0.0, 0.0, 0.0]
+	var got: Array = [[] as Array[float], [] as Array[float], [] as Array[float]]
+	var said := {}
+	var began := -1.0
+	var known := INF
+	var slowest := 0.0
+	var last := Time.get_ticks_usec()
+	var places := PackedVector2Array()  # clock on the wall, place in the piece
+	while Time.get_ticks_msec() - t0 < LONG * 1000.0 - 500.0 and not said.has(23.0):
+		await process_frame
+		slowest = maxf(slowest, (Time.get_ticks_usec() - last) / 1000.0)
+		last = Time.get_ticks_usec()
+		var now: float = audio.net.position() if from_net else audio._fed
+		if now > 0.0 and began < 0.0:
+			began = (Time.get_ticks_msec() - t0) / 1000.0
+		var wall := (Time.get_ticks_usec() - t0 * 1000) / 1e6
+		if now > 0.0:
+			places.append(Vector2(wall, now))
+		var values := [audio.kick, audio.snare, audio.hat]
+		for k in 3:
+			if values[k] > before[k] + 0.2:
+				got[k].append(wall)
+			before[k] = values[k]
+		if now > 2.0 and now < 3.0:
+			known = minf(known, audio.score.until - now)
+		for t: float in [7.0, 12.0, 15.8, 16.4, 23.0]:
+			if now >= t and not said.has(t):
+				said[t] = {"wide": audio.wide, "bright": audio.bright, "tension": audio.tension, "drop": audio.drop,
+					"pad": audio.pad, "beat": 60.0 / audio.clock.period, "sure": audio.clock.confidence}
+	for list: Array[float] in got:
+		for i in list.size():
+			list[i] = _place(places, list[i])
+	var name := "Netz" if from_net else "Datei"
+	expect("%s: Ton nach %.2f s, %.1f s vorausgehört, längstes Bild %.0f ms" % [name, began, known, slowest], began < 1.5 and (known > 10.0 or not from_net))
+	var kinds := [["Bassdrum", kicks], ["Snare", snares], ["Hi-Hat", hats]]
+	for k in 3:
+		if from_net:
+			_compare(kinds[k][0], kinds[k][1].filter(func(t: float) -> bool: return t > 0.3 and t < LONG - 2.0), got[k], 0.035)
+		elif k == 0:  # nobody looks ahead: seen when it is there
+			_compare(kinds[k][0], kinds[k][1].filter(func(t: float) -> bool: return t > 1.0 and t < LONG - 2.0), got[k], 0.09)
+	var a: Dictionary = said[7.0]
+	var b: Dictionary = said[12.0]
+	var c: Dictionary = said[23.0]
+	expect("Takt %.0f/min (%.2f)" % [a.beat, a.sure], absf(a.beat - 60.0 / GAP) < 2.0 and a.sure > 0.5)
+	expect("Weite %.2f, in der Fläche %.2f, danach %.2f" % [a.wide, b.wide, c.wide], b.wide > a.wide + 0.2 and b.wide > c.wide + 0.2)
+	expect("Helligkeit %.2f, in der Fläche %.2f, danach %.2f" % [a.bright, b.bright, c.bright], b.bright > a.bright + 0.15 and b.bright > c.bright + 0.15)
+	if from_net:
+		expect("Spannung mitten in der Pause %.2f, kurz vor dem Drop %.2f, danach %.2f; Drop %.2f; Fläche %.2f" % [b.tension, said[15.8].tension, said[16.4].tension, said[16.4].drop, b.pad],
+			b.tension > 0.05 and said[15.8].tension > 0.7 and said[16.4].tension < 0.25 and said[16.4].drop > 0.5 and b.pad > 0.1)
+	audio.player.stop()
+	audio.net.close()
+	await process_frame
+	quit(mini(bad, 1))

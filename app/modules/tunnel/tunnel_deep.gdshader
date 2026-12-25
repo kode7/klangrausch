@@ -15,6 +15,8 @@ uniform float steps = 54.0;
 uniform float roll = 0.0;  // turned by a hand
 uniform float coil = 0.0;  // and wound up by the swing of it, radians per metre
 uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
+uniform float room = 1.0;  // how wide it is
+uniform vec2 ripple = vec2(0.0);  // the wave of the last snare: how far it has come, how high it is
 const float even_out = 0.88;  // with less, the patterns flash as they rush by
 const float W = 0.006135923;  // TAU / 1024
 const float R = 2.75;
@@ -51,7 +53,7 @@ vec3 yarn(float k) {
 const int FRET[8] = { 0, 255, 129, 189, 165, 180, 132, 252 };
 float knot(vec2 c) { ivec2 i = ivec2(mod(c, 8.0)); return float((FRET[i.y] >> (7 - i.x)) & 1); }
 // 0 in the darkest stretches, 1 in the brightest.
-float day(float s) { return smoothstep(0.18, 0.82, 0.5 + 0.34 * sin(s * W * 8.0) + 0.16 * sin(s * W * 19.0 + 1.0)); }
+float day(float s) { return smoothstep(0.18, 0.82, 0.5 + 0.34 * sin(s * W * 8.0) + 0.16 * sin(s * W * 19.0 + 1.0) + 0.5 * (a_bright - 0.5)); }
 
 vec3 zones(float s) {
 	float z = fract(s / 256.0) * 3.0;
@@ -134,12 +136,14 @@ vec4 wall(vec2 q, float s, float dist, float fine) {
 	}
 	float song = textureLod(history, vec2(abs(round_it) / PI * 0.86 + 0.02, clamp(dist / 48.0, 0.0, 0.98)), 0.0).r;
 	o.x += song * song * 0.7;
+	o.x *= 1.0 + 0.16 * a_kick * smoothstep(20.0, 4.0, dist);
+	o.x += 0.34 * ripple.y * bump((dist - ripple.x) * 0.7);
 	o.y *= (0.35 + 0.9 * spec_calm(abs(round_it) / PI * 0.8)) * smoothstep(44.0, 15.0, dist);
 	return o;
 }
 float gap(vec3 p, float fine) {
 	vec2 q = p.xy - centre_at(p.z);
-	return R - length(q) - wall(q, travel - p.z, abs(p.z), fine).x;
+	return (R - wall(q, travel - p.z, abs(p.z), fine).x) * room - length(q);
 }
 void fragment() {
 	if (gone(WHERE)) discard;
@@ -177,10 +181,10 @@ void fragment() {
 	c += mix(hue(tone + 0.5 * w.x), vec3(1.0), 0.15) * w.y * mix(1.35, 0.25, light);
 	// Waves of light overtake the listener and race ahead.
 	float wave = fract(s / 64.0 - clock * 0.16);
-	c += other * (bump((wave - 0.5) * 9.0) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
+	c += other * (bump((wave - 0.5) * 9.0) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm + 0.5 * a_pad) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
 	// Close walls rush by: soften them with speed, as motion blur would.
 	// This is also what keeps the flight below three flashes a second (tools/flash.sh).
-	float reach = 2.5 + calm_speed * 2.2;
+	float reach = (2.5 + calm_speed * 2.2) * max(room, 1.0) * (1.0 + 0.4 * max(a_bright - 0.5, 0.0));
 	float rush = smoothstep(reach * 1.5, reach * 0.5, t) * smoothstep(0.5, 2.0, calm_speed);
 	// Colour may race past, brightness may not: form shows as hue, at even luminance.
 	c = mix(c, mix(hue(tone + n.x * 0.22 + n.y * 0.16 + w.x * 0.55), paint, 0.75) * (0.30 + 1.0 * open), rush * 0.45);
@@ -190,13 +194,13 @@ void fragment() {
 	c += mix(hue(tone + 0.5 * w.x + 0.3), vec3(1.0), 0.1) * w.y * rush * (1.0 - light) * 0.5;
 	c *= mix(1.0, 1.0 - 0.6 * clamp(w.y, 0.0, 1.0), rush * light);
 	vec3 far = hue(clock * 0.013 + (travel + 40.0) * W * 6.0 / TAU + 0.16);
-	c = mix(c, far * (0.32 + 0.25 * a_calm) * mix(0.10, 1.25, day(travel + 34.0)), 1.0 - exp(-t * t * 0.0011));
+	c = mix(c, far * (0.32 + 0.25 * a_calm) * mix(0.10, 1.25, day(travel + 34.0)), 1.0 - exp(-t * t * 0.0011 / room));
 
 	// Sparks float in the open space and stretch with speed.
 	float side = max(length(rd.xy), 0.04);
 	float rare = 0.55 - 0.5 * min(a_lamp0.w + a_lamp1.w, 1.0);  // a trigger lets more of them in
 	for (float j = 0.0; j < 4.0; j++) {
-		float rs = 0.75 + 0.38 * j, ts = rs / side;
+		float rs = (0.75 + 0.38 * j) * room, ts = rs / side;
 		for (int k = 0; k < 2; k++) {
 			vec3 b = eye + rd * ts;
 			ts += (rs - length(b.xy - centre_at(b.z))) / side;
@@ -210,8 +214,9 @@ void fragment() {
 		if (hs < rare) continue;
 		f -= (vec2(fract(hs * 57.0), fract(hs * 131.0)) - 0.5) * 0.6;
 		f *= vec2(rs * TAU / 14.0, 2.0 / (1.0 + speed * 0.35));
-		float size = 0.007 + 0.0012 * ts;
+		float size = (0.007 + 0.0012 * ts) * (1.0 + 0.5 * a_hat);
 		c += mix(other, vec3(1.0), 0.5) * exp(-dot(f, f) / (size * size)) * 0.9 * smoothstep(34.0, 14.0, ts) * smoothstep(rare, rare + 0.06, hs);
 	}
+	c = attuned(c);
 	ALBEDO = display(c / (1.0 + c * 0.38) * 0.95 * share_of(WHERE, glowing(c)));
 }

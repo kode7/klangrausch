@@ -4,10 +4,10 @@ layout(local_size_x = 64, local_size_y = 4) in;
 layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 a;      // dt, time, beat, energy
 	vec4 b;      // bass, mid, treble, frame
-	vec4 c;      // spiral wave angle
+	vec4 c;      // spiral wave angle, light of the shocks, how quickly stars change their light
 	vec4 bp;     // companion position
 	vec4 bv;     // companion velocity
-	vec4 sh[4];  // shock radius, strength
+	vec4 sh[4];  // shock radius, strength, 1 if it comes from the companion
 	vec4 band[16];
 	vec4 hand[8];
 } u;
@@ -112,7 +112,7 @@ void main() {
 		}
 		float hit = 0.0;
 		for (int i = 0; i < 4; i++) {
-			float x = (length(p.xyz) - u.sh[i].x) / 0.16;
+			float x = (length(p.xyz - u.bp.xyz * u.sh[i].z) - u.sh[i].x) / 0.16;
 			float w = exp(-x * x) * u.sh[i].y;
 			hit += w;
 			g += vec3(er.x, 1.4 * sin(psi * 1.5 + float(i)), er.y) * w * 0.55;
@@ -129,11 +129,11 @@ void main() {
 		float lum = kind < 0.5 ? 0.30 : (kind < 0.72 ? 0.15 + 2.2 * crest * smoothstep(0.35, 0.7, cloud) : 3.4 * crest * pow(smoothstep(0.42, 0.78, cloud), 2.0) + 0.05);
 		if (bulge) lum = 0.55 + 0.9 * u.b.x;
 		else lum *= (1.0 - 0.85 * dust) * (0.45 + 1.7 * band(clamp(r / 3.2, 0.0, 0.99)));
-		lum += hit * (bulge ? 0.3 : 1.0);
+		lum += hit * (bulge ? 0.3 : 1.0) * u.c.y;
 		// Star density climbs steeply inwards; without this the core burns out to white.
 		float near_core = min(length(p.xyz), length(p.xyz - u.bp.xyz) * 1.6);
 		lum *= mix(0.035, 1.0, smoothstep(0.05, 1.5, near_core));
-		v.w = mix(v.w, lum, 1.0 - exp(-u.a.x * 3.0));
+		v.w = mix(v.w, lum, 1.0 - exp(-u.a.x * 3.0 * u.c.z));
 	}
 	imageStore(pos, at, p);
 	imageStore(vel, at, v);

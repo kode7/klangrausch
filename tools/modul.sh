@@ -90,6 +90,10 @@ test)
     moved=$(KR_BODY=1 tools/flash.sh "$id" 128); echo "== mit bewegtem Körper"; grep -E "Blitze|UNGÜLTIG|ABGEBROCHEN" <<<"$moved"
     [ "$(grep -c " ok$" <<<"$moved")" = 1 ] || fail "Mit bewegtem Körper blitzt es. Verknüpfungen, die heller oder dunkler machen, brauchen .light()."
   fi
+  if grep -qE "a_(kick|snare|hat|pad|tension|drop|wide|bright)|attuned\(|Audio\.(kick|snare|hat|pad|tension|drop|wide|bright)" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null; then  # a drop and a full change of mood every six seconds
+    shown=$(KR_SHOW=1 tools/flash.sh "$id" 90 128); echo "== mit Drops und wechselnder Stimmung"; grep -E "Blitze|UNGÜLTIG|ABGEBROCHEN" <<<"$shown"
+    [ "$(grep -c " ok$" <<<"$shown")" = 2 ] || fail "Mit Drops und wechselnder Stimmung blitzt es: weniger Weite oder schwächere Wellen."
+  fi
   [ "$(grep -c " ok$" <<<"$flashes")" = 3 ] || fail "Blitztest bei 90, 128 oder 174 BPM nicht bestanden."
   [ -f "$M/preview.png" ] || picture voll
   echo "Bilder: shots/$id/"; [ $bad = 0 ] && echo "ALLES OK: $id $(version)"; exit $bad ;;

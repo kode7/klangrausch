@@ -1,12 +1,12 @@
 {
 	"id": "strange-attractor",
 	"name": "Strange Attractor",
-	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen.",
+	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen. Weite Klänge lassen ihn wachsen, vor einem Drop zieht er sich zusammen.",
 	"author": "kode7",
-	"version": "1.2.0",
+	"version": "1.3.0",
 	"published": "2026-12-25",
 	"expires": null,
-	"api": 2,
+	"api": 3,
 	"engine": "4.8",
 	"needs": []
 }

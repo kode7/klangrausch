@@ -1,6 +1,7 @@
 extends Visual
 ## A flight through a tunnel whose walls carry the last seconds of the music. Whoever leans to
-## a side, ducks or stretches flies into a bend that way.
+## a side, ducks or stretches flies into a bend that way. Open sounds widen it, dry ones close in,
+## and before a drop it holds its breath.
 
 var _travel := float(OS.get_environment("KR_TRAVEL"))
 var _pace := 2.0
@@ -10,10 +11,14 @@ var _usual_loud := 0.3
 var _clock := 0.0
 var _roll := 0.0
 var _slack := 0.0  # the far end follows the roll later
+var _room := 1.0  # how wide it is
+var _ripple := 9.0  # seconds since the last snare, whose wave runs along the walls
+var _hard := 0.0  # and how hard that was
+var _snare := 0.0
 
 
 func build() -> void:
-	lasting = ["_travel", "_pace", "_calm_pace", "_now_loud", "_usual_loud", "_clock"]
+	lasting = ["_travel", "_pace", "_calm_pace", "_now_loud", "_usual_loud", "_clock", "_room"]
 	if rich:
 		sharpness = 0.7
 		mesh(ball(40.0), "tunnel_deep").get_surface_override_material(0) \
@@ -28,12 +33,21 @@ func build() -> void:
 ## Flight speed follows how the music compares with its own last seconds: breakdowns
 ## drift, drops surge, and every kick gives a small push.
 func step(delta: float) -> void:
+	var goal_room := lerpf(0.78, 1.42, Audio.wide) * (1.0 - 0.2 * Audio.tension) * (1.0 + 0.15 * Audio.drop)
+	_room = lerpf(_room, goal_room, 1.0 - exp(-delta / 0.35))
+	mats[0].set_shader_parameter("room", clampf(_room, 0.7, 1.6))
 	if not rich:
 		return
+	_ripple += delta
+	if Audio.snare > _snare + 0.2:
+		_ripple = 0.0
+		_hard = Audio.snare
+	_snare = Audio.snare
+	mats[0].set_shader_parameter("ripple", Vector2(_ripple * 22.0, _hard * exp(-_ripple * 1.8)))
 	_now_loud = lerpf(_now_loud, Audio.energy, 1.0 - exp(-delta / 0.25))
 	_usual_loud = lerpf(_usual_loud, Audio.energy, 1.0 - exp(-delta / 9.0))
 	var drive := clampf(_now_loud + (_now_loud / maxf(_usual_loud, 0.06) - 1.0) * 0.5, 0.0, 1.2)
-	var goal := 0.7 + 4.0 * pow(drive, 1.4)
+	var goal := minf((0.7 + 4.0 * pow(drive, 1.4)) * (1.0 - 0.6 * Audio.tension) + 2.0 * Audio.drop, 6.0)
 	_pace = lerpf(_pace, goal, 1.0 - exp(-delta / (0.45 if goal > _pace else 0.9)))
 	_travel = fposmod(_travel + delta * _pace * lerpf(1.0, Audio.surge, 0.7), 1024.0)
 	_calm_pace = lerpf(_calm_pace, _pace, 1.0 - exp(-delta / 0.8))

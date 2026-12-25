@@ -112,6 +112,8 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt, die App spielt ab und hört dabei selbst mit. So bleiben Bild und Takt zusammen.
 
 - `app/scripts/net_player.gd`: spielt ab, während noch geladen wird, und verbindet nach einem Abriss neu
+- `app/scripts/score.gd`: schreibt mit, was gleich zu hören ist: Bassdrum, Snare, Hi-Hat, einsetzende Flächen, Drops, dazu Weite und Helligkeit des Klangs. Titel von Audius sind dafür bis zu 30 Sekunden im Voraus geladen, beim Radio ist es oft weniger als eine. `beat_clock.gd` zählt damit den Takt mit, `audio.gd` gibt alles an die Visuals. `tools/scoretest.sh` prüft es mit einem künstlichen Stück
+- Tunnel, Partikelgalaxie und Strange Attractor nutzen das bisher: Weite Klänge öffnen den Raum, helle hellen die Farben auf, dunkle dämpfen sie, und vor einem Drop zieht sich alles zusammen
 - `app/scripts/radio.gd`: die Sender. `tools/radiotest.sh` spielt jeden kurz und stumm an
 
 **Quest ohne PC:** Dort gibt es kein ffmpeg, also stattdessen eigene Titel (MP3, OGG, WAV) im Ordner `Music`:

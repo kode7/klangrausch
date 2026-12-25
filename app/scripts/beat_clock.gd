@@ -1,7 +1,8 @@
 class_name BeatClock
 extends RefCounted
-## Counts along with the music: finds the tempo in the last eight seconds and predicts
-## the next beat, so motion lands on it instead of trailing behind a detected kick.
+## Counts along with the music: finds the tempo in the eight seconds around now and predicts
+## the next beat, so motion lands on it instead of trailing behind a detected kick. If the
+## score does not reach that far ahead, the last eight seconds have to do.
 
 const HOPS := 100.0  # envelope values per second
 const KEEP := 800
@@ -13,84 +14,42 @@ var period := 0.5  # seconds per beat
 var lead := 0.0  # seconds; positive moves everything earlier
 var threaded := true
 
-var _env := PackedFloat32Array()
-var _hops := 0
-var _low1 := 0.0
-var _low2 := 0.0
-var _sum := 0.0
-var _filled := 0
-var _peak := 1e-6
-var _last_log := 0.0
-var _heard := 0.0  # seconds of audio received
-var _time := 0.0  # the same, but running smoothly between chunks
+var time := 0.0  # the place in the track that is being heard, running smoothly
 var _next_job := 0.0
 var _task := -1
 var _result := {}
-var _origin := 0.0  # audio time of one beat
+var _start := 0.0  # where the score begins that is being worked on
+var _origin := 0.0  # place of one beat in the track
 var _found := false
 var _misses := 0
 
 
-func feed(samples: PackedFloat32Array, rate: float) -> void:
-	var k := 1.0 - exp(-TAU * 130.0 / rate)
-	var hop := int(rate / HOPS)
-	var low1 := _low1
-	var low2 := _low2
-	var sum := _sum
-	var filled := _filled
-	for s in samples:
-		low1 += (s - low1) * k
-		low2 += (low1 - low2) * k
-		sum += low2 * low2
-		filled += 1
-		if filled == hop:
-			_push(sum / hop)
-			sum = 0.0
-			filled = 0
-	if not is_finite(low1 + low2 + sum):  # a broken sample must not stay in the filter
-		low1 = 0.0
-		low2 = 0.0
-		sum = 0.0
-		_peak = 1e-6
-		_last_log = 0.0
-		_env.clear()
-	_low1 = low1
-	_low2 = low2
-	_sum = sum
-	_filled = filled
-	_heard += samples.size() / rate
-
-
-func _push(power: float) -> void:
-	_peak = maxf(_peak * 0.9985, maxf(power, 1e-7))
-	var now := log(power / _peak + 0.02)
-	_env.append(maxf(now - _last_log, 0.0))
-	_last_log = lerpf(_last_log, now, 0.6)
-	_hops += 1
-	if _env.size() > KEEP + 200:
-		_env = _env.slice(_env.size() - KEEP)
-
-
-func advance(delta: float) -> void:
-	_time += delta
-	var off := _heard - _time
-	_time = _heard if absf(off) > 0.25 else _time + off * minf(delta * 3.0, 1.0)
+## `heard` is the place in the track that is being heard; it may move in steps.
+func advance(delta: float, heard: float, score: Score) -> void:
+	time += delta
+	var off := heard - time
+	time = heard if absf(off) > 0.25 else time + off * minf(delta * 3.0, 1.0)
 	_next_job -= delta
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		finish()
-	if _task < 0 and _next_job <= 0.0 and _env.size() >= 300:
-		_next_job = 0.5
-		var part := _env.slice(maxi(_env.size() - KEEP, 0))
-		var job := _analyse.bind(part, _hops, period * HOPS if _found else 0.0)
-		if threaded:
-			_task = WorkerThreadPool.add_task(job)
-		else:
-			job.call()
-			_apply()
+	if _task < 0 and _next_job <= 0.0:
+		var now := int((time - score.start) * HOPS)
+		var to := mini(score.first + score.low.size(), now + KEEP / 2)
+		var from := maxi(to - KEEP, score.first)
+		if to - from >= 300:
+			_next_job = 0.5
+			_start = score.start
+			var job := _analyse.bind(score.low.slice(from - score.first, to - score.first), from,
+				clampi(now - from, 0, to - from - 1), period * HOPS if _found else 0.0)
+			if threaded:
+				_task = WorkerThreadPool.add_task(job)
+			else:
+				job.call()
+				_apply()
 	# Follow the measured grid by running a little faster or slower, never backwards.
 	var step := delta / period
 	if _found:
-		var goal := (_time + lead + ATTACK - _origin) / period
+		var goal := (time + lead + ATTACK - _origin) / period
 		var err := wrapf(goal - position - step, -0.5, 0.5)
 		step += clampf(err * minf(delta * 6.0, 1.0), -step * 0.6, step * 1.5)
 	position += step
@@ -105,8 +64,8 @@ func finish() -> void:
 
 func reset() -> void:
 	finish()
-	_env.clear()
 	_found = false
+	_next_job = 0.0
 	confidence = 0.0
 
 
@@ -122,11 +81,29 @@ func _apply() -> void:
 	_misses = 0
 	_found = true
 	period = _result.period / HOPS
-	_origin = _result.beat / HOPS
+	_origin = _start + _result.beat / HOPS
 
 
-## Runs on a worker thread; touches nothing but its arguments and _result.
-func _analyse(env: PackedFloat32Array, end: int, old: float) -> void:
+## How suddenly the lows get louder, for each hop.
+static func attacks(power: PackedFloat32Array) -> PackedFloat32Array:
+	var env := PackedFloat32Array()
+	env.resize(power.size())
+	var peak := 1e-7
+	for i in mini(200, power.size()):
+		peak = maxf(peak, power[i])
+	var last := 0.0
+	for i in power.size():
+		peak = maxf(peak * 0.9985, maxf(power[i], 1e-7))
+		var now := log(power[i] / peak + 0.02)
+		env[i] = maxf(now - last, 0.0) if i > 0 else 0.0
+		last = lerpf(last, now, 0.6) if i > 0 else now
+	return env
+
+
+## Runs on a worker thread; touches nothing but its arguments and _result. `begin` is the hop
+## of the first value, `now` the one that is being heard: there the grid has to fit best.
+func _analyse(power: PackedFloat32Array, begin: int, now: int, old: float) -> void:
+	var env := attacks(power)
 	var n := env.size()
 	var x := PackedFloat32Array()
 	x.resize(n)
@@ -172,29 +149,31 @@ func _analyse(env: PackedFloat32Array, end: int, old: float) -> void:
 				near = old * (1.0 + i * 0.002)
 		if near_top > top * 0.8:
 			best = near
-	var off := 0.0
+	var weighed := PackedFloat32Array()
+	weighed.resize(n)
+	for i in n:
+		weighed[i] = x[i] * pow(0.93, absf(i - now) / best)
+	var beat := 0.0
 	var hit := -1e9
 	var o := 0.0
 	while o < best:
 		var s := 0.0
-		var at := n - 1 - o
-		var w := 1.0
-		while at >= 1.0:
+		var at := fposmod(now - o, best)
+		while at < n - 1.0:
 			var i := int(at)
-			s += w * lerpf(x[i], x[mini(i + 1, n - 1)], at - i)
-			at -= best
-			w *= 0.93
+			s += lerpf(weighed[i], weighed[i + 1], at - i)
+			at += best
 		if s > hit:
 			hit = s
-			off = o
+			beat = now - o
 		o += 0.5
 	# How much of all attack sits on the grid, compared with chance.
 	var on := 0.0
 	var all := 1e-6
 	for i in n:
 		all += env[i]
-		if absf(wrapf(n - 1 - off - i, -best * 0.5, best * 0.5)) <= 4.0:
+		if absf(wrapf(beat - i, -best * 0.5, best * 0.5)) <= 4.0:
 			on += env[i]
 	var chance := 9.0 / best
-	_result = {"period": best, "beat": end - 1 - off,
+	_result = {"period": best, "beat": begin + beat,
 		"sure": clampf((on / all - chance) / (1.0 - chance) * 2.2, 0.0, 1.0) if mean > 0.003 else 0.0}

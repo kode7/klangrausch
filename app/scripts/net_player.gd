@@ -5,6 +5,8 @@ extends AudioStreamPlayer
 ## minute is kept in memory, so that a slow server is not heard. Nothing is written to disk.
 
 signal ended(well: bool)  # over; `well` is false when not a single sound arrived
+signal begun(at: float)  # another sound, from this second on
+signal decoded(frames: PackedVector2Array)  # arrived, long before it is heard; one part follows the other
 signal told(line: String)  # what ffmpeg says, such as the song a station is playing
 
 const PROGRAMS: Array[String] = ["/usr/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
@@ -72,6 +74,7 @@ func open(url: String, length: float, from := 0.0) -> void:
 	play()
 	_out = get_stream_playback()
 	_room = _out.get_frames_available()
+	begun.emit(from)
 	_connect(from)
 
 
@@ -99,6 +102,11 @@ func toggle() -> void:
 ## Seconds of the file that have been heard.
 func position() -> float:
 	return maxf(_loaded() - _queued(), 0.0) if is_open() else 0.0
+
+
+## Seconds that have arrived and are still to be heard.
+func ahead() -> float:
+	return _seconds(_stored) + _queued() if is_open() else 0.0
 
 
 func _connect(from: float) -> void:
@@ -181,6 +189,7 @@ func _fetch() -> int:
 	if whole > 0:
 		_store.append(part.slice(0, whole))
 		_stored += whole
+		decoded.emit(_store[-1].to_vector2_array())
 	_since += got
 	if _seconds(_since) > 5.0:
 		_tries = 0

@@ -1,5 +1,7 @@
 extends Node
 ## Plays local music and turns whichever source is active into shader inputs.
+## Music from the net arrives long before it is heard, and is written down in the meantime
+## (score.gd). Drums then land exactly, and the visuals know of a drop before it falls.
 ## Sources: LOCAL (the bus "Music": files, Audius, radio) and SYNTH (screenshots).
 
 signal track_changed(title: String)
@@ -29,6 +31,17 @@ var beat_count := 0
 var phase := 0.0
 static var _told := {}
 var clock := BeatClock.new()
+var score := Score.new()
+# Strokes: 1 when struck hard, gone within a few tenths of a second. For motion, not for light.
+var kick := 0.0
+var snare := 0.0
+var hat := 0.0
+# What lasts for seconds, all 0..1
+var pad := 0.0  # a pad has just set in
+var tension := 0.0  # rises while a drop is coming, only with music that is known ahead
+var drop := 0.0  # 1 when everything breaks loose, gone after some seconds
+var wide := 0.5  # tight and dry .. open and spacious
+var bright := 0.5  # dark .. bright
 var surge := 1.0  # speed factor: races on the beat, rests before the next; averages 1
 var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
@@ -48,6 +61,12 @@ var _slow_bands := PackedFloat32Array()
 var calm := 0.0  # slow bass
 var _synth_gap := 60.0 / (float(OS.get_environment("KR_BPM")) if OS.has_environment("KR_BPM") else 120.0)
 var _synth_t := 0.0
+var _fed := 0.0  # seconds that went through the bus since the track began
+var _seen := 0.0  # strokes up to here have been shown
+var _pad_goal := 0.0
+var _usual := Vector3(0.5, 0.5, -20.0)  # width, brightness and loudness of this track so far
+var _judged := 0.0  # seconds it was listened to for that
+var _groups := [[0, 7, 0.05, 0.0, 0.02, 0.0], [30, 46, 0.03, 0.0, 0.02, 0.0], [54, 64, 0.02, 0.0, 0.02, 0.0]]  # bands, least rise, slow, usual rise, rest
 
 
 func _ready() -> void:
@@ -76,6 +95,8 @@ func _ready() -> void:
 			next(1))
 	net.bus = "Music"
 	add_child(net)
+	net.begun.connect(_begin)
+	net.decoded.connect(score.feed)
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
@@ -131,6 +152,7 @@ func play_index(i: int) -> bool:
 		return false
 	source = Source.LOCAL
 	net.close()
+	_begin()
 	current = i
 	player.stream = stream
 	player.stream_paused = false
@@ -144,6 +166,7 @@ func play_opening(stream: AudioStream) -> void:
 	_opening = true
 	source = Source.LOCAL
 	current = -1
+	_begin()
 	player.stream = stream
 	player.play()
 
@@ -182,6 +205,17 @@ func toggle() -> void:
 
 func _exit_tree() -> void:
 	clock.finish()
+	score.finish()
+
+
+## Another track.
+func _begin(at := 0.0) -> void:
+	score.begin(at)
+	clock.reset()
+	clock.time = at
+	_fed = at
+	_seen = at
+	_judged = 0.0
 
 
 ## Sums that run on forever would keep a single broken number (NaN) forever, and everything
@@ -231,6 +265,7 @@ func _process(delta: float) -> void:
 	var rise := maxf(low - _low_slow, 0.0)
 	_cooldown -= delta
 	_count(delta)
+	_look_ahead(delta, target)
 	var due := rise > maxf(0.05, _rise_avg * 1.6)
 	if clock.confidence > 0.35:  # counting along beats waiting for the kick
 		due = floori(clock.position) != _ticks
@@ -256,13 +291,112 @@ func _count(delta: float) -> void:
 		if not sounding():
 			clock.reset()
 		clock.lead = offset
-		clock.advance(delta)
+		var heard := net.position() if net.is_open() else _fed
+		if sounding():
+			score.work(heard, AudioServer.get_mix_rate(), net.ahead())
+			clock.advance(delta, heard, score)
 	clock.position = sane(clock.position, 0.0, "clock.position")
 	clock.confidence = sane(clock.confidence, 0.0, "clock.confidence")
 	clock.period = maxf(sane(clock.period, 0.5, "clock.period"), 0.1)
 	var x := fposmod(clock.position, 1.0)
 	surge = lerpf(1.0, 0.35 + 0.65 * 4.0 * exp(-4.0 * x) / (1.0 - exp(-4.0)),
 		smoothstep(0.25, 0.6, clock.confidence))
+
+
+## Turns what is written down into values that rise and fall at the right moment.
+func _look_ahead(delta: float, target: PackedFloat32Array) -> void:
+	kick *= exp(-delta * 7.0)
+	snare *= exp(-delta * 9.0)
+	hat *= exp(-delta * 16.0)
+	drop *= exp(-delta / 2.5)
+	_pad_goal *= exp(-delta / 4.0)
+	var now := clock.time + offset
+	var far := score.until - now
+	var goal := 0.0
+	var mood := Vector2.ONE * 0.5
+	if source == Source.SYNTH:
+		_act()
+		return
+	if sounding():
+		if absf(now - _seen) > 0.5:
+			_seen = now
+		if far > 0.3:
+			for e in score.struck(_seen, now):
+				_strike(int(e.y), e.z)
+			for e in score.struck(_seen + 0.3, now + 0.3):
+				if int(e.y) == Score.PAD:
+					_pad_goal = e.z
+		else:
+			_strike_live(delta, target)
+		_seen = maxf(_seen, now)
+		var wait := score.coming(Score.DROP, now)
+		if wait < 8.0:
+			goal = pow(1.0 - wait / 8.0, 2.0)
+		var m := score.mood(now + 0.3, now + 3.0) if far > 1.5 else score.mood(now - 2.5, now)
+		if m.z > -52.0:
+			_judged += delta
+			_usual = _usual.lerp(m, 1.0 - exp(-delta / clampf(_judged, 0.1, 40.0)))
+			# Half of it is how the track sounds, half how this passage differs from the rest.
+			var raw := Vector2(m.x, m.y)
+			mood = raw * 0.6 + (Vector2.ONE * 0.5 + (raw - Vector2(_usual.x, _usual.y)) * 1.5) * 0.4
+			# A drop is mostly bass, which sounds dark and tight. It still has to open up first.
+			mood += Vector2.ONE * 0.4 * drop
+			mood.y += 0.15 * clampf((m.z - _usual.z) / 6.0, -1.0, 1.0)
+	pad = lerpf(pad, _pad_goal, 1.0 - exp(-delta / 0.5))
+	tension = lerpf(tension, goal, 1.0 - exp(-delta / (0.4 if goal > 0.0 else 0.15)))
+	wide = sane(lerpf(wide, clampf(mood.x, 0.0, 1.0), 1.0 - exp(-delta / 1.6)), 0.5, "wide")
+	bright = sane(lerpf(bright, clampf(mood.y, 0.0, 1.0), 1.0 - exp(-delta / 2.4)), 0.5, "bright")
+
+
+func _strike(what: int, hard: float) -> void:
+	match what:
+		Score.KICK:
+			# The bass between two beats is easily taken for a drum.
+			var beside := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period
+			kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or beside < 0.06 else 0.5))
+		Score.SNARE: snare = maxf(snare, hard)
+		Score.HAT: hat = maxf(hat, hard)
+		Score.DROP: drop = maxf(drop, hard)
+
+
+## Nothing is known ahead: a stroke is then a sudden rise in its own bands, seen when it is there.
+func _strike_live(delta: float, target: PackedFloat32Array) -> void:
+	for what in 3:
+		var g: Array = _groups[what]
+		var loud := 0.0
+		for i in range(g[0], g[1]):
+			loud += target[i] * target[i] / (g[1] - g[0])
+		var rise := maxf(loud - g[3], 0.0)
+		g[5] -= delta
+		if rise > maxf(g[2], g[4] * 1.8) and g[5] <= 0.0:
+			_strike(what, clampf(rise / maxf(g[4] * 4.0, 0.01), 0.35, 1.0))
+			g[5] = [0.26, 0.2, 0.09][what]
+		g[3] = sane(lerpf(g[3], loud, 1.0 - exp(-delta * 10.0)), 0.0, "live")
+		g[4] = sane(lerpf(g[4], rise, 1.0 - exp(-delta * 1.5)), 0.0, "live")
+
+
+## For pictures and measurements: a plain beat, and a mood from outside.
+func _act() -> void:
+	var x := _synth_t / _synth_gap
+	kick = exp(-fposmod(x, 1.0) * _synth_gap * 7.0)
+	snare = exp(-fposmod(x - 1.0, 2.0) * _synth_gap * 9.0)
+	hat = exp(-fposmod(x - 0.5, 1.0) * _synth_gap * 16.0)
+	var given := func(key: String, instead: float) -> float:
+		return float(OS.get_environment(key)) if OS.has_environment(key) else instead
+	wide = given.call("KR_WIDE", 0.5)
+	bright = given.call("KR_BRIGHT", 0.5)
+	tension = given.call("KR_TENSION", 0.0)
+	drop = given.call("KR_DROP", 0.0)
+	pad = given.call("KR_PAD", 0.0)
+	if OS.has_environment("KR_SHOW"):  # a drop every six seconds, and the mood from one end to the other
+		var t := fposmod(_synth_t, 6.0)
+		tension = pow(t / 3.0, 2.0) if t < 3.0 else exp(-(t - 3.0) * 6.7)
+		drop = exp(-(t - 3.0) / 2.5) if t >= 3.0 else 0.0
+		wide = 0.5 - 0.5 * cos(t / 6.0 * TAU)
+		bright = wide
+		pad = wide
+	for key in OS.get_environment("KR_WITHOUT").split(",", false):  # to find out which of them does what
+		set(key, 0.5 if key in ["wide", "bright"] else 0.0)
 
 
 func _publish(delta: float) -> void:
@@ -294,6 +428,14 @@ func _publish(delta: float) -> void:
 	rs.global_shader_parameter_set("a_energy", energy)
 	rs.global_shader_parameter_set("a_calm", calm)
 	rs.global_shader_parameter_set("a_phase", phase)
+	rs.global_shader_parameter_set("a_kick", kick)
+	rs.global_shader_parameter_set("a_snare", snare)
+	rs.global_shader_parameter_set("a_hat", hat)
+	rs.global_shader_parameter_set("a_pad", pad)
+	rs.global_shader_parameter_set("a_tension", tension)
+	rs.global_shader_parameter_set("a_drop", drop)
+	rs.global_shader_parameter_set("a_wide", wide)
+	rs.global_shader_parameter_set("a_bright", bright)
 
 
 func _read_local(target: PackedFloat32Array) -> void:
@@ -305,11 +447,9 @@ func _read_local(target: PackedFloat32Array) -> void:
 	_read_bands(target, _spectrum)
 	if available >= 1024:
 		var frames := _capture.get_buffer(available)
-		var mono := PackedFloat32Array()
-		mono.resize(frames.size())
-		for i in frames.size():
-			mono[i] = (frames[i].x + frames[i].y) * 0.5
-		clock.feed(mono, AudioServer.get_mix_rate())
+		if not net.is_open():
+			score.feed(frames)
+			_fed += frames.size() / AudioServer.get_mix_rate()
 		var start := frames.size() - 1024
 		for i in WAVE:
 			var f := frames[start + i * 8]

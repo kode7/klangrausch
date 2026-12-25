@@ -1,12 +1,12 @@
 {
 	"id": "partikelgalaxie",
 	"name": "Partikelgalaxie",
-	"description": "Zwei Galaxien ziehen aneinander vorbei. Jeder Stern folgt der Schwerkraft beider.",
+	"description": "Zwei Galaxien ziehen aneinander vorbei. Jeder Stern folgt der Schwerkraft beider. Bassdrum und Snare schicken Wellen durch die Sterne, weite Klänge treiben sie auseinander.",
 	"author": "kode7",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"published": "2026-12-25",
 	"expires": null,
-	"api": 1,
+	"api": 3,
 	"engine": "4.8",
 	"needs": []
 }

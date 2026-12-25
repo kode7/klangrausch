@@ -1,7 +1,7 @@
 # Eigene Module bauen
 
 Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Klangrausch findet es beim Start von selbst.
-Diese Anleitung gilt für Schnittstelle 2 (`"api": 2`) und Godot 4.8. Module für Schnittstelle 1 laufen weiter, nur `link()` gibt es dort nicht.
+Diese Anleitung gilt für Schnittstelle 3 (`"api": 3`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung.
 
 Ein Modul ist Programmcode und darf alles, was die App darf. Nimm deshalb nur Module von Leuten, denen du vertraust.
 
@@ -56,7 +56,7 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 | `version` | drei Zahlen, zum Beispiel `1.0.0`. Jede Änderung an etwas Veröffentlichtem braucht eine höhere |
 | `published` | Datum als `2026-12-25` |
 | `expires` | letzter Tag, an dem es gilt, oder `null` für unbegrenzt |
-| `api`, `engine` | `2` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
+| `api`, `engine` | `3` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
 | `needs` | `["compute"]`, wenn es Compute-Shader braucht, sonst `[]` |
 
 ## main.gd
@@ -122,6 +122,8 @@ Diese Bausteine helfen:
 | `Audio.phase` | Zeit, die mit der Musik schneller läuft |
 | `Audio.surge` | Tempofaktor um 1: schnell auf dem Schlag, ruhig davor |
 | `Audio.clock.period` | Sekunden je Schlag |
+| `Audio.kick`, `snare`, `hat`, `pad`, `tension`, `drop`, `wide`, `bright` | wie im Shader, siehe „Vorausschau und Stimmung“ |
+| `Audio.score.coming(Score.DROP, Audio.clock.time)` | Sekunden bis zum nächsten Drop, `INF`, wenn keiner in Sicht ist. Ebenso `Score.KICK`, `SNARE`, `HAT` und `PAD` |
 
 ### Hände in GDScript
 
@@ -144,7 +146,7 @@ link("hands.apart").span(0.2, 1.4).curve(2.0).smooth(0.3).to("size")
 
 Der Abstand der Hände wird von 0,2 bis 1,4 Meter auf 0 bis 1 umgerechnet, bekommt eine Kurve und gleitet dann in den Shader-Wert `size`.
 
-**Ohne Verknüpfung wirkt nichts vom Körper.** Drehen mit dem Griff und Licht mit dem Trigger bleiben, wie sie sind, bis ein Modul sie selbst belegt. Dafür braucht `module.json` `"api": 2`.
+**Ohne Verknüpfung wirkt nichts vom Körper.** Drehen mit dem Griff und Licht mit dem Trigger bleiben, wie sie sind, bis ein Modul sie selbst belegt. Dafür braucht `module.json` mindestens `"api": 2`.
 
 ### Quellen
 
@@ -267,6 +269,24 @@ Jeder Shader bindet `res://shaders/common.gdshaderinc` ein. Dort stehen:
 | `bump(x)` | weicher Buckel: 1 bei 0, ab 2 fast weg |
 | `pal(t)`, `rot(w)`, `noise2`, `noise3`, `hash1` bis `hash3` | Farben, Drehung, Rauschen, Zufall |
 | `display(farbe)` | rechnet die Farbe für den jeweiligen Renderer um |
+
+### Vorausschau und Stimmung
+
+Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im Voraus ab und weiß, was kommt. Beim Radio und bei eigenen Dateien reicht der Blick kaum voraus: Schlagzeug und Stimmung gibt es auch dort, `a_tension` und `a_pad` bleiben meist bei 0.
+
+| Name | Bedeutung |
+| --- | --- |
+| `a_kick`, `a_snare`, `a_hat` | Bassdrum, Snare und Hi-Hat: springen genau beim Anschlag hoch und sind nach ein paar Zehntelsekunden weg. Nur für Bewegung |
+| `a_pad` | eine Fläche hat eingesetzt, klingt über Sekunden ab |
+| `a_tension` | steigt in den letzten acht Sekunden vor einem Drop auf 1. Gut, um etwas zusammenzuziehen oder den Atem anzuhalten |
+| `a_drop` | 1, wenn der Drop fällt, klingt über Sekunden ab |
+| `a_wide` | 0 eng und trocken, 1 weit und offen. Für Größe und Abstand |
+| `a_bright` | 0 dunkel, 1 hell |
+| `attuned(farbe)` | passt die fertige Farbe an `a_bright` an: dunkel und gedämpft oder hell und leicht. Direkt vor `display()` aufrufen |
+
+`a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.
+
+Ohne Musik testen: `KR_WIDE=1 KR_BRIGHT=1 KR_TENSION=0 KR_DROP=0 tools/modul.sh bild mein-modul`. Mit `KR_SHOW=1` läuft alle sechs Sekunden ein Drop mit vollem Stimmungswechsel durch, das ist der strengste Blitztest.
 
 ### Überblenden
 

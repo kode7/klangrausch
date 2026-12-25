@@ -12,9 +12,14 @@ const PATTERN := 0.24  # spiral wave speed, rad/s
 var _b_pos := Vector3(3.3, 0.55, 0.4)
 var _b_vel := Vector3(0.02, 0.10, 0.33)
 var _wave := 0.0
+# Waves that run outwards: two places for the kicks, from the middle of the large galaxy, two for
+# the snares, from the small one.
 var _shocks := [9.0, 9.0, 9.0, 9.0]
 var _powers := [0.0, 0.0, 0.0, 0.0]
-var _seen_beats := 0
+var fills := 1.0  # the more of the view it fills, the weaker its waves and the slower its light, or it would flash
+var _turn := [0, 0]
+var _last := [0.0, 0.0]
+var _fallen := 0.0
 
 
 func _init() -> void:
@@ -41,22 +46,29 @@ func _dispatch(list: int, n: int) -> void:
 
 func _pack(dt: float) -> PackedByteArray:
 	# Music sets the pace of the whole system.
-	var step := dt * (0.55 + 1.1 * Audio.energy) * lerpf(1.0, Audio.surge, 0.5)
+	var step := dt * (0.55 + 1.1 * Audio.energy + 0.5 * Audio.tension) * lerpf(1.0, Audio.surge, 0.5)
 	_wave += step * PATTERN
 	var r2 := _b_pos.length_squared()
 	_b_vel -= _b_pos * step * (GM_A * pow(r2 + SOFT, -1.5) + V_A * V_A / (r2 + 0.16))
 	_b_pos += _b_vel * step
-	if Audio.beat_count != _seen_beats:
-		_seen_beats = Audio.beat_count
-		var i := _seen_beats % 4
-		_shocks[i] = 0.0
-		_powers[i] = 0.4 + Audio.bass
+	for kind in 2:
+		var now: float = [Audio.kick, Audio.snare][kind]
+		var broke: bool = kind == 0 and Audio.drop > _fallen + 0.2
+		if now > _last[kind] + 0.2 or broke:
+			_turn[kind] = 1 - _turn[kind]
+			var i: int = kind * 2 + _turn[kind]
+			_shocks[i] = 0.0
+			_powers[i] = (0.4 + Audio.bass) * now if kind == 0 else 0.35 * now
+			if broke:
+				_powers[i] = 1.5
+		_last[kind] = now
+	_fallen = Audio.drop
 	var f := PackedFloat32Array([step, _time, Audio.beat, Audio.energy,
-		Audio.bass, Audio.mid, Audio.treb, _frame, _wave, 0, 0, 0,
+		Audio.bass, Audio.mid, Audio.treb, _frame, _wave, 0.8 * pow(fills, -2.0), pow(fills, -3.0), 0,
 		_b_pos.x, _b_pos.y, _b_pos.z, 0, _b_vel.x, _b_vel.y, _b_vel.z, 0])
 	for i in 4:
 		_shocks[i] += dt
-		f.append_array([_shocks[i] * 2.4, _powers[i] * exp(-_shocks[i] * 1.5), 0, 0])
+		f.append_array([_shocks[i] * 2.4, _powers[i] * 0.85 * pow(fills, -2.5) * exp(-_shocks[i] * 1.5), i / 2, 0])
 	f.append_array(Audio.bands)
 	f.append_array(_pack_hands(1.8, 0.9, 1.6))
 	return f.to_byte_array()

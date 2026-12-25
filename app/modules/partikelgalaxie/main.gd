@@ -1,22 +1,32 @@
 extends Visual
 ## Two galaxies passing each other. The desktop computes every star, the light version draws a spiral.
+## Open sounds spread them out, before a drop they draw together.
 
 var _burst := 0.0
+var _room := 1.0
+var _rest: Transform3D  # how it lies when nothing moves it
 
 
 func build() -> void:
 	whole = true
+	lasting = ["_room"]
 	settles = 2.6
 	if rich:
 		simulate(preload("sim.gd").new())
+		_rest = sim.transform
 	else:
-		mesh(once("quads", _quads.bind(14000)), "galaxy").transform = Transform3D(
-			Basis(Vector3.RIGHT, 0.5), Vector3(0, -0.6, -3.8))
+		_rest = Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, -0.6, -3.8))
+		mesh(once("quads", _quads.bind(14000)), "galaxy")
 
 
 func step(delta: float) -> void:
-	if not rich:
-		_burst += (Audio.beat * 0.9 - _burst) * (1.0 - exp(-delta * 8.0))
+	var goal := lerpf(0.76, 1.24, Audio.wide) * (1.0 - 0.18 * Audio.tension) * (1.0 + 0.1 * Audio.drop)
+	_room = lerpf(_room, goal, 1.0 - exp(-delta / 0.35))
+	(sim if rich else get_child(0) as Node3D).transform = _rest * Transform3D(Basis.from_scale(Vector3.ONE * _room))
+	if rich:
+		sim.fills = maxf(_room, 1.0)
+	else:
+		_burst += (Audio.kick * 0.9 - _burst) * (1.0 - exp(-delta * 8.0))
 		mats[0].set_shader_parameter("burst", _burst)
 
 

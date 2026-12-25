@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 #include "res://shaders/common.gdshaderinc"
 uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
+uniform float room = 1.0;  // how wide it is
 varying vec2 g;
 varying float depth;
 void vertex() {
@@ -15,7 +16,7 @@ void vertex() {
 		* far * far * 0.0035;
 	bend.x -= sin(a_phase * 0.35) * far * far * 0.0035;
 	bend += steer * 0.6 * (sqrt(far * far + 25.0) - 5.0);
-	VERTEX = vec3(vec2(cos(a), sin(a)) * r + bend, -z);
+	VERTEX = vec3(vec2(cos(a), sin(a)) * r * room + bend, -z);
 	depth = far;
 }
 void fragment() {
@@ -32,5 +33,6 @@ void fragment() {
 	float ring = smoothstep(0.12, 0.0, abs(fract(depth * 0.03 - a_phase * 0.35) - 0.5));
 	c += pal(0.6 + a_phase * 0.04) * ring * 0.25 * a_calm;
 	c = mix(c, pal(a_phase * 0.03 + 0.2) * 0.35, smoothstep(25.0, 68.0, depth));
+	c = attuned(c);
 	ALBEDO = display(c * share_of(WHERE, glowing(c)));
 }

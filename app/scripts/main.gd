@@ -1014,7 +1014,7 @@ func _test_modules() -> void:
 	mine.link("trigger").to("roam")
 	expect.call("Belegt sind nur der rechte Griff und beide Trigger", mine.claims("grip", 1) and not mine.claims("grip", 0) and mine.claims("trigger", 0) and mine.claims("trigger", 1))
 	mine.free()
-	expect.call("Module für Schnittstelle 1 und 2 laufen, 3 nicht", [1, 2, 3].map(func(api: int) -> bool:
+	expect.call("Module für Schnittstelle 1 bis %d laufen, spätere nicht" % Modules.API, [1, Modules.API, Modules.API + 1].map(func(api: int) -> bool:
 		var m := shelf.info("tunnel").duplicate()
 		m.api = float(api)
 		return Modules.fits(m)) == [true, true, false])

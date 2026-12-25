@@ -24,5 +24,5 @@ void vertex() {
 }
 void fragment() {
 	float d = max(1.0 - length(corner), 0.0);
-	ALBEDO = display(tint * d * d * share_of(WHERE, glowing(tint)));
+	ALBEDO = display(attuned(tint) * d * d * share_of(WHERE, glowing(tint)));
 }

@@ -26,5 +26,5 @@ void fragment() {
 		sum += pal(i * 0.13 + n * 0.5 + clock * 0.015) * line * (0.35 + 0.65 * breath + 0.5 * spec_calm(i * 0.18)) / (1.0 + i * 0.35);
 	}
 	sum *= 1.0 + 1.5 * hand;
-	ALBEDO = display((sum / (1.0 + sum * 0.5)) * share_of(WHERE, glowing(sum)));
+	ALBEDO = display(attuned(sum / (1.0 + sum * 0.5)) * share_of(WHERE, glowing(sum)));
 }
