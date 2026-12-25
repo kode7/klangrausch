@@ -11,9 +11,7 @@ const MOST := 3.3
 
 var _radius := 1.0
 var _place := Vector3(0, 0, -FAR)
-var _hold := 0.0  # 0 hands down, 1 it is held
-var _line := Vector3.ZERO  # from the left hand to the right
-var _twist := Quaternion.IDENTITY  # still to be turned
+var _turning := Vector3.ZERO  # with the hands, radians per second
 
 
 ## Half a second of arithmetic.
@@ -27,45 +25,31 @@ func build() -> void:
 	pinned = mesh(once("paths", _attractor_mesh), "attractor")
 	_put()
 	mats[0].set_shader_parameter("thin", 0.55 if rich else 1.0)
+	# As large as it has to be to fill the gap between the hands, seen from here.
+	link(["hands.apart", "hands.ahead"], func(apart: float, ahead: float) -> float:
+		return clampf(apart * 0.5 * FAR / maxf(ahead, 0.35), LEAST, MOST)) \
+		.only("hands.raised").smooth(0.11).to("_radius")
+	# Arms spread wide have their middle in the chest: then it keeps its direction.
+	link(["hands.middle", "head.place"], func(middle: Vector3, head: Vector3) -> Vector3:
+		return head + middle.normalized() * FAR) \
+		.only("hands.raised").only(_aims).smooth(0.2).to("_place")
+	link("hands.spin").only("hands.raised").unless_held().back().smooth(0.07).to("_turning")
 
 
-func step(delta: float) -> void:
-	_between_hands(minf(delta, 0.05))
+## Do the hands show a direction at all?
+func _aims() -> float:
+	var middle: Vector3 = Body.read("hands.middle")
+	return smoothstep(0.15, 0.35, Vector2(middle.x, middle.z).length())
+
+
+func step(_delta: float) -> void:
 	var cycle := pingpong(Audio.phase * 0.045, 1.0)
 	mats[0].set_shader_parameter("morph", clampf(cycle * 1.8 - 0.4, 0.0, 1.0))
 
 
-func _between_hands(delta: float) -> void:
-	var h := GpuSim.hands
-	var both: bool = h.size() == 2 and h[0].on > 0.0 and h[1].on > 0.0 and host.leading(self)
-	var eyes := get_viewport().get_camera_3d()
-	var head := eyes.global_position if eyes else host.global_position
-	var a: Vector3 = h[0].from - head if both else Vector3.ZERO
-	var b: Vector3 = h[1].from - head if both else Vector3.ZERO
-	# Hands in the lap hold nothing.
-	var raised := smoothstep(-0.55, -0.42, minf(a.y, b.y)) if both else 0.0
-	_hold = lerpf(_hold, raised, 1.0 - exp(-delta * 8.0))
-	if raised < 0.05 or not (a + b).is_finite():
-		_line = Vector3.ZERO
-		return
-	var middle := (a + b) * 0.5
-	var ease: float = raised * _hold
-	# As large as it has to be to fill the gap between the hands, seen from here.
-	var goal := clampf(a.distance_to(b) * 0.5 * FAR / maxf(middle.length(), 0.35), LEAST, MOST)
-	_radius = lerpf(_radius, goal, (1.0 - exp(-delta * 9.0)) * ease)
-	# Arms spread wide have their middle in the chest: then it keeps its direction.
-	var ahead := smoothstep(0.15, 0.35, Vector2(middle.x, middle.z).length())
-	_place = _place.lerp(head - host.global_position + middle.normalized() * FAR, (1.0 - exp(-delta * 5.0)) * ease * ahead)
-	var line := b - a
-	if line.length() > 0.1 and _line.length() > 0.1 and not (host.grips[0] or host.grips[1]):
-		_twist = Quaternion(_line.normalized(), line.normalized()) * _twist
-	_line = line
-
-
 func turned(delta: float) -> void:
-	var part := Quaternion.IDENTITY.slerp(_twist, 1.0 - exp(-delta * 14.0))
-	_twist = (part.inverse() * _twist).normalized()
-	grab = (Basis(part) * grab).orthonormalized()
+	if _turning.length() > 0.0005:
+		grab = (Basis(_turning.normalized(), _turning.length() * delta) * grab).orthonormalized()
 	_put()
 
 

@@ -9,7 +9,7 @@ tools/pc.sh 'rm -rf /tmp/krstereo; mkdir -p /tmp/krstereo; cat > /tmp/krstereo/a
 # No runtime file, so that it cannot reach SteamVR.
 run() { tools/pc.sh "cd /tmp/krstereo; export XDG_RUNTIME_DIR=/run/user/1000 SHOT_DIR=/tmp/krstereo XR_RUNTIME_JSON=/tmp/krstereo/none.json XDG_DATA_HOME=/tmp/krstereo/data
   timeout 58 gamescope --backend headless -W 800 -H 800 -- timeout 55 env $2 ./app --display-driver x11 --audio-driver Dummy --rendering-method forward_plus --resolution 800x500 -- $1 > log 2>&1 < /dev/null
-  grep -aE 'STEREOTEST|SHOT|SCRIPT|SHADER|at: GDS|Intro' log" < /dev/null; }
+  grep -aE 'STEREOTEST|SHOT|VERKN|SCRIPT|SHADER|at: GDS|Intro' log" < /dev/null; }
 run --test-stereo KR_INTRO=1
-[ "${1:-}" = alle ] && run --shots "KR_CHUNKS=1 KR_GRAB=0.4,0.5,0.2,0.1 KR_HAND=1"
+[ "${1:-}" = alle ] && run --shots "KR_CHUNKS=1 KR_BODY=1"
 tools/pc.sh 'cd /tmp/krstereo; tar -cf - *.png 2>/dev/null; cd /; rm -rf /tmp/krstereo' | tar -C shots/stereo -xf -

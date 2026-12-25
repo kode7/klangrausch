@@ -230,6 +230,9 @@ func _process(delta: float) -> void:
 	for v: Visual in [_old, _now]:
 		if v:
 			_mend(v)
+			if v == _now:  # the one on its way out stays as the body left it
+				for l in v.links:
+					l.follow(delta)
 			v.step(delta)
 			_step_hands(v, minf(delta, 0.05))
 
@@ -350,16 +353,20 @@ func feels_grip() -> bool:
 	return _now != null and _now.feels_grip
 
 
+func claims(what: String, hand: int) -> bool:
+	return _now != null and _now.claims(what, hand)
+
+
 func steer(side: int) -> bool:
 	return _now != null and _now.steer(side)
 
 
 func catch(hand: int) -> bool:
-	return _now != null and _now.catch(hand)
+	return _now != null and (_now.claims("grip", hand) or _now.catch(hand))
 
 
 func holding(hand: int) -> bool:
-	return _now != null and _now.holding(hand)
+	return _now != null and (_now.claims("grip", hand) or _now.holding(hand))
 
 
 func _step_hands(v: Visual, delta: float) -> void:

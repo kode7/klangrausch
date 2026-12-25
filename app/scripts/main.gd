@@ -35,6 +35,9 @@ var _frame_ms := 11.0
 var _govern_clock := 0.0
 var _last_look := -1.0
 var _reach: Array[Dictionary] = []
+var _joints: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]  # of bare hands, thumb up, like a held controller
+var _robot := 0.0  # seconds it has been moving; for tests
+var _robot_from := Vector3.ZERO
 var _slow_checks := 0
 var _placed := false
 var gestures := Gestures.new()
@@ -675,6 +678,11 @@ func _sense(delta: float) -> void:
 		var free := source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED \
 			or (source == XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN and ("generic" in profile or "hand_interaction" in profile))
 		gestures.feed(i, seen[i] if free else {}, camera.global_position, delta)
+		if free and not seen[i].is_empty():
+			var ahead: Vector3 = seen[i].palm - seen[i].wrist
+			var thumb: Vector3 = seen[i].knuckles[0] - seen[i].knuckles[3]
+			if ahead.cross(thumb).length() > 0.0001:
+				_joints[i] = Basis.looking_at(ahead, thumb)
 		sources[i] = "%d %s" % [source, profile.get_file()]
 	gestures.settle(delta)
 	if _hand_log:
@@ -683,6 +691,10 @@ func _sense(delta: float) -> void:
 
 func _trigger(i: int) -> bool:
 	return gestures.on("trigger", i) if gestures.bare[i] else hands[i].is_button_pressed("trigger_click")
+
+
+func _grip_pull(i: int) -> float:
+	return float(gestures.on("grab", i)) if gestures.bare[i] else (1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip"))
 
 
 func _pointers() -> void:
@@ -844,6 +856,15 @@ func _test_modules() -> void:
 	var shelf := visuals.modules
 	var expect := func(what: String, good: bool) -> void:
 		print("MODULTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	var mine := Visual.new()
+	mine.link("right.grip").to("pull")
+	mine.link("trigger").to("roam")
+	expect.call("Belegt sind nur der rechte Griff und beide Trigger", mine.claims("grip", 1) and not mine.claims("grip", 0) and mine.claims("trigger", 0) and mine.claims("trigger", 1))
+	mine.free()
+	expect.call("Module für Schnittstelle 1 und 2 laufen, 3 nicht", [1, 2, 3].map(func(api: int) -> bool:
+		var m := shelf.info("tunnel").duplicate()
+		m.api = float(api)
+		return Modules.fits(m)) == [true, true, false])
 	var said: Array[String] = []
 	shelf.failed.connect(func(why: String) -> void: said.append(why))
 	var look := func() -> Array:  # which version is seen, and the longest frame on the way
@@ -863,22 +884,22 @@ func _test_modules() -> void:
 	var own := FileAccess.get_md5("res://shaders/common.gdshaderinc")
 	while not visuals.warmed_up() or visuals.index < 0:
 		await get_tree().process_frame
-	if shelf.info("kaleidoskop").version != "1.0.0":  # second start: what was fetched is still here
+	if shelf.info("kaleidoskop").version.begins_with("9."):  # second start: what was fetched is still here
 		var there: Array = await look.call()
-		expect.call("Nach dem Neustart noch da: %s, längstes Bild %.0f ms" % there, "1.1.0" in there[0])
+		expect.call("Nach dem Neustart noch da: %s, längstes Bild %.0f ms" % there, "9.1.0" in there[0])
 		get_tree().quit()
 		return
 	var seen: Array = await look.call()
 	expect.call("Mitgeliefert: %s, längstes Bild %.0f ms" % seen, seen[0].begins_with("res://modules/kaleidoskop/main."))
 	await shelf.browse()
 	var versions := shelf.catalog.map(func(m: Dictionary) -> String: return m.version)
-	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 5 and "1.4.0" not in versions and "1.5.0" not in versions)
+	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 5 and "9.4.0" not in versions and "9.5.0" not in versions)
 	var by := func(version: String) -> Dictionary:
 		return shelf.catalog.filter(func(m: Dictionary) -> bool: return m.id == "kaleidoskop" and m.version == version)[0]
-	expect.call("Ablaufdatum: 1.0.1 abgelaufen, 1.1.0 nicht", Modules.expired(by.call("1.0.1")) and not Modules.expired(by.call("1.1.0")))
+	expect.call("Ablaufdatum: 9.0.1 abgelaufen, 9.1.0 nicht", Modules.expired(by.call("9.0.1")) and not Modules.expired(by.call("9.1.0")))
 	var t := Time.get_ticks_msec()
-	var got: bool = await shelf.install(by.call("1.1.0"))
-	expect.call("1.1.0 geholt in %d ms" % (Time.get_ticks_msec() - t), got and shelf.info("kaleidoskop").version == "1.1.0")
+	var got: bool = await shelf.install(by.call("9.1.0"))
+	expect.call("9.1.0 geholt in %d ms" % (Time.get_ticks_msec() - t), got and shelf.info("kaleidoskop").version == "9.1.0")
 	var slow := [0.0]
 	var watch := func() -> void:
 		var d := get_process_delta_time() * 1000.0
@@ -890,18 +911,18 @@ func _test_modules() -> void:
 	get_tree().process_frame.disconnect(watch)
 	expect.call("Vorgewärmt, längstes Bild dabei %.0f ms" % slow[0], slow[0] < 250.0)  # once, right after fetching
 	seen = await look.call()
-	expect.call("Neue Fassung zu sehen: %s, längstes Bild %.0f ms" % seen, "1.1.0" in seen[0])
+	expect.call("Neue Fassung zu sehen: %s, längstes Bild %.0f ms" % seen, "9.1.0" in seen[0])
 	if OS.has_environment("SHOT_DIR"):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/modul.png")
 	seen = await look.call()
-	expect.call("Zweites Mal: längstes Bild %.0f ms" % seen[1], "1.1.0" in seen[0])
-	got = await shelf.install(by.call("1.3.0"))
-	expect.call("Verändertes Paket abgelehnt: %s" % [said], not got and said.size() == 1 and shelf.info("kaleidoskop").version == "1.1.0")
-	got = await shelf.install(by.call("1.2.0"))
+	expect.call("Zweites Mal: längstes Bild %.0f ms" % seen[1], "9.1.0" in seen[0])
+	got = await shelf.install(by.call("9.3.0"))
+	expect.call("Verändertes Paket abgelehnt: %s" % [said], not got and said.size() == 1 and shelf.info("kaleidoskop").version == "9.1.0")
+	got = await shelf.install(by.call("9.2.0"))
 	seen = await look.call()
-	expect.call("Kaputtes Modul geholt, die Fassung davor springt ein: %s" % seen[0], got and shelf.info("kaleidoskop").version == "1.2.0" and "1.1.0" in seen[0])
-	var evil: Dictionary = by.call("1.1.0").duplicate()
+	expect.call("Kaputtes Modul geholt, die Fassung davor springt ein: %s" % seen[0], got and shelf.info("kaleidoskop").version == "9.2.0" and "9.1.0" in seen[0])
+	var evil: Dictionary = by.call("9.1.0").duplicate()
 	evil.id = "../../weg"
 	expect.call("Id mit Pfad abgelehnt", not Modules.sound(evil))
 	expect.call("Dateien der App unverändert", FileAccess.get_md5("res://shaders/common.gdshaderinc") == own)
@@ -1239,6 +1260,7 @@ func _reach_in(delta: float) -> void:
 			_reach.append({"from": Vector3.ZERO, "to": Vector3.ZERO, "v_from": Vector3.ZERO,
 				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0})
 		GpuSim.hands = _reach
+	var body: Array[Dictionary] = [{}, {}]
 	for i in 2:
 		var h := _reach[i]
 		var live := xr != null and hands[i].get_is_active() and not ui_open
@@ -1268,6 +1290,11 @@ func _reach_in(delta: float) -> void:
 			if grip and not visuals.grips[1]:
 				print("WURF gefangen=", visuals.catch(1))
 			visuals.grips[1] = grip
+		if live and not gestures.ceded(i):
+			body[i] = {"at": from, "basis": _joints[i] if gestures.bare[i] else hands[i].global_basis.orthonormalized(),
+				"trigger": grab, "grip": _grip_pull(i)}
+		if visuals.claims("trigger", i):
+			grab = 0.0  # the visual has its own use for it
 		if live and h.on > 0.0 and delta > 0.0:
 			var k := 1.0 - exp(-delta * 30.0)
 			h.v_from = (h.v_from as Vector3).lerp((from - (h.from as Vector3)) / delta, k)
@@ -1280,6 +1307,26 @@ func _reach_in(delta: float) -> void:
 		h.on = (2.0 if _held == i and visuals.feels_grip() else 1.0) if live else 0.0
 		h.grab = grab if live else 0.0
 		visuals.shine(i, to - visuals.global_position, h.grab, delta)
+	var head := {"at": camera.global_position, "basis": camera.global_basis.orthonormalized()}
+	if xr == null and OS.has_environment("KR_BODY"):
+		_play_robot(body, head, delta)
+	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
+
+
+## A made-up body for tests that never stops moving and hammers on trigger and grip.
+func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> void:
+	if _robot == 0.0:
+		_robot_from = camera.position
+	_robot += delta
+	var t := _robot
+	camera.position = _robot_from + Vector3(0.30 * sin(t * 1.3), 0.16 * sin(t * 1.7), 0.15 * sin(t * 1.1))
+	head.at = camera.global_position
+	head.basis = Basis.from_euler(Vector3(0.3 * sin(t * 1.2), 0.5 * sin(t * 0.8), 0.25 * sin(t * 1.5)))
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		body[i] = {"at": (head.at as Vector3) + Vector3(side * (0.32 + 0.24 * sin(t * 1.9)), -0.15 + 0.18 * sin(t * 1.4 + i * 2.0), -0.45 + 0.12 * sin(t * 1.6 + i)),
+			"basis": Basis.from_euler(Vector3(0.6 * sin(t * 1.5 + i), 0.6 * sin(t * 1.1 + i), 1.3 * sin(t * 2.6 + i * 1.7))),
+			"trigger": float(fposmod(t * 4.0 + i * 0.5, 1.0) < 0.5), "grip": float(fposmod(t * 3.3 + i * 0.5, 1.0) < 0.5)}
 
 
 func _grips(delta: float) -> void:
@@ -1290,7 +1337,7 @@ func _grips(delta: float) -> void:
 	var pull: Array[float] = [0.0, 0.0]
 	for i in 2:
 		if xr and hands[i].get_is_active():
-			pull[i] = float(gestures.on("grab", i)) if gestures.bare[i] else (1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip"))
+			pull[i] = _grip_pull(i)
 	var now := hands[_grip_hand].global_transform
 	var moved := 0.0
 	if _grip_wait >= 0.0:
@@ -1602,6 +1649,8 @@ func _shoot() -> void:
 	if OS.has_environment("KR_HEAD"):  # somebody who has walked away from the middle
 		var v := OS.get_environment("KR_HEAD").split_floats(",")
 		camera.position += Vector3(v[0], v[1], v[2])
+	for pair in OS.get_environment("KR_POSE").split(",", false):  # single values of the body: head.x=0.3,right.roll=1
+		Body.forced[pair.get_slice("=", 0)] = float(pair.get_slice("=", 1))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(out)
 	for i in visuals.names.size():
@@ -1609,6 +1658,8 @@ func _shoot() -> void:
 			continue
 		seed(i + 1)
 		visuals.show_visual(i)
+		while visuals.index != i or visuals._now == null:  # still warming up
+			await get_tree().process_frame
 		await get_tree().create_timer(float(OS.get_environment("WAIT")) if OS.has_environment("WAIT") else 2.5).timeout
 		var a := Performance.get_monitor(Performance.TIME_FPS)
 		await RenderingServer.frame_post_draw
@@ -1619,6 +1670,8 @@ func _shoot() -> void:
 		for at in 160:
 			light = maxf(light, picture.get_pixel(at % 16, at / 16).get_luminance())
 		print("SHOT %d %s fps=%d %s%s" % [i + 1, visuals.names[i], a, visuals._now.folder(), "" if light > 0.02 else "  FEHLER: fast schwarz"])
+		for l in visuals._now.links:
+			print("VERKNÜPFT %s: bewegt sich um %.2f%s" % [l, l.stirred, "" if l.stirred > 0.001 or not OS.has_environment("KR_BODY") else "  FEHLER: nichts tut sich"])
 	get_tree().quit()
 
 

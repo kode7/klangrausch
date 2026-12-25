@@ -135,6 +135,11 @@ func on(action: String, i: int) -> bool:
 	return bare[i] and shape[i] != "" and shape[i] == uses[action] and not _void[i]
 
 
+## Does SteamVR see its own gesture in this hand?
+func ceded(i: int) -> bool:
+	return bare[i] and shape[i] != "" and _void[i]
+
+
 ## Did it happen in this very frame? For what happens once: menu and next.
 func fired(action: String) -> bool:
 	return _fired.has(action)

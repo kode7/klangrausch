@@ -12,13 +12,13 @@ json.dump(m, open(p, "w"))
 P
 }
 mkdir -p "$T/from"
-make 1.0.1 'expires="2020-01-01"'; make 1.1.0; make 1.2.0; make 1.3.0; make 1.4.0 api=99; make 1.5.0 'engine="9.9"'
+make 9.0.1 'expires="2020-01-01"'; make 9.1.0; make 9.2.0; make 9.3.0; make 9.4.0 api=99; make 9.5.0 'engine="9.9"'
 # New code in the shader, so that no cache knows it.
-echo "vec3 fresh(vec3 c) { return c.gbr * $(date +%s).0 / $(date +%s).0; }" >> "$T/from/kaleidoskop@1.1.0/look.gdshader"
-echo "this is not a script" >> "$T/from/kaleidoskop@1.2.0/main.gd"
+echo "vec3 fresh(vec3 c) { return c.gbr * $(date +%s).0 / $(date +%s).0; }" >> "$T/from/kaleidoskop@9.1.0/look.gdshader"
+echo "this is not a script" >> "$T/from/kaleidoskop@9.2.0/main.gd"
 cp -R app/modules/quallen "$T/from/probe"; sed -i '' 's/"id": "quallen"/"id": "probe"/; s/"name": "[^"]*"/"name": "Probe"/' "$T/from/probe/module.json"
 mkdir "$T/shop"; KR_FROM="$T/from" KR_TO="$T/shop" tools/modules.sh | grep -v " KB"
-printf 'x' >> "$T/shop/kaleidoskop-1.3.0.pck"
+printf 'x' >> "$T/shop/kaleidoskop-9.3.0.pck"
 if [ "${1:-}" = pc ]; then
   tools/pc.sh 'pgrep -x vrserver >/dev/null' && { echo "SteamVR läuft, nichts getestet"; exit 1; }
   .tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --export-release Linux "$PWD/build/linux/klangrausch.x86_64" 2>&1 | grep -E "SCRIPT|Parse|SHADER"

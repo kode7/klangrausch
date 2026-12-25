@@ -1,7 +1,7 @@
 # Eigene Module bauen
 
 Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Klangrausch findet es beim Start von selbst.
-Diese Anleitung gilt für Schnittstelle 1 (`"api": 1`) und Godot 4.8.
+Diese Anleitung gilt für Schnittstelle 2 (`"api": 2`) und Godot 4.8. Module für Schnittstelle 1 laufen weiter, nur `link()` gibt es dort nicht.
 
 Ein Modul ist Programmcode und darf alles, was die App darf. Nimm deshalb nur Module von Leuten, denen du vertraust.
 
@@ -20,6 +20,7 @@ tools/modul.sh test mein-modul
 | --- | --- |
 | `voll.png` | die volle Fassung am PC |
 | `hand.png` | dieselbe, während eine Hand sie dreht |
+| `koerper.png` | dieselbe mit einem künstlichen Körper, wenn das Modul Verknüpfungen hat |
 | `leicht.png` | die leichte OpenGL-Fassung, wie auf der Quest |
 
 Am Ende steht `ALLES OK` oder was zu beheben ist. Die Meldungen der App liegen als `.log` daneben. Fehlt das Vorschaubild, entsteht es dabei. `tools/modul.sh bild mein-modul 8` macht es neu, acht Sekunden nach dem Start des Visuals.
@@ -31,7 +32,7 @@ Am Ende steht `ALLES OK` oder was zu beheben ist. Die Meldungen der App liegen a
 - **Fest eingebaut:** `./deploy-steamos.sh` und `./build.sh` nehmen alles aus `app/modules` mit.
 - **In den Katalog:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750>.
 
-Im VR-Menü lassen sich Module noch nicht aus dem Katalog holen.
+Im VR-Menü zeigt „Visuals → Katalog“ alles, was der Modulserver hat, und holt es mit „Ansehen“.
 
 ## Dateien
 
@@ -54,7 +55,7 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 | `version` | drei Zahlen, zum Beispiel `1.0.0`. Jede Änderung an etwas Veröffentlichtem braucht eine höhere |
 | `published` | Datum als `2026-12-25` |
 | `expires` | letzter Tag, an dem es gilt, oder `null` für unbegrenzt |
-| `api`, `engine` | `1` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
+| `api`, `engine` | `2` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
 | `needs` | `["compute"]`, wenn es Compute-Shader braucht, sonst `[]` |
 
 ## main.gd
@@ -123,7 +124,7 @@ Diese Bausteine helfen:
 
 ### Hände in GDScript
 
-Meistens reicht, was die Shader bekommen. Für mehr:
+Meistens reichen Verknüpfungen, siehe „Der Körper steuert“. Für mehr:
 
 | Wert | Bedeutung |
 | --- | --- |
@@ -131,6 +132,120 @@ Meistens reicht, was die Shader bekommen. Für mehr:
 | `host.grips[i]` | ob der Griff gedrückt ist |
 | `GpuSim.hands` | Strahl jeder Hand: `from`, `to`, `on`, und `grab` für den Trigger. Kann leer sein |
 | `host.leading(self)` | falsch, wenn das Visual gerade verschwindet. Dann nicht mehr auf Hände reagieren |
+
+## Der Körper steuert
+
+Ein Modul kann festlegen, was Hände und Kopf an ihm verändern. Dafür verknüpft es in `build()` eine Quelle über Algorithmen mit einem Ziel:
+
+```gdscript
+link("hands.apart").span(0.2, 1.4).curve(2.0).smooth(0.3).to("size")
+```
+
+Der Abstand der Hände wird von 0,2 bis 1,4 Meter auf 0 bis 1 umgerechnet, bekommt eine Kurve und gleitet dann in den Shader-Wert `size`.
+
+**Ohne Verknüpfung wirkt nichts vom Körper.** Drehen mit dem Griff und Licht mit dem Trigger bleiben, wie sie sind, bis ein Modul sie selbst belegt. Dafür braucht `module.json` `"api": 2`.
+
+### Quellen
+
+`right.` hat dieselben Werte wie `left.`. Controller und bloße Hände liefern das Gleiche.
+
+| Quelle | Bedeutung |
+| --- | --- |
+| `left.x` | Rechts vom Kopf |
+| `left.y` | Über dem Kopf |
+| `left.z` | Hinter dem Kopf, davor ist negativ |
+| `left.at` | Alle drei zusammen (Vektor) |
+| `left.points` | Richtung, in die sie zeigt (Vektor) |
+| `left.roll` | Drehung im Handgelenk: 0 Daumen oben, rechtsherum positiv |
+| `left.pitch` | Zeigt nach oben (+) oder unten (-) |
+| `left.yaw` | Zeigt nach rechts (+) oder links (-) |
+| `left.spin` | Wie schnell und um welche Achse sie sich dreht (Vektor) |
+| `left.speed` | Wie schnell sie sich bewegt |
+| `left.trigger` | Trigger oder die Geste dafür, 0 bis 1 |
+| `left.grip` | Griff oder die Geste dafür, 0 bis 1 |
+| `left.raised` | 0 im Schoß, 1 erhoben |
+| `hands.apart` | Abstand der Hände |
+| `hands.ahead` | Wie weit ihre Mitte vom Kopf entfernt ist |
+| `hands.tilt` | Rechte Hand höher (+) oder tiefer (-) als die linke |
+| `hands.turn` | Rechte Hand weiter vorn (+) oder hinten (-) als die linke |
+| `hands.angle` | Winkel zwischen ihren Richtungen: 0 gleich, 3.14 entgegengesetzt |
+| `hands.middle` | Mitte zwischen ihnen, vom Kopf aus (Vektor) |
+| `hands.line` | Von der linken zur rechten (Vektor) |
+| `hands.spin` | Wie schnell und um welche Achse sich diese Linie dreht (Vektor) |
+| `hands.raised` | 1, wenn beide erhoben sind |
+| `head.x` | Nach rechts gelehnt |
+| `head.y` | Gestreckt (+) oder geduckt (-) |
+| `head.z` | Zurückgelehnt (+) oder vorgebeugt (-) |
+| `head.lean` | Alle drei zusammen (Vektor) |
+| `head.place` | Ort im Visual, von dessen Mitte aus (Vektor) |
+| `head.looks` | Blickrichtung (Vektor) |
+| `head.roll` | Zur Schulter geneigt, rechts positiv |
+| `head.pitch` | Blick nach oben (+) oder unten (-) |
+| `head.yaw` | Blick nach rechts (+) oder links (-) |
+| `head.spin` | Wie schnell und um welche Achse er sich dreht (Vektor) |
+| `head.speed` | Wie schnell er sich bewegt |
+| `trigger` | Der stärker gedrückte Trigger |
+| `grip` | Der stärker gedrückte Griff |
+
+- Einheiten sind Meter, Sekunden und Radiant. Richtungen gelten im Raum wie beim Visual: x rechts, y oben, -z vorn. Wohin man gerade schaut, ändert daran nichts.
+- `head.x`, `y` und `z` messen von der gewohnten Haltung aus. Wer sich setzt oder einen Schritt macht, steht nach etwa 20 Sekunden wieder bei 0. Das klappt deshalb auch im Sitzmodus. `head.place` ist der wirkliche Ort.
+
+### Mehrere Quellen und eigene Formeln
+
+```gdscript
+link(["hands.apart", "head.y"], func(apart: float, up: float) -> float:
+	return apart * (1.0 + up)).to("size")
+link("right.at").then(func(at: Vector3) -> Color: return Color.from_hsv(fposmod(at.x, 1.0), 0.8, 1.0)).smooth(1.0).to("tint")
+```
+
+Eine Formel darf Zahlen, Vektoren und Farben liefern. `Body.read("head.x")` liest eine Quelle auch direkt im Code, `Body.on("head.x")` sagt, ob sie gerade da ist.
+
+### Algorithmen
+
+Sie wirken in der Reihenfolge, in der sie dastehen.
+
+| Schritt | Wirkung |
+| --- | --- |
+| `span(von, bis, klein, gross)` | rechnet einen Bereich in einen anderen um, ohne Angabe in 0 bis 1 |
+| `curve(k)` | über 1 erst zögernd, dann schneller, unter 1 umgekehrt. Für Werte bis 1 |
+| `dead(breite)` | kleine Bewegungen um 0 zählen nicht |
+| `snap(an, aus)` | 1, sobald `an` überschritten ist, bis `aus` unterschritten wird |
+| `sum(tempo)` | zählt auf: Der Wert wird zur Geschwindigkeit |
+| `then(formel)` | eigene Formel an dieser Stelle |
+
+So bewegt sich das Ziel dorthin:
+
+| Schritt | Wirkung |
+| --- | --- |
+| `smooth(sekunden)` | gleitet. Ohne Angabe 0,12 Sekunden, ganz ohne geht es nicht |
+| `spring(hertz, daempfung)` | federt. Bei 0.3 schwingt es lange nach, bei 1 gar nicht |
+| `light()` | **Pflicht für alles, was heller oder dunkler macht.** So langsam, dass nichts blitzen kann |
+
+Und wann:
+
+| Schritt | Wirkung |
+| --- | --- |
+| `only(quelle)` | nur so weit, wie diese Quelle über 0 ist. Fast immer sinnvoll: `only("hands.raised")`, damit Hände im Schoß nichts tun. Auch eine Funktion, die 0 bis 1 liefert, geht |
+| `unless_held()` | nicht, während ein Griff das ganze Visual dreht |
+| `back()` | kehrt zum Anfang zurück, wenn die Quelle fehlt. Sonst bleibt der letzte Stand |
+
+`to(ziel)` nimmt eine Variable des Moduls, einen `uniform` seiner Shader oder eine Funktion, die den Wert bekommt. Variablen und Uniforms beginnen dort, wo sie stehen, Funktionen bei 0.
+
+Bei offenem Menü, abgesetzter Brille oder wenn SteamVR seine eigene Geste erkennt, ruhen die Verknüpfungen.
+
+### Trigger und Griff belegen
+
+Wer `left.trigger`, `right.trigger` oder `trigger` verknüpft, bekommt an dieser Hand kein Handlicht mehr. Wer einen Griff verknüpft, schaltet dort das Drehen und den kurzen Druck für „nächstes Visual“ ab. Beide Griffe öffnen dann auch nicht mehr das Menü. Stick, Menütaste und Klatschen gehen weiter.
+
+### Prüfen
+
+`tools/modul.sh test` lässt einen künstlichen Körper alles bewegen und auf die Tasten hämmern. Es meldet, welche Verknüpfung ihr Ziel wie weit bewegt, und wiederholt damit den Blitztest. Das Bild dazu ist `koerper.png`. Eine bestimmte Haltung zeigst du so:
+
+```
+KR_POSE=head.x=0.3,right.roll=1.2,right.raised=1 tools/modul.sh bild mein-modul 6
+```
+
+Das erneuert auch das Vorschaubild, also danach ohne `KR_POSE` wiederholen.
 
 ## Shader
 
@@ -177,7 +292,7 @@ void fragment() {
 Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt deshalb nie direkt dem Schlag:
 
 - Bewegung darf auf den Takt reagieren, Helligkeit nur auf `a_calm`, `spec_calm` oder selbst geglättete Werte.
-- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände. Was später kommt oder durch den Trigger entsteht, musst du selbst im Blick haben. Das ist eine grobe Prüfung und kein Zertifikat.
+- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände und bei Verknüpfungen noch einmal mit bewegtem Körper. Was später kommt oder durch das Handlicht entsteht, musst du selbst im Blick haben. Das ist eine grobe Prüfung und kein Zertifikat.
 
 ## Häufige Fehler
 
@@ -186,6 +301,7 @@ Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt de
 - **Das ganze Bild ist schwarz, ohne Meldung:** Meist hat ein Pixel keine gültige Zahl, und die breitet sich aus. `sqrt`, `pow` und `log` mit `max(x, 0.0001)` absichern, `normalize` nie auf einen Nullvektor. Am Rand von Formen können Werte auch knapp unter 0 oder über 1 liegen.
 - **Am Mac zu sehen, auf dem PC nicht:** `pow` einer negativen Zahl ist nicht definiert, auch bei `pow(x, 2.0)`. AMD-Karten lassen dann ganze Formen verschwinden. `x * x` oder `bump(x)` nehmen, sonst `pow(max(x, 0.0), …)`.
 - **In der leichten Fassung schwarz oder zu langsam:** Mit `rich` und `a_quality` weniger Schritte rechnen.
+- **Eine Verknüpfung tut nichts:** Die App nennt den Grund als Warnung in der `.log`: Quelle oder Ziel gibt es nicht, oder eine Zahl trifft auf einen Vektor. Bei einem Uniform kann auch der Shader selbst einen Fehler haben.
 - **Etwas ruckelt beim Erscheinen:** Langsames nach `ahead()` verlegen oder mit `once()` aufheben.
 
-Gute Vorbilder zum Abschauen: `kaleidoskop` (ein Shader), `trance` (geglättete Musik), `strange-attractor` (Form aus dem Code), `lichtrenner` (viele Dinge im Raum), `metaballs` (Hände), `chladni-figuren` (Teilchen).
+Gute Vorbilder zum Abschauen: `kaleidoskop` (ein Shader), `trance` (geglättete Musik), `strange-attractor` (Form aus dem Code), `lichtrenner` (viele Dinge im Raum), `metaballs` (Greifen und Werfen), `tunnel` und `strange-attractor` (Verknüpfungen), `chladni-figuren` (Teilchen).

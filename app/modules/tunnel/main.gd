@@ -1,5 +1,6 @@
 extends Visual
-## A flight through a tunnel whose walls carry the last seconds of the music.
+## A flight through a tunnel whose walls carry the last seconds of the music. Whoever leans to
+## a side, ducks or stretches flies into a bend that way.
 
 var _travel := float(OS.get_environment("KR_TRAVEL"))
 var _pace := 2.0
@@ -19,6 +20,9 @@ func build() -> void:
 			.set_shader_parameter("history", Audio.history)
 	else:
 		mesh(once("grid", grid.bind(144, 200)), "tunnel")
+	link(["head.x", "head.y"], func(x: float, y: float) -> Vector2: return Vector2(x, y * 1.3)) \
+		.dead(0.05).then(func(lean: Vector2) -> Vector2: return (lean / 0.3).limit_length()) \
+		.back().smooth(0.55).to("steer")
 
 
 ## Flight speed follows how the music compares with its own last seconds: breakdowns

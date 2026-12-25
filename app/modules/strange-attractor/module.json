@@ -1,12 +1,12 @@
 {
 	"id": "strange-attractor",
 	"name": "Strange Attractor",
-	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du kannst sie anhalten und drehen wie einen Globus.",
+	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen.",
 	"author": "kode7",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"published": "2026-12-25",
 	"expires": null,
-	"api": 1,
+	"api": 2,
 	"engine": "4.8",
 	"needs": []
 }

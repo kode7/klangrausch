@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 #include "res://shaders/common.gdshaderinc"
+uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
 varying vec2 g;
 varying float depth;
 void vertex() {
@@ -13,6 +14,7 @@ void vertex() {
 	vec2 bend = vec2(sin(far * 0.055 + a_phase * 0.35), cos(far * 0.043 + a_phase * 0.27) - cos(a_phase * 0.27))
 		* far * far * 0.0035;
 	bend.x -= sin(a_phase * 0.35) * far * far * 0.0035;
+	bend += steer * 0.6 * (sqrt(far * far + 25.0) - 5.0);
 	VERTEX = vec3(vec2(cos(a), sin(a)) * r + bend, -z);
 	depth = far;
 }

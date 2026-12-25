@@ -58,7 +58,7 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Zweimal klatschen | Nächstes Visual |
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
 
-Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten. Zeigt eine Handfläche zum Gesicht, löst nichts aus: Diese Haltung mit Kneifen öffnet das Menü von SteamVR. Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern.
+Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten. Zeigt eine Handfläche zum Gesicht, löst nichts aus: Diese Haltung mit Kneifen öffnet das Menü von SteamVR. Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen.
 
 ### Stehen und Sitzen
 
@@ -105,6 +105,7 @@ Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden k
 - Eigene Module: `tools/modul.sh neu mein-modul "Mein Modul"` legt eins aus einer Vorlage an, `tools/modul.sh test mein-modul` prüft es. Die [Anleitung](docs/module.md) erklärt den Aufbau. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
 - `tools/pages.sh` stellt die Übersicht nach <https://kode7.github.io/klangrausch/>, nur zum Ansehen und ohne die Pakete.
 - Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
+- Module legen selbst fest, was Hände und Kopf an ihnen verändern: `app/scripts/body.gd` liest den Körper, `app/scripts/link.gd` verknüpft ihn, die [Anleitung](docs/module.md#der-körper-steuert) nennt alle Quellen und Algorithmen. `tools/linktest.sh` prüft beides.
 - `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
 
 Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erkennt Übertragungsfehler, sagt aber nichts über den Autor. Fremde Module gehören deshalb erst in den Katalog, wenn es Signaturen gibt.

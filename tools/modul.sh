@@ -65,23 +65,31 @@ test)
   take() { case $1 in
     voll) shot voll forward_plus WAIT=4 ;;
     hand) shot hand forward_plus WAIT=4 KR_GRAB=0.4,0.5,0.2,0.1 KR_HAND=1 ;;
+    koerper) shot koerper forward_plus WAIT=5 KR_BODY=1 ;;
     leicht) shot leicht gl_compatibility WAIT=4 ;;
   esac; }
+  body=0; grep -qE "^[^#]*\blink\(" "$M/main.gd" && body=1
   ONCE=1 take voll & ONCE=1 take hand & [ $light = 1 ] && ONCE=1 take leicht &
   wait
-  for n in voll hand leicht; do [ -e "$T/$n.hing" ] && { echo "$n: Das Fenster hing, zweiter Versuch"; take $n; }; done
+  [ $body = 1 ] && ONCE=1 take koerper
+  for n in voll hand koerper leicht; do [ -e "$T/$n.hing" ] && { echo "$n: Das Fenster hing, zweiter Versuch"; take $n; }; done
   mkdir -p "shots/$id"; rm -f "shots/$id"/*.{png,log}
-  for n in voll hand leicht; do
+  for n in voll hand koerper leicht; do
     [ $n = leicht ] && [ $light = 0 ] && continue
+    [ $n = koerper ] && { [ $body = 0 ] && continue; grep "^VERKNÜPFT" "$T/$n.log"; grep -q "^VERKNÜPFT.*FEHLER" "$T/$n.log" && fail "Eine Verknüpfung bewegt ihr Ziel nicht, obwohl sich alles am Körper bewegt."; }
     line=$(grep "^SHOT" "$T/$n.log"); cp "$T/$n"/*.png "shots/$id/$n.png" 2>/dev/null; cp "$T/$n.log" "shots/$id/"
     [ -e "$T/$n.hing" ] && { fail "$n: Das Fenster hing auch beim zweiten Mal. Einfach nochmal prüfen."; continue; }
     grep -q "modules/$id/9999.0.0" <<<"$line" || fail "$n: Das Paket startet nicht, siehe shots/$id/$n.log."
     grep -q "fast schwarz" <<<"$line" && fail "$n: Das Bild ist fast schwarz. Ohne weitere Meldung ist es oft eine Wurzel oder Potenz aus etwas Negativem."
     grep -qE "$ERR" "$T/$n.log" && fail "$n: siehe Meldungen oben."
-    [ $n = hand ] || echo "$n: $(grep -oE "fps=[0-9]+" <<<"$line") auf diesem Rechner, nur ein grober Anhalt"
+    [[ $n = hand || $n = koerper ]] || echo "$n: $(grep -oE "fps=[0-9]+" <<<"$line") auf diesem Rechner, nur ein grober Anhalt"
   done
   [ $bad = 0 ] || { echo "Blitztest ausgelassen, erst die Fehler beheben. Bilder: shots/$id/"; exit 1; }
   flashes=$(tools/flash.sh "$id" 90 128 174); grep -E "^==|Blitze|UNGÜLTIG|ABGEBROCHEN" <<<"$flashes"
+  if [ $body = 1 ]; then  # and with a body that never stops moving and hammers on every button
+    moved=$(KR_BODY=1 tools/flash.sh "$id" 128); echo "== mit bewegtem Körper"; grep -E "Blitze|UNGÜLTIG|ABGEBROCHEN" <<<"$moved"
+    [ "$(grep -c " ok$" <<<"$moved")" = 1 ] || fail "Mit bewegtem Körper blitzt es. Verknüpfungen, die heller oder dunkler machen, brauchen .light()."
+  fi
   [ "$(grep -c " ok$" <<<"$flashes")" = 3 ] || fail "Blitztest bei 90, 128 oder 174 BPM nicht bestanden."
   [ -f "$M/preview.png" ] || picture voll
   echo "Bilder: shots/$id/"; [ $bad = 0 ] && echo "ALLES OK: $id $(version)"; exit $bad ;;

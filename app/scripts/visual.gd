@@ -3,7 +3,7 @@ extends Node3D
 ## What a visual module builds on. Its main.gd extends this class, fills build(), and
 ## overrides what else it needs. What the shaders get by themselves (music, hands, blending)
 ## is listed in shaders/common.gdshaderinc. Changing what is here can break modules that are
-## already out: then raise Modules.API.
+## already out: then raise Modules.API and Modules.OLDEST; for something new API alone.
 
 # --- Given by the app, before build()
 var host: Visuals  # lamps, grips, blending(), leading()
@@ -26,6 +26,7 @@ var tells := false  # it has an end of its own, see ended()
 # --- Filled by the helpers below
 var mats: Array[ShaderMaterial] = []  # all of these hear the music and feel the hands
 var sim: GpuSim
+var links: Array[Link] = []
 
 # --- What the hands did to it; see Visuals.hold()
 var grab := Basis.IDENTITY
@@ -55,6 +56,23 @@ func turned(_delta: float) -> void:
 ## `level` or `rays` have changed. Also called once after build().
 func light() -> void:
 	pass
+
+
+## Lets the body change something, see link.gd; called in build(). `sources` is a name from
+## body.gd or several of them, which `formula` then makes one value of. Nothing of the body has
+## an effect without a link. A linked trigger or grip gives up what it otherwise does.
+func link(sources: Variant, formula := Callable()) -> Link:
+	var l := Link.new(self, PackedStringArray([sources] if sources is String else sources), formula)
+	links.append(l)
+	return l
+
+
+## Has this module taken over the trigger or the grip of that hand?
+func claims(what: String, hand: int) -> bool:
+	for l in links:
+		if what in l.names or ["left.", "right."][hand] + what in l.names:
+			return true
+	return false
 
 
 func ended() -> bool:

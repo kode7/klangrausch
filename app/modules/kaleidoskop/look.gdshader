@@ -4,6 +4,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // Mirrors folded in 3D. The pattern is a relief: each eye looks along its own ray until it
 // meets the surface, whose bright lines stand out as ridges metres in front of the dark.
 const float NEAR = 2.4, FAR = 6.4;
+uniform float outer = 0.0;  // how far the left hand has turned the mirrors, in radians
+uniform float inner = 0.0;  // and the right one
 varying vec3 at;
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre; }
 vec2 fold(vec3 p) {
@@ -16,7 +18,7 @@ vec2 fold(vec3 p) {
 	return p.xy / max(p.z, 0.2) * (2.2 - 0.14 * a_calm) * exp2(-0.7 * pull);
 }
 vec2 again(vec2 q, float fi) {
-	return (abs(rot(a_phase * 0.06 + fi * 0.9) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
+	return (abs(rot(a_phase * 0.06 + fi * 0.9 + (fi < 0.5 ? outer * 0.5 : (fi < 1.5 ? inner * 0.6 : 0.0))) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
 }
 float wave(vec2 q, float fi) { return abs(sin(length(q) * 5.0 - a_phase * (0.9 + 0.2 * fi))); }
 // 0 in the dark, 1 on the brightest ridges. Fine lines rise less, or they would be needles.

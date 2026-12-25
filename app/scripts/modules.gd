@@ -8,7 +8,8 @@ extends Node
 signal changed  # a catalog arrived, or a module was installed
 signal failed(why: String)
 
-const API := 1  # what modules may expect from Visual and common.gdshaderinc
+const API := 2  # what modules may expect from Visual and common.gdshaderinc; 2 brought link()
+const OLDEST := 1  # modules made for this one still run
 const OWN := "res://modules/"
 const LARGEST := 64 * 1024 * 1024
 
@@ -90,7 +91,7 @@ static func _is(pattern: String, text: String) -> bool:
 
 static func fits(m: Dictionary) -> bool:
 	var v := Engine.get_version_info()
-	return int(m.api) == API and m.engine == "%d.%d" % [v.major, v.minor] and ("compute" not in m.needs or GpuSim.supported())
+	return int(m.api) >= OLDEST and int(m.api) <= API and m.engine == "%d.%d" % [v.major, v.minor] and ("compute" not in m.needs or GpuSim.supported())
 
 
 ## The last day still counts.

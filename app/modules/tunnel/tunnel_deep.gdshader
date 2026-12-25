@@ -14,6 +14,7 @@ uniform float clock = 0.0;
 uniform float steps = 54.0;
 uniform float roll = 0.0;  // turned by a hand
 uniform float coil = 0.0;  // and wound up by the swing of it, radians per metre
+uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
 const float even_out = 0.88;  // with less, the patterns flash as they rush by
 const float W = 0.006135923;  // TAU / 1024
 const float R = 2.75;
@@ -57,7 +58,7 @@ vec3 zones(float s) {
 	vec3 w = smoothstep(vec3(0.42), vec3(0.58), 1.0 - abs(vec3(z < 1.5 ? z : z - 3.0, z - 1.0, z - 2.0)));
 	return w / max(w.x + w.y + w.z, 0.01);
 }
-vec2 centre_at(float z) { return way(travel - z) - course.xy + course.zw * z; }
+vec2 centre_at(float z) { return way(travel - z) - course.xy + course.zw * z + steer * 0.6 * (sqrt(z * z + 25.0) - 5.0); }
 
 // The wall: height above its base, glow of the lines, number of the yarn, and how much
 // of the surface is painted at all.

@@ -10,16 +10,17 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 ## Ablauf
 
 1. **Lies `docs/module.md` ganz.** Dort stehen Dateien, Funktionen, Shader-Werte und Regeln.
-2. **Kläre die Idee.** Fehlt etwas Wesentliches (was man sieht, was die Musik bewegt, was die Hände tun), wähle selbst etwas Passendes und nenne es am Ende. Frage nur nach, wenn du gar kein Bild vor Augen hast.
+2. **Kläre die Idee.** Fehlt etwas Wesentliches (was man sieht, was die Musik bewegt, was Hände und Kopf verändern), wähle selbst etwas Passendes und nenne es am Ende. Frage nur nach, wenn du gar kein Bild vor Augen hast.
 3. **Lies ein Vorbild** unter `app/modules`, das der Idee nahekommt:
    - ein Shader rundum: `kaleidoskop`, `trance`
    - Formen aus dem Code: `strange-attractor`, `oszilloskop-baender`
    - Viele Dinge im Raum: `lichtrenner`
    - Greifen und Werfen: `metaballs`
+   - Der Körper steuert: `strange-attractor` (Hände), `tunnel` (Lehnen), `kaleidoskop` (Handgelenke)
    - Teilchen mit Compute-Shader: `chladni-figuren`, `supernova` (nur am PC, deutlich mehr Arbeit)
 4. **Lege es an:** `tools/modul.sh neu <id> "<Name>"`. Schreib `description` in `module.json`: ein bis zwei Sätze, was man sieht und was die Hände tun.
 5. **Bau es** in kleinen Schritten und prüfe nach jedem größeren: `tools/modul.sh test <id>`. Das dauert höchstens eine Minute und öffnet kurz Fenster.
-6. **Sieh dir die Bilder an** (`shots/<id>/voll.png`, `hand.png`, `leicht.png`). `ALLES OK` heißt nur, dass es läuft, nicht dass es gut aussieht. Verbessere, was nicht zur Idee passt. Was erst nach Minuten passiert, siehst du mit `tools/modul.sh bild <id> 60` oder indem du die Startzeit im Code kurz veränderst.
+6. **Sieh dir die Bilder an** (`shots/<id>/voll.png`, `hand.png`, `koerper.png`, `leicht.png`). `ALLES OK` heißt nur, dass es läuft, nicht dass es gut aussieht. Verbessere, was nicht zur Idee passt. Was erst nach Minuten passiert, siehst du mit `tools/modul.sh bild <id> 60` oder indem du die Startzeit im Code kurz veränderst.
 7. **Erneuere das Vorschaubild:** `tools/modul.sh bild <id> <Sekunden>` zu einem Zeitpunkt, der das Modul gut zeigt. Sieh es dir an.
 8. **Zeig das Ergebnis:** Bild, was man sieht, was die Hände tun, was du selbst entschieden hast und was nicht geprüft ist. Wie es sich in der Brille anfühlt und wie schnell es dort läuft, weißt du nicht.
 
@@ -29,11 +30,14 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 - Die Musik ist ohne Erklärung zu sehen, aber vor allem in der Bewegung.
 - Es verändert sich über Minuten und nicht nur im Takt.
 - Dunkle Flächen lassen die hellen wirken. Farben sind gewählt und nicht der ganze Regenbogen auf einmal.
+- Der Körper verändert etwas, das zur Bewegung passt: auseinander macht größer, lehnen lenkt, drehen dreht. Lieber eine Verknüpfung, die man sofort versteht, als fünf.
 - Es ist etwas Eigenes und kein Abklatsch eines Vorbilds.
 
 ## Feste Regeln
 
 - Helligkeit folgt nie direkt `a_beat` oder `a_bass`. Besteht der Blitztest nicht, ändere das Visual und nie die Prüfung.
+- Alles vom Körper läuft über `link()`, siehe „Der Körper steuert“ in `docs/module.md`. Verknüpfungen, die heller oder dunkler machen, brauchen `.light()`. Hände brauchen fast immer `.only("…raised")`.
+- Trigger und Griff nur belegen, wenn die Idee es braucht: Damit fallen Handlicht, Drehen und der kurze Griffdruck an dieser Hand weg.
 - Ändere nichts außerhalb von `app/modules/<id>`. Fehlt etwas in `Visual` oder `common.gdshaderinc`, sag es, statt es dort einzubauen: Davon hängen alle Module ab.
 - Kein `class_name`, keine Pfade mit `res://modules/`, keine Zugriffe auf Dateien, Netz oder andere Programme.
 - Shader und Code selbst schreiben. Fremde Shader, etwa von Shadertoy, haben oft Lizenzen, die nicht zu MIT passen.
