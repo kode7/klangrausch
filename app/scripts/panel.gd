@@ -6,6 +6,7 @@ extends MeshInstance3D
 const METRES := 0.0012  # per pixel
 const MARGIN := 90  # room around the pane for its light
 const SHARP := 1.5  # rendered finer than laid out
+const SLIDE := 26.0  # pixels: a press that moves farther pulls the list along instead of clicking
 
 var viewport := SubViewport.new()
 var pane := ShaderMaterial.new()
@@ -22,6 +23,11 @@ var _px: Vector2i
 var _content: Control
 var _last := Vector2.ZERO
 var _down := false
+var _from := Vector2.ZERO  # where it was pressed
+var _roll: ScrollContainer  # the list under it
+var _pulling := false
+var _pulled := 0.0  # how far that list is scrolled, with fractions
+var _glide := 0.0  # pixels per second, once let go
 
 
 func setup(px: Vector2i) -> void:
@@ -54,13 +60,18 @@ func fill(content: Control) -> void:
 		_content.queue_free()
 	_content = content
 	_down = false
+	_roll = null
+	_pulling = false
 	content.size = _px
 	viewport.add_child(content)
 	pane.set_shader_parameter("lit", Look.now.lit)
 	pane.set_shader_parameter("lit2", Look.now.lit2)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _pulling and absf(_glide) > 15.0:
+		_slide(_glide * delta)
+		_glide *= exp(-delta * 4.0)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if is_visible_in_tree() \
 		else SubViewport.UPDATE_DISABLED
 
@@ -87,18 +98,53 @@ func point(origin: Vector3, dir: Vector3, pressed: bool, scroll: float) -> float
 	var p := (o + d * t) / METRES
 	if t <= 0.0 or absf(p.x) > _px.x * 0.5 or p.y < 0.0 or p.y > height:
 		leave()
+		_pulling = _pulling and pressed
 		return -1.0
 	var at := Vector2(p.x + _px.x * 0.5, _px.y - p.y)
+	if _pulling and pressed:
+		_slide(_from.y - at.y)
+		_glide = lerpf(_glide, (_from.y - at.y) / maxf(get_process_delta_time(), 0.004), 0.3)
+		_from = at
+		return t
+	_pulling = false
 	if at.distance_to(_last) > 0.5:
 		_move(at)
 	if pressed != _down:
 		_down = pressed
 		_button(MOUSE_BUTTON_LEFT, pressed)
+		if pressed:
+			_from = at
+			_roll = _list_at(at)
+			_glide = 0.0
+	elif _down and _roll and absf(at.y - _from.y) > SLIDE:
+		leave()  # nothing is clicked
+		_pulling = true
+		_pulled = _roll.scroll_vertical
+		_from = at
 	if absf(scroll) > 0.5 and Engine.get_process_frames() % 5 == 0:
 		var b := MOUSE_BUTTON_WHEEL_UP if scroll > 0.0 else MOUSE_BUTTON_WHEEL_DOWN
 		_button(b, true)
 		_button(b, false)
 	return t
+
+
+func _list_at(at: Vector2) -> ScrollContainer:
+	for roll: ScrollContainer in _content.find_children("*", "ScrollContainer", true, false):
+		if roll.is_visible_in_tree() and roll.get_global_rect().has_point(at):
+			return roll
+	return null
+
+
+func _slide(by: float) -> void:
+	if not is_instance_valid(_roll):
+		_glide = 0.0
+		return
+	var bar := _roll.get_v_scroll_bar()
+	var to := clampf(_pulled + by, 0.0, maxf(bar.max_value - bar.page, 0.0))
+	if to == _pulled:
+		_glide = 0.0
+	_pulled = to
+	_roll.scroll_vertical = roundi(to)
 
 
 ## The pointer moved on: let go outside, so that a held button does not fire,

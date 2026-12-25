@@ -33,6 +33,9 @@ var grab := Basis.IDENTITY
 var spin := Vector3.ZERO
 var pull := 0.0
 var held := false
+var band := Vector3.ZERO  # the elastic band between hand and visual: how far it still has to turn
+var band_pull := 0.0
+var pull_speed := 0.0
 
 
 func build() -> void:

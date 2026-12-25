@@ -26,6 +26,16 @@ func hand(i: int, kind: String, at: Vector3, basis := Basis.IDENTITY) -> Diction
 	return out
 
 
+## Measured on the real thing, in centimetres; see the HAND lines of a session.
+func told(thumb: Array, palm: Array, size: float, before := "", pinch := false) -> String:
+	var gaps: Array[float] = []
+	var curls: Array[float] = []
+	for f in 4:
+		gaps.append(thumb[f] / size)
+		curls.append(palm[f] / size)
+	return Gestures.tell(gaps, curls, before, pinch)
+
+
 func play(left: Variant, right: Variant, seconds: float) -> Dictionary:
 	var got := {"menu": 0, "next": 0}
 	for n in ceili(seconds / DT):
@@ -37,13 +47,14 @@ func play(left: Variant, right: Variant, seconds: float) -> Dictionary:
 	return got
 
 
-## Both hands towards each other and apart again, at so many metres a second.
-func clap(speed: float, lost := false) -> int:
+## Both hands towards each other and apart again, at so many metres a second. `wide` is how far
+## they are from each other before and after.
+func clap(speed: float, lost := false, wide := 0.40) -> int:
 	var count := 0
 	var up := Basis(Vector3.FORWARD, PI * 0.5)
 	for way: float in [-1.0, 1.0]:
-		for n in ceili(0.36 / speed / DT):
-			var half := 0.20 - n * DT * speed * 0.5 if way < 0.0 else 0.02 + n * DT * speed * 0.5
+		for n in ceili((wide - 0.04) / speed / DT):
+			var half := wide * 0.5 - n * DT * speed * 0.5 if way < 0.0 else 0.02 + n * DT * speed * 0.5
 			var gone := lost and half < 0.09
 			count += play(null if gone else hand(0, "", Vector3(-half, 1.3, -0.4), up), null if gone else hand(1, "", Vector3(half, 1.3, -0.4), up.inverse()), DT).next
 	return count
@@ -90,7 +101,7 @@ func _init() -> void:
 		var pinched := g.on("trigger", i)
 		play(mine.call("")[0], mine.call("")[1], 0.2)
 		got.menu += play(mine.call("middle")[0], mine.call("middle")[1], 0.8).menu
-		expect("%s zum Gesicht (%.2f): nichts löst aus" % [["links", "rechts"][i], turned], turned > 0.8 and not pinched and got.menu == 0)
+		expect("%s zum Gesicht (%.2f): Daumen und Zeigefinger gehören der Brille, die Menügeste geht" % [["links", "rechts"][i], turned], turned > 0.8 and not pinched and got.menu == 1)
 	play(null, null, 1.5)
 	expect("einmal klatschen reicht nicht", clap(1.6) == 0)
 	play(null, null, 1.5)
@@ -98,15 +109,35 @@ func _init() -> void:
 	play(null, null, 1.5)
 	expect("auch wenn die Kameras die Hände dabei verlieren", clap(1.6, true) + clap(1.6, true) == 1)
 	play(null, null, 1.5)
+	expect("schnell hintereinander, nur 12 cm auseinander", clap(1.6) + clap(1.2, false, 0.12) == 1)
+	play(null, null, 1.5)
+	var beside := func(half: float) -> int: return play(hand(0, "", Vector3(-half, 1.3, -0.4)), hand(1, "", Vector3(half, 1.3, -0.4)), DT).next
+	var leaps := 0
+	for half: float in [0.6, 0.2, 0.2, 0.055, 0.055, 0.2, 0.2, 0.055]:
+		leaps += beside.call(half)
+	expect("Sprünge der Kameras sind kein Klatschen", leaps == 0)
+	play(null, null, 1.5)
 	expect("Hände langsam zusammenführen ist kein Klatschen", clap(0.3) + clap(0.3) == 0)
+	expect("gemessen: Zeigefinger", told([2.1, 6.8, 7.1, 7.6], [9.4, 11.8, 10.7, 9.2], 10.3) == "index")
+	expect("gemessen: Mittelfinger", told([6.2, 2.5, 3.3, 6.6], [11.1, 9.5, 8.8, 8.8], 10.4) == "middle")
+	expect("gemessen: Ringfinger", told([7.6, 7.3, 1.9, 3.1], [11.2, 11.4, 6.8, 5.8], 10.4) == "ring")
+	expect("gemessen: kleiner Finger", told([7.0, 5.4, 2.2, 0.8], [10.4, 9.5, 7.2, 6.4], 10.4) == "pinky")
+	expect("gemessen: Faust, von hinten gesehen", told([6.5, 7.4, 8.7, 10.4], [6.9, 6.1, 4.7, 5.0], 10.3) == "fist")
+	expect("gemessen: lockere Faust ist kein Kneifen", told([2.9, 3.2, 4.3, 6.0], [8.4, 8.2, 5.8, 5.6], 10.2) == "fist")
+	expect("gemessen: Faust mit gestrecktem Zeigefinger", told([3.6, 4.8, 6.3, 7.9], [8.0, 6.1, 4.2, 4.2], 10.2) == "fist")
+	expect("Kneifen mit geschlossener Hand", told([2.0, 4.6, 5.9, 7.0], [8.4, 5.2, 4.6, 4.9], 10.2) == "index")
+	expect("Zeigen ist keine Faust", told([6.8, 3.0, 3.6, 5.0], [11.2, 4.6, 4.2, 4.6], 10.2) != "fist")
+	expect("gemessen: ruhige Hand", told([9.5, 11.3, 11.6, 11.6], [11.3, 12.5, 11.5, 9.6], 10.3) == "")
+	expect("die Brille sieht das Kneifen besser", told([3.6, 9.4, 10.2, 11.0], [8.6, 12.1, 11.2, 9.8], 10.2) == "" and told([3.6, 9.4, 10.2, 11.0], [8.6, 12.1, 11.2, 9.8], 10.2, "", true) == "index")
 	var c := ConfigFile.new()
 	c.set_value("gesten", "trigger", "clap")
 	c.set_value("gesten", "menu", "fist")
 	g.read(c)
-	expect("unmögliche und doppelte Wahl wird verworfen", g.uses.trigger == "" and g.uses.menu == "" and g.uses.grab == "fist")
+	expect("unmögliche und doppelte Wahl wird verworfen", g.uses.trigger == "" and g.uses.grab == "fist")
+	expect("das Menü behält immer eine Geste: %s" % Gestures.NAMES[g.uses.menu], g.uses.menu != "" and g.uses.menu != "fist")
 	var met := {}
 	for n in 12:
 		g.change("menu")
 		met[g.uses.menu] = true
-	expect("Auswahl überspringt Vergebenes: %s" % ", ".join(met.keys().map(func(k: String) -> String: return Gestures.NAMES[k])), met.size() == 5 and not met.has("fist") and not met.has("clap"))
+	expect("Auswahl überspringt Vergebenes: %s" % ", ".join(met.keys().map(func(k: String) -> String: return Gestures.NAMES[k])), met.size() == 4 and not met.has("fist") and not met.has("clap") and not met.has(""))
 	quit(mini(bad, 1))

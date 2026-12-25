@@ -97,7 +97,7 @@ Diese Werte bekommst du:
 | `rich`, `level`, `rays` | volle Fassung am PC, Effektstärke 0 bis 2, Raytracing gewünscht |
 | `mats` | alle Materialien in der Reihenfolge, in der sie entstanden sind |
 | `kept` | was `ahead()` und `once()` aufgehoben haben |
-| `grab`, `pull` | Drehung und Abstand durch die Hände. In `step()` noch vom Bild davor, in `turned()` aktuell |
+| `grab`, `pull` | Drehung und Abstand durch die Hände, wie an einem Gummiband und um den halben Weg der Hand. In `step()` noch vom Bild davor, in `turned()` aktuell |
 | `spin`, `held` | Drehtempo und ob gerade jemand festhält |
 
 Diese Bausteine helfen:

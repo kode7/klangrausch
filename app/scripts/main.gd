@@ -42,6 +42,7 @@ var _slow_checks := 0
 var _placed := false
 var gestures := Gestures.new()
 var _hand_log: HandLog
+var _glows := HandGlow.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
@@ -98,6 +99,8 @@ func _ready() -> void:
 	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
+	_glows.knows = _cfg.get_value("gesten", "gekonnt", false) == true
+	add_child(_glows)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
 	menu.gestures = gestures
@@ -146,6 +149,8 @@ func _ready() -> void:
 		audius.browse(_genre)  # so that the list is there when the opening ends
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
 		_first_visual()
+	if "--test-hands" in shots:
+		_test_hands.call_deferred()
 	if "--test-quit" in shots:
 		_test_quit.call_deferred()
 	elif "--test-stereo" in shots:
@@ -607,6 +612,7 @@ func _process(delta: float) -> void:
 	_check_quit()
 	if xr:
 		_sense(delta)
+	_glows.follow(gestures, ui_open, _intro != null, camera.global_transform, delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()
@@ -626,6 +632,9 @@ func _process(delta: float) -> void:
 		return
 	if gestures.fired("menu"):
 		_log_event("Menü umgeschaltet durch Handgeste")
+		if not _glows.knows:
+			_glows.knows = true
+			_keep("gesten", "gekonnt", true)
 		_toggle_menu()
 	if gestures.fired("next") and not ui_open and _held < 0:
 		_log_event("Weiter durch Handgeste")
@@ -675,6 +684,8 @@ func _sense(delta: float) -> void:
 		var c := XRServer.get_tracker(["left_hand", "right_hand"][i]) as XRPositionalTracker
 		var profile := c.profile if c else ""
 		var source: int = t.hand_tracking_source if t else 0
+		if not seen[i].is_empty():
+			seen[i].pinch = hands[i].is_button_pressed("trigger_click")
 		var free := source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED \
 			or (source == XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN and ("generic" in profile or "hand_interaction" in profile))
 		gestures.feed(i, seen[i] if free else {}, camera.global_position, delta)
@@ -1332,7 +1343,7 @@ func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> voi
 func _grips(delta: float) -> void:
 	if xr == null and OS.has_environment("KR_GRAB"):  # a turning robot hand for tests: radians per second
 		var v := OS.get_environment("KR_GRAB").split_floats(",")
-		visuals.hold(Vector3(v[0], v[1], v[2]) * delta, v[3] * delta if v.size() > 3 else 0.0, delta)
+		visuals.hold(Vector3(v[0], v[1], v[2]) * delta, v[3] * delta if v.size() > 3 else 0.0)
 		return
 	var pull: Array[float] = [0.0, 0.0]
 	for i in 2:
@@ -1367,12 +1378,12 @@ func _grips(delta: float) -> void:
 			_steered = 0
 			hands[_held].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.02, 0.0)
 		if not visuals.holding(_held):
-			_drag(_held_last, now, delta)
+			_drag(_held_last, now)
 		_held_last = now
 
 
 ## The visual follows the turning of the wrist, and the sweep of the arm around the listener.
-func _drag(from: Transform3D, to: Transform3D, delta: float) -> void:
+func _drag(from: Transform3D, to: Transform3D) -> void:
 	var turn := (to.basis.orthonormalized() * from.basis.orthonormalized().inverse()).get_rotation_quaternion()
 	if visuals.pinned():
 		# The hand's beam pushes the near side of the thing, as one turns a globe; rolling the
@@ -1382,15 +1393,15 @@ func _drag(from: Transform3D, to: Transform3D, delta: float) -> void:
 		var push := to.origin - to.basis.z.normalized() * far - from.origin + from.basis.z.normalized() * far
 		var beam := -to.basis.z.normalized()
 		var roll := (turn.get_axis() * turn.get_angle()).dot(beam) if turn.get_angle() > 0.0002 else 0.0
-		visuals.hold((camera.global_position - middle).normalized().cross(push) + beam * roll, 0.0, delta)
+		visuals.hold((camera.global_position - middle).normalized().cross(push) + beam * roll, 0.0)
 		return
 	var chest := camera.global_position + Vector3.DOWN * 0.2
 	var a := from.origin - chest
 	var b := to.origin - chest
 	var by := turn.get_axis() * turn.get_angle() if turn.get_angle() > 0.0002 else Vector3.ZERO
 	if a.length() > 0.1 and b.length() > 0.1 and a.angle_to(b) > 0.0002:
-		by += a.cross(b).normalized() * a.angle_to(b) * 1.4
-	visuals.hold(by, a.length() - b.length(), delta)
+		by += a.cross(b).normalized() * a.angle_to(b)
+	visuals.hold(by, a.length() - b.length())
 	# On the light cycle the hand points out the way instead, once per squeeze and side.
 	var side := -to.basis.z.normalized().x
 	var want := int(signf(side)) if absf(side) > 0.4 else 0
@@ -1672,6 +1683,89 @@ func _shoot() -> void:
 		print("SHOT %d %s fps=%d %s%s" % [i + 1, visuals.names[i], a, visuals._now.folder(), "" if light > 0.02 else "  FEHLER: fast schwarz"])
 		for l in visuals._now.links:
 			print("VERKNÜPFT %s: bewegt sich um %.2f%s" % [l, l.stirred, "" if l.stirred > 0.001 or not OS.has_environment("KR_BODY") else "  FEHLER: nichts tut sich"])
+	get_tree().quit()
+
+
+## Pulls a list with the pointer, as a pinch does; and what the hands see of themselves.
+func _test_hands() -> void:
+	_frozen = true
+	_auto = false
+	ui_open = false
+	menu.visible = false
+	var expect := func(what: String, good: bool, seen: Variant) -> void:
+		print("HANDTEST %s: %s (%s)" % ["ok" if good else "FEHLER", what, seen])
+	var clicked: Array[int] = []
+	var panel := Panel3D.new()
+	add_child(panel)
+	panel.setup(Vector2i(600, 500))
+	var rolls := ScrollContainer.new()
+	var col := UI.column(4)
+	for i in 40:
+		var b := Button.new()
+		b.text = "Titel %d" % i
+		b.custom_minimum_size = Vector2(560, 54)
+		b.pressed.connect(func() -> void: clicked.append(i))
+		col.add_child(b)
+	rolls.add_child(col)
+	rolls.size = Vector2(600, 500)
+	var sheet := Control.new()
+	sheet.add_child(rolls)
+	panel.fill(sheet)
+	panel.global_position = camera.global_position + Vector3(0, -0.3, -1)
+	var aim := func(way: Array) -> void:  # heights to pass through while pressing
+		for n in way.size() + 4:
+			var y: float = way[clampi(n - 2, 0, way.size() - 1)]
+			panel.point(panel.global_transform * Vector3(0, (500.0 - y) * Panel3D.METRES, 1), Vector3.FORWARD, n >= 2 and n < way.size() + 2, 0.0)
+			await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await aim.call([200.0, 206.0, 211.0, 204.0])
+	expect.call("Klick mit unruhiger Hand", clicked == [3], clicked)
+	await aim.call(range(400, 90, -10).map(func(y: int) -> float: return float(y)))
+	var after := rolls.scroll_vertical
+	expect.call("Ziehen schiebt die Liste und klickt nichts", clicked == [3] and after > 200 and after < 340, after)
+	for n in 60:
+		await get_tree().process_frame
+	expect.call("sie läuft kurz nach und bleibt stehen", rolls.scroll_vertical > after and absf(panel._glide) < 400.0, rolls.scroll_vertical)
+	panel._glide = 0.0
+	rolls.scroll_vertical = 580
+	await aim.call([200.0, 200.0, 200.0])
+	expect.call("danach geht ein Klick auf das Richtige", clicked == [3, 13], clicked)
+	panel.queue_free()
+	# The elastic band: the hand turns by one radian within half a second and then stays.
+	var v := Visual.new()
+	var kept := visuals._now
+	visuals._now = v
+	var turned: Array[float] = []
+	for n in 450:
+		visuals.hold(Vector3.UP / 45.0 if n < 45 else Vector3.ZERO, 0.2 / 45.0 if n < 45 else 0.0)
+		visuals._step_hands(v, 1.0 / 90.0)
+		turned.append(v.grab.get_rotation_quaternion().get_angle())
+	expect.call("Das Band zieht erst an", turned[9] < 0.04, "%.3f nach 0,1 s" % turned[9])
+	expect.call("schwingt leicht über", turned.max() > 0.52 and turned.max() < 0.62, "%.3f" % turned.max())
+	expect.call("und kommt nach dem halben Weg zur Ruhe", absf(turned[-1] - 0.5) < 0.01 and v.spin.length() < 0.01, "%.3f" % turned[-1])
+	expect.call("auch beim Heranziehen", absf(v.pull - 0.3) < 0.01, "%.3f" % v.pull)
+	for n in 20:
+		visuals.hold(Vector3.UP / 45.0, 0.0)
+		visuals._step_hands(v, 1.0 / 90.0)
+	var pace := v.spin.length()
+	visuals._step_hands(v, 1.0 / 90.0)
+	expect.call("losgelassen läuft es von selbst weiter", v.spin.length() > pace * 0.95 and pace > 0.3, "%.2f rad/s" % pace)
+	visuals._now = kept
+	v.free()
+	if not DisplayServer.get_name() == "headless":
+		for i in 2:
+			gestures.bare[i] = true
+			gestures.tips[i] = camera.global_position + Vector3(0.12 * (i * 2 - 1), -0.05, -0.45)
+			gestures.spots[i] = gestures.tips[i]
+		gestures.shape = ["fist", "middle"]
+		_glows.knows = false
+		for n in 50:
+			gestures._age[1] = 0.33
+			await get_tree().process_frame
+		await get_tree().create_timer(1.2).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/haende.png")
 	get_tree().quit()
 
 

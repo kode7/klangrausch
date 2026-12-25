@@ -11,6 +11,11 @@ const FIRST: Array[String] = [
 
 signal plopped(hand: int)  # something thrown has arrived
 
+# The elastic band of a grip, see hold().
+const SHARE := 0.5  # of the way of the hand
+const BAND := 5.0  # its strength: radians per second it would swing with
+const CALM := 0.5  # 1: without swinging over
+
 var modules := Modules.new()
 var ids: Array[String] = []
 var names: Array[String] = []
@@ -330,14 +335,15 @@ func shine(i: int, dir: Vector3, on: float, delta: float) -> void:
 	lamps[i] = Vector4(now.x, now.y, now.z, lerpf(lamps[i].w, on, 1.0 - exp(-delta / 0.28)))
 
 
-## A held grip moves what is in front, as if it sat on the end of a stick. `by` is this
+## A held grip pulls at what is in front as if by an elastic band: it gathers speed, catches up,
+## swings a little too far and comes to rest, half as far as the hand has gone. `by` is this
 ## frame's rotation in radians, `nearer` how far the hand came towards the listener in metres.
-func hold(by: Vector3, nearer: float, delta: float) -> void:
+func hold(by: Vector3, nearer: float) -> void:
 	if _now == null or not by.is_finite() or not is_finite(nearer):
 		return
 	_now.held = true
-	_now.spin = _now.spin.lerp((by / maxf(delta, 0.004)).limit_length(6.0), 1.0 - exp(-delta * 25.0))
-	_now.pull = clampf(_now.pull + nearer * 3.0, -1.0, 1.0)
+	_now.band = (_now.band + by * SHARE).limit_length(1.6)
+	_now.band_pull = clampf(_now.band_pull + nearer * 3.0 * SHARE, -1.0, 1.0)
 
 
 ## This one stays where it is and turns around its own middle, like a globe on its stand.
@@ -370,9 +376,18 @@ func holding(hand: int) -> bool:
 
 
 func _step_hands(v: Visual, delta: float) -> void:
-	if not v.held:
+	if v.held:
+		v.spin = (v.spin + (v.band * BAND * BAND - v.spin * 2.0 * CALM * BAND) * delta).limit_length(6.0)
+		v.band -= v.spin * delta
+		v.pull_speed += (v.band_pull * BAND * BAND - v.pull_speed * 2.0 * CALM * BAND) * delta
+		v.band_pull -= v.pull_speed * delta
+	else:  # let go: it runs on by itself
+		v.band = Vector3.ZERO
+		v.band_pull = 0.0
 		v.spin *= exp(-delta * v.settles)
+		v.pull_speed *= exp(-delta * 3.0)
 		v.pull *= exp(-delta / 6.0)
+	v.pull = clampf(v.pull + v.pull_speed * delta, -1.0, 1.0)
 	v.held = false
 	if v.spin.length() > 0.0005:
 		v.grab = (Basis(v.spin.normalized(), v.spin.length() * delta) * v.grab).orthonormalized()

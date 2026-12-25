@@ -50,6 +50,8 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 
 ### Bloße Hände
 
+Alles geht auch ganz ohne Controller:
+
 | Geste | Wirkung |
 | --- | --- |
 | Daumen und Zeigefinger kneifen | wie der Trigger |
@@ -57,8 +59,13 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
 | Zweimal klatschen | Nächstes Visual |
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
+| Im Menü kneifen und ziehen | Listen scrollen |
 
-Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten. Zeigt eine Handfläche zum Gesicht, löst nichts aus: Diese Haltung mit Kneifen öffnet das Menü von SteamVR. Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen.
+Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Ein Lichtpunkt an der Hand zeigt, dass eine Geste erkannt ist, beim Menü schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
+
+Was man greift, hängt wie an einem Gummiband: Es kommt in Schwung, holt nach, schwingt etwas über und legt den halben Weg der Hand zurück. Losgelassen läuft es von selbst aus.
+
+Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen.
 
 ### Stehen und Sitzen
 
