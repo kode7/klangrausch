@@ -1303,6 +1303,12 @@ func _test_intro() -> void:
 	get_tree().quit()
 
 
+## ONLY names visuals for a test, by number (from 1) or id.
+func _asked_for(i: int) -> bool:
+	var only := OS.get_environment("ONLY").split(",", false)
+	return only.is_empty() or str(i + 1) in only or visuals.ids[i] in only
+
+
 ## Records tiny luminance films for tools/flashcheck.py. Run with --fixed-fps 60.
 func _film_flashes() -> void:
 	_auto = false
@@ -1311,7 +1317,7 @@ func _film_flashes() -> void:
 	menu.visible = false
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	for i in visuals.count():
-		if OS.has_environment("ONLY") and not str(i + 1) in OS.get_environment("ONLY").split(","):
+		if not _asked_for(i):
 			continue
 		visuals.show_visual(i)
 		for f in 240:
@@ -1341,7 +1347,7 @@ func _shoot() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(out)
 	for i in visuals.names.size():
-		if OS.has_environment("ONLY") and not str(i + 1) in OS.get_environment("ONLY").split(","):
+		if not _asked_for(i):
 			continue
 		seed(i + 1)
 		visuals.show_visual(i)

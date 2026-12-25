@@ -153,7 +153,7 @@ func ready_up(id: String) -> void:
 		ResourceLoader.load_threaded_request(path)
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await get_tree().process_frame
-		v.kept[file.get_basename()] = ResourceLoader.load_threaded_get(path)
+		v.kept[file] = ResourceLoader.load_threaded_get(path)
 	v.free()
 	await get_tree().create_timer(2.0).timeout
 	while blending() or _now == null or not warmed_up():

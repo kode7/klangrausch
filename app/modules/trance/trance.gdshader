@@ -6,7 +6,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // other by changing wave amplitudes. Nested shells give the pattern real depth.
 //
 // Deliberately no a_beat, a_bass or a_phase here: brightness and motion come only from
-// slow, smoothed values (see Visuals._step_trance), which keeps it free of flashes.
+// slow, smoothed values (see step() in main.gd), which keeps it free of flashes.
 uniform vec4 form = vec4(1.0, 0.0, 0.0, 0.0);  // tunnel, spiral, honeycomb, cobweb
 uniform float drift = 0.0;
 uniform float breath = 0.0;

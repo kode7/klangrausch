@@ -85,6 +85,7 @@ Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden k
 - `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
 - `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie unter `127.0.0.1:8750` an, nur für diesen Rechner. Im Browser zeigt <http://localhost:8750> sie als Übersicht im Stil des Menüs (`web/`), bisher nur zum Ansehen. Auf dem PC startet `klangrausch.sh` diesen Server mit.
+- Eigene Module: `tools/modul.sh neu mein-modul "Mein Modul"` legt eins aus einer Vorlage an, `tools/modul.sh test mein-modul` prüft es. Die [Anleitung](docs/module.md) erklärt den Aufbau. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
 - Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer.
 - `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten und veränderten Paketen.
 

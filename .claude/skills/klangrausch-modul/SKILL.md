@@ -1,0 +1,41 @@
+---
+name: klangrausch-modul
+description: Baut ein neues Visual-Modul für Klangrausch (Musik-Visuals in VR, Godot 4.8) oder ändert ein bestehendes, von der Idee bis zum geprüften Paket. Nutzen bei "neues Modul", "neues Visual", "bau mir ein Visual, das …", "Modul ändern" oder wenn jemand ein eigenes Pack für Klangrausch erstellen will.
+---
+
+# Modul für Klangrausch bauen
+
+Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung besteht und gut aussieht. Alle Befehle laufen im Hauptordner des Repos.
+
+## Ablauf
+
+1. **Lies `docs/module.md` ganz.** Dort stehen Dateien, Funktionen, Shader-Werte und Regeln.
+2. **Kläre die Idee.** Fehlt etwas Wesentliches (was man sieht, was die Musik bewegt, was die Hände tun), wähle selbst etwas Passendes und nenne es am Ende. Frage nur nach, wenn du gar kein Bild vor Augen hast.
+3. **Lies ein Vorbild** unter `app/modules`, das der Idee nahekommt:
+   - ein Shader rundum: `kaleidoskop`, `trance`
+   - Formen aus dem Code: `strange-attractor`, `oszilloskop-baender`
+   - Viele Dinge im Raum: `lichtrenner`
+   - Greifen und Werfen: `metaballs`
+   - Teilchen mit Compute-Shader: `chladni-figuren`, `supernova` (nur am PC, deutlich mehr Arbeit)
+4. **Lege es an:** `tools/modul.sh neu <id> "<Name>"`. Schreib `description` in `module.json`: ein bis zwei Sätze, was man sieht und was die Hände tun.
+5. **Bau es** in kleinen Schritten und prüfe nach jedem größeren: `tools/modul.sh test <id>`. Das dauert höchstens eine Minute und öffnet kurz Fenster.
+6. **Sieh dir die Bilder an** (`shots/<id>/voll.png`, `hand.png`, `leicht.png`). `ALLES OK` heißt nur, dass es läuft, nicht dass es gut aussieht. Verbessere, was nicht zur Idee passt. Was erst nach Minuten passiert, siehst du mit `tools/modul.sh bild <id> 60` oder indem du die Startzeit im Code kurz veränderst.
+7. **Erneuere das Vorschaubild:** `tools/modul.sh bild <id> <Sekunden>` zu einem Zeitpunkt, der das Modul gut zeigt. Sieh es dir an.
+8. **Zeig das Ergebnis:** Bild, was man sieht, was die Hände tun, was du selbst entschieden hast und was nicht geprüft ist. Wie es sich in der Brille anfühlt und wie schnell es dort läuft, weißt du nicht.
+
+## Woran gute Module zu erkennen sind
+
+- Es hat Tiefe: mehrere Schalen, echte Flächen oder Strahlen aus beiden Augen. Ein flaches Muster auf einer Kugel reicht nicht.
+- Die Musik ist ohne Erklärung zu sehen, aber vor allem in der Bewegung.
+- Es verändert sich über Minuten und nicht nur im Takt.
+- Dunkle Flächen lassen die hellen wirken. Farben sind gewählt und nicht der ganze Regenbogen auf einmal.
+- Es ist etwas Eigenes und kein Abklatsch eines Vorbilds.
+
+## Feste Regeln
+
+- Helligkeit folgt nie direkt `a_beat` oder `a_bass`. Besteht der Blitztest nicht, ändere das Visual und nie die Prüfung.
+- Ändere nichts außerhalb von `app/modules/<id>`. Fehlt etwas in `Visual` oder `common.gdshaderinc`, sag es, statt es dort einzubauen: Davon hängen alle Module ab.
+- Kein `class_name`, keine Pfade mit `res://modules/`, keine Zugriffe auf Dateien, Netz oder andere Programme.
+- Shader und Code selbst schreiben. Fremde Shader, etwa von Shadertoy, haben oft Lizenzen, die nicht zu MIT passen.
+- Bei einem Modul, das schon veröffentlicht ist, erhöhe `version`.
+- Installieren auf dem Gaming-PC (`tools/modul.sh pc <id>`), Commit und Veröffentlichen nur, wenn danach gefragt wurde.

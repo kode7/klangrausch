@@ -1,0 +1,12 @@
+{
+	"id": "ID",
+	"name": "NAME",
+	"description": "Ein Satz, was man sieht und was die Hände tun.",
+	"author": "AUTOR",
+	"version": "1.0.0",
+	"published": "DATUM",
+	"expires": null,
+	"api": 1,
+	"engine": "4.8",
+	"needs": []
+}

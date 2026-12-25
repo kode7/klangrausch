@@ -4,7 +4,7 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // The room behind the ribbons, a fullerene cage: nearly black plates that come closer in
 // waves. They are seen only by the ribbons' light on their rims and by the molecule that
 // shines through the seams. A plate that comes closer shrinks towards the middle of the
-// room, so it keeps clear of its neighbours. See Visuals._fullerene.
+// room, so it keeps clear of its neighbours. See _fullerene in main.gd.
 varying vec3 at;
 varying vec3 normal;
 varying flat float lift;

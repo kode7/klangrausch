@@ -90,7 +90,8 @@ func once(key: String, make: Callable) -> Variant:
 ## A shader of this module, by file name without ending.
 func material(shader: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = once(shader, func() -> Shader: return load(folder().path_join(shader + ".gdshader")))
+	var file := shader + ".gdshader"  # with its ending, so that a mesh may be called the same in once()
+	m.shader = once(file, func() -> Shader: return load(folder().path_join(file)))
 	m.set_shader_parameter("audio_tex", Audio.texture)
 	mats.append(m)
 	return m
