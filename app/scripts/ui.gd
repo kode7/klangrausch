@@ -229,6 +229,13 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 			for s: float in [-1.0, 1.0]:
 				path.call([Vector2(-1.0, 0.55 * s), Vector2(-0.45, 0.55 * s), Vector2(0.3, -0.55 * s), Vector2(0.95, -0.55 * s)])
 				path.call([Vector2(0.62, -0.55 * s - 0.32), Vector2(0.98, -0.55 * s), Vector2(0.62, -0.55 * s + 0.32)])
+		"grid":
+			for x: float in [-1.0, 0.18]:
+				for y: float in [-1.0, 0.18]:
+					path.call([Vector2(x, y), Vector2(x + 0.82, y), Vector2(x + 0.82, y + 0.82), Vector2(x, y + 0.82), Vector2(x, y)])
+		"loop":
+			path.call([Vector2(-0.4, -0.8), Vector2(0.4, -0.8), Vector2(1.0, -0.2), Vector2(1.0, 0.2), Vector2(0.4, 0.8), Vector2(-0.4, 0.8), Vector2(-1.0, 0.2), Vector2(-1.0, -0.2), Vector2(-0.4, -0.8)])
+			arc.call(Vector2(0, -0.8), 0.22, 0.0, TAU)
 		"pencil":
 			path.call([Vector2(-0.95, 0.95), Vector2(-0.78, 0.3), Vector2(0.45, -0.93), Vector2(0.93, -0.45), Vector2(-0.3, 0.78), Vector2(-0.95, 0.95)])
 			path.call([Vector2(0.18, -0.66), Vector2(0.66, -0.18)])
@@ -257,6 +264,11 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 static func chevron(c: CanvasItem, at: Vector2, r: float, color: Color, turned: float) -> void:
 	var y := lerpf(0.45, -0.45, turned) * r
 	c.draw_polyline(PackedVector2Array([at + Vector2(-r, -y), at + Vector2(0, y), at + Vector2(r, -y)]), color, 2.5, true)
+
+
+## Points to the side: -1 left, 1 right.
+static func chevron_side(c: CanvasItem, at: Vector2, r: float, color: Color, side: int) -> void:
+	c.draw_polyline(PackedVector2Array([at + Vector2(-0.45 * side, -1) * r, at + Vector2(0.45 * side, 0) * r, at + Vector2(-0.45 * side, 1) * r]), color, 2.5, true)
 
 
 static func switch(c: CanvasItem, at: Vector2, on: float) -> void:

@@ -19,6 +19,8 @@ var fetched := OS.get_environment("KR_MODULES") if OS.has_environment("KR_MODULE
 var _here := {}  # id -> Array of manifests with "at" (folder), newest first
 var _open := {}  # packages already loaded; Godot cannot unload them
 var _http := HTTPRequest.new()
+var _asking := false
+var _pictures := {}  # "id-version" -> Texture2D, or null while it is on its way or missing
 
 
 func _init() -> void:
@@ -186,10 +188,43 @@ func install(m: Dictionary) -> bool:
 	return true
 
 
-func _ask(file: String) -> PackedByteArray:
-	while _http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+# --- Pictures
+
+func picture_of(m: Dictionary) -> Texture2D:
+	return _pictures.get(m.id + "-" + m.version)
+
+
+## One after the other, so that the headset never waits for them.
+func load_pictures(list: Array[Dictionary]) -> void:
+	for m in list.duplicate():
+		var name := "%s-%s" % [m.id, m.version]
+		if _pictures.has(name):
+			continue
+		_pictures[name] = null
+		var path := str(m.get("at", "")) + "/preview.png"
+		if path.begins_with(OWN):
+			ResourceLoader.load_threaded_request(path)
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+			_pictures[name] = ResourceLoader.load_threaded_get(path)
+			continue
+		var data := FileAccess.get_file_as_bytes(path) if m.has("at") else await _ask(name + ".png")
+		var image := Image.new()
+		if data.is_empty() or image.load_png_from_buffer(data) != OK:
+			if not m.has("at"):
+				_pictures.erase(name)  # the server may come back
+			continue
+		image.generate_mipmaps()
+		_pictures[name] = ImageTexture.create_from_image(image)
 		await get_tree().process_frame
-	if _http.request(shop + file) != OK:
-		return PackedByteArray()
-	var answer: Array = await _http.request_completed
+
+
+func _ask(file: String) -> PackedByteArray:
+	while _asking:
+		await get_tree().process_frame
+	_asking = true
+	var answer: Array = [-1, 0]
+	if _http.request(shop + file) == OK:
+		answer = await _http.request_completed
+	_asking = false
 	return answer[3] if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200 else PackedByteArray()

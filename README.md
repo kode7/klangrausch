@@ -70,7 +70,7 @@ Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
 ## Menü
 
 Eine schmale Leiste zeigt, welche Musik und welches Visual läuft. Musik, Visuals und Einstellungen klappen daraus auf, immer nur eins.
-Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu.
+Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge laufen sie. „Ändern“: antippen schaltet aus oder ein, ziehen verschiebt. „Mischen“ würfelt neu. „Katalog“ zeigt alle Module mit Bild und Beschreibung, auch solche, die nur der Modulserver hat: „Ansehen“ holt sie bei Bedarf und zeigt sie sofort.
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren

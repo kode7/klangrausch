@@ -17,6 +17,7 @@ signal traced_set(on: bool)
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
+signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
 signal touched  # the pointer reached something new
 
 const W := 1180
@@ -36,6 +37,10 @@ var title := ""
 var playing := false
 var shown := 0  # visual
 var names: Array[String] = []  # of all visuals
+var ids: Array[String] = []  # of all visuals, too
+var modules: Modules
+var fetching := ""  # id of the module on its way here
+var trouble := ""  # what went wrong with the catalog
 var line: Array[int] = []  # the visuals that take turns, in their order; the others rest
 var auto := true
 var radio := -1
@@ -56,6 +61,8 @@ var _sheet: Control
 var _title: UI.Ticker
 var _seen: UI.Ticker
 var _folds: Array[UI.Fold] = []
+var _browsing := false  # the catalog instead of the line
+var looked_at := ""  # id of the one chosen in the catalog
 var _marked := ""  # what the lists show as being played
 
 
@@ -86,6 +93,11 @@ func appear(on: bool) -> void:
 
 func choose(i: int) -> void:
 	_wanted = -1 if _wanted == i else i
+
+
+## Only the dock stays.
+func fold_up() -> void:
+	_wanted = -1
 
 
 func _process(delta: float) -> void:
@@ -212,6 +224,29 @@ func _unfold(i: int) -> void:
 	if fresh:
 		leaf.height = _sheet.get_combined_minimum_size().y
 	_sheet.position.y = LEAF - leaf.height
+
+
+func modules_id(i: int) -> String:
+	return ids[i] if i >= 0 and i < ids.size() else ""
+
+
+## From the line to the catalog, or back.
+func browse_modules(on: bool) -> void:
+	_browsing = on
+	trouble = ""
+	looked_at = modules_id(shown)
+	if on:
+		modules.browse()
+	_unfold(1)
+
+
+## Modules came or went.
+func refresh() -> void:
+	var page := _sheet.get_child(0) if section == 1 and _sheet else null
+	if page is Gallery:
+		(page as Gallery).stock()
+	elif page is LoopMap and (page as LoopMap)._keys.size() != names.size():
+		_unfold(1)
 
 
 ## A field that folds open below its key; opening one closes the others.
@@ -359,6 +394,12 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 
 
 func _visuals() -> Control:
+	if _browsing:
+		var g := Gallery.new()
+		g.menu = self
+		g.chosen = looked_at
+		g.build()
+		return g
 	var map := LoopMap.new()
 	map.menu = self
 	map.build()
@@ -412,13 +453,13 @@ class LoopMap:
 			_keys.append(k)
 			_at.append(_place_of(i))
 			add_child(k)
-		var x := AREA.x * 0.5 - 371.0
-		for part: Array in [[170.0, _word.bind("shuffle", "Mischen"), _shuffle], [170.0, _change_word, _change],
+		var x := AREA.x * 0.5 - 456.0
+		for part: Array in [[170.0, _word.bind("grid", "Katalog"), func() -> void: menu.browse_modules(true)], [170.0, _word.bind("shuffle", "Mischen"), _shuffle], [170.0, _change_word, _change],
 				[330.0, _auto_word, func() -> void: menu.auto_set.emit(not menu.auto)]]:
 			var k := menu._key(Vector2(part[0], 52), part[1], part[2])
 			k.position = Vector2(x, 218)
 			k.size = k.custom_minimum_size
-			x += float(part[0]) + 36.0
+			x += float(part[0]) + 24.0
 			add_child(k)
 		_settle(1.0)
 

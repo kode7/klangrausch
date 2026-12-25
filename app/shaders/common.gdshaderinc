@@ -29,6 +29,9 @@ vec3 display(vec3 c) {
 #endif
 }
 vec3 pal(float t) { return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67))); }
+// 1 at x = 0 and gone at 2. Never write it with pow(): of a negative number that is undefined,
+// and on AMD whole shapes vanish.
+float bump(float x) { return exp(-x * x); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(vec2(c, s), vec2(-s, c)); }
 float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

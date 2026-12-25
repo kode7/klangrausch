@@ -19,7 +19,7 @@ vec3 sunlight_at(vec3 d, vec2 to, float soft) {
 	float r = acos(clamp(dot(d, s), -1.0, 1.0)) / size, y = (d.y - s.y) / size;
 	float bars = smoothstep(-0.12, 0.12, sin(y * 21.0 + a_phase * 0.6 - 1.3 * swing) + 0.95 + y * 1.7);
 	vec3 c = mix(vec3(0.80, 0.03, 0.26), vec3(0.95, 0.36, 0.04), smoothstep(-0.8, 0.9, y)) * smoothstep(1.0 + soft, 1.0 - soft, r) * bars * 0.62;
-	c += vec3(0.95, 0.22, 0.30) * exp(-pow((r - 1.0 - 1.7 * ring) * 9.0, 2.0)) * (1.0 - ring) * (1.0 - ring) * 0.20;
+	c += vec3(0.95, 0.22, 0.30) * bump((r - 1.0 - 1.7 * ring) * 9.0) * (1.0 - ring) * (1.0 - ring) * 0.20;
 	return c + vec3(0.75, 0.10, 0.38) * exp(-max(r - 1.0, 0.0) * 2.8) * 0.22 * (0.7 + 0.5 * a_calm);
 }
 vec3 sunlight(vec3 d) { return sunlight_at(d, sun, length(fwidth(d)) * 3.0 + 0.006); }
@@ -54,7 +54,7 @@ vec3 street_lines(vec2 w, vec2 px, vec2 from, float beat) {
 	vec2 kerb = abs(mid - street);
 	kerb += 50.0 * step(mid.yx, vec2(street - 0.02));
 	float edge = stripe(kerb, px, 0.07), halo = exp(-min(kerb.x, kerb.y) * 2.2);
-	float wave = exp(-pow((length(w - from) - 3.0 - 75.0 * beat) / (1.2 + 5.0 * beat), 2.0)) * (1.0 - beat) * (1.0 - beat);
+	float wave = bump((length(w - from) - 3.0 - 75.0 * beat) / (1.2 + 5.0 * beat)) * (1.0 - beat) * (1.0 - beat);
 	vec3 cyan = vec3(0.02, 0.62, 1.0), violet = vec3(0.42, 0.10, 1.0);
 	return mix(violet, cyan, 0.35) * fine * (0.16 + 0.9 * wave) + cyan * edge * (0.75 + 0.35 * a_calm) + cyan * halo * (0.045 + 0.10 * wave);
 }

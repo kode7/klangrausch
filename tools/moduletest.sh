@@ -16,6 +16,7 @@ make 1.0.1 'expires="2020-01-01"'; make 1.1.0; make 1.2.0; make 1.3.0; make 1.4.
 # New code in the shader, so that no cache knows it.
 echo "vec3 fresh(vec3 c) { return c.gbr * $(date +%s).0 / $(date +%s).0; }" >> "$T/from/kaleidoskop@1.1.0/look.gdshader"
 echo "this is not a script" >> "$T/from/kaleidoskop@1.2.0/main.gd"
+cp -R app/modules/quallen "$T/from/probe"; sed -i '' 's/"id": "quallen"/"id": "probe"/; s/"name": "[^"]*"/"name": "Probe"/' "$T/from/probe/module.json"
 mkdir "$T/shop"; KR_FROM="$T/from" KR_TO="$T/shop" tools/modules.sh | grep -v " KB"
 printf 'x' >> "$T/shop/kaleidoskop-1.3.0.pck"
 if [ "${1:-}" = pc ]; then

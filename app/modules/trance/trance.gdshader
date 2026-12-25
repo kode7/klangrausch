@@ -54,7 +54,7 @@ void fragment() {
 		float dust = comb(q * 9.0 - vec2(drift * 1.2, 0.0)) * smoothstep(0.25, 0.7, rim);
 		float clear = smoothstep(0.03, 0.22, rim);  // the pattern gets endlessly small at the poles
 		float body = smoothstep(0.12 - 0.25 * swell, 0.75, s + 0.30 * fine) * clear;
-		float edge = exp(-pow((s + 0.30 * fine - 0.16 + 0.25 * swell) * 9.0, 2.0)) * clear;
+		float edge = bump((s + 0.30 * fine - 0.16 + 0.25 * swell) * 9.0) * clear;
 		vec3 hue = pal(0.62 + k * 0.45 + s * 0.13 + clock * 0.012 + 0.05 * sin(q.y + clock * 0.05));
 		float lit = 0.62 + 0.18 * swell + (0.30 * fine + 0.16 * dust) * smoothstep(0.08, 0.35, rim);
 		float a = clamp(body * 0.42 + edge * 0.30, 0.0, 1.0);

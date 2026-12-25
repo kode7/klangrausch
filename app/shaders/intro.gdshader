@@ -26,7 +26,7 @@ vec3 place(float lon, float k, float own, out float light) {
 	// Swinging: the first line alone, then all together, calm again when the name stands.
 	float loud = ease(4.0, 6.5, t) * mix(1.0, mix(0.04, 0.30, beside), ease(10.0, 13.5, t)) * (0.45 + 1.1 * a_calm);
 	float swing = sin(lon * 9.0 + t * 1.9 + k * 0.16) * sin(lon * 4.0 - t * 1.1 + k * 0.07) + 0.4 * sin(lon * 17.0 - t * 2.6 + k * 0.31);
-	float wave = exp(-pow((length(vec2(around, rest * 0.09)) - 0.10 - after * 0.26) * 8.0, 2.0)) * step(16.0, t) * exp(-after * 0.35) * beside;
+	float wave = bump((length(vec2(around, rest * 0.09)) - 0.10 - after * 0.26) * 8.0) * step(16.0, t) * exp(-after * 0.35) * beside;
 	float r = FAR - 0.42 * swing * loud - 0.95 * rise - 0.5 * wave;
 	float y = rest * open + 0.15 * swing * loud * mix(1.0, 0.5, open) + 0.045 * rise + 0.10 * wave * sin(k * 0.4);
 	r *= 1.0 + 1.6 * leave * leave;
@@ -36,7 +36,7 @@ vec3 place(float lon, float k, float own, out float light) {
 	float reach = ease(4.0, 8.0, t) * 1.12, first = k == 0.0 ? 1.0 : 0.0;
 	light = mix(first, 0.13 + 0.06 * swing * loud, open) * step(4.0, t);
 	light *= smoothstep(0.0, 0.03, reach - around) * mix(1.0, mix(0.28, 0.6, beside), ease(11.0, 16.0, t));
-	light += 1.8 * first * exp(-pow((around - reach) * 26.0, 2.0)) * step(4.0, t) * (1.0 - open) * step(around, 1.0);
+	light += 1.8 * first * bump((around - reach) * 26.0) * step(4.0, t) * (1.0 - open) * step(around, 1.0);
 	light += clamp(rise, 0.0, 1.4) * (0.62 + 0.9 * exp(-after * 0.9) * step(16.0, t) + 0.25 * exp(-age * 1.4) * step(0.001, age)) + 0.55 * wave;
 	light *= (1.0 - leave) * (1.0 - leave);
 	return vec3(sin(lon) * r, y, -cos(lon) * r);
@@ -50,7 +50,7 @@ void vertex() {
 	across /= max(length(across), 1e-5);
 	strength = light;
 	tint = mix(vec3(0.05, 0.80, 1.0), vec3(1.0, 0.12, 0.55), 0.5 + 0.5 * sin(clamp(lon / HALF, -1.0, 1.0) * PI * 0.5) * cos(max(abs(lon) - HALF, 0.0) * 0.5));
-	VERTEX = light > 0.003 ? p + across * VERTEX.y * 0.0045 * length(p - eye) * (0.55 + 0.45 * min(light, 1.0)) : vec3(0.0, -1e5, 0.0);
+	VERTEX = p + across * VERTEX.y * 0.0045 * length(p - eye) * (0.55 + 0.45 * min(light, 1.0)) * step(0.003, light);
 	q = vec2(VERTEX.x, VERTEX_ID % 2 == 0 ? -1.0 : 1.0);
 }
 void fragment() {

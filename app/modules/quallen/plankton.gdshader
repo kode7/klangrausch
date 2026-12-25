@@ -15,7 +15,7 @@ void vertex() {
 	p += vec3(0.05, -0.04, 0.03) * clock + 0.12 * sin(clock * 0.4 + n * vec3(1.7, 2.3, 3.1));
 	p = mod(p, BOX) - BOX * 0.5;
 	float r = length(p), push = 0.0;
-	for (int i = 0; i < 6; i++) push += exp(-pow((r - waves[i]) * 1.6, 2.0));
+	for (int i = 0; i < 6; i++) push += bump((r - waves[i]) * 1.6);
 	lit = smoothstep(BOX * 0.5, BOX * 0.36, r) * smoothstep(0.5, 1.0, r) * (0.25 + 0.75 * pow(hash1(n + 0.9), 3.0));
 	p *= 1.0 + 0.10 * min(push, 1.0);
 	vec4 v = VIEW_MATRIX * vec4(grab * p + a_centre, 1.0);

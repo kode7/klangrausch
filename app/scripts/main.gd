@@ -141,10 +141,12 @@ func _ready() -> void:
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
 		audius.browse(_genre)  # so that the list is there when the opening ends
-	if not opening and not "--test-intro" in shots and not "--test-opening" in shots:
+	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
 		_first_visual()
 	if "--test-quit" in shots:
 		_test_quit.call_deferred()
+	elif "--test-stereo" in shots:
+		_test_stereo.call_deferred()
 	elif "--test-blend" in shots:
 		_test_blend.call_deferred()
 	elif "--test-radio" in shots:
@@ -323,16 +325,17 @@ func _overlay(color: Color) -> StandardMaterial3D:
 func _wire_menu() -> void:
 	menu.audius = audius
 	menu.names = visuals.names
+	menu.ids = visuals.ids
+	menu.modules = visuals.modules
+	visuals.modules.changed.connect(menu.refresh)
+	visuals.modules.failed.connect(func(why: String) -> void: menu.trouble = why)
+	menu.module_viewed.connect(_view)
 	menu.picked.connect(_pick)
 	menu.skipped.connect(_skip)
 	menu.play_pressed.connect(_toggle_play)
 	menu.hide_pressed.connect(_toggle_menu)
 	menu.quit_pressed.connect(_ask_quit)
-	menu.visual_picked.connect(func(i: int) -> void:
-		_auto_clock = 0.0
-		if i not in _line and visuals.shown() in _line:
-			_line_at += 1  # a detour: afterwards it goes on with the next station
-		visuals.show_visual(i))
+	menu.visual_picked.connect(_show_now)
 	menu.line_laid.connect(_lay_line)
 	menu.auto_set.connect(func(on: bool) -> void:
 		_auto = on
@@ -392,12 +395,49 @@ func _lay_line(line: Array[int]) -> void:
 	_keep("visuals", "strecke", words.call(line))
 
 
-## On to the next visual of the line, or back.
+func _show_now(i: int) -> void:
+	_auto_clock = 0.0
+	if i not in _line and visuals.shown() in _line:
+		_line_at += 1  # a detour: afterwards it goes on with the next station
+	visuals.show_visual(i)
+
+
+## Shows a module from the catalog, and fetches it first if need be. A new one also joins the
+## end of the line, as it would at the next start.
+func _view(m: Dictionary) -> void:
+	if menu.fetching != "" or m.is_empty() or Modules.expired(m):
+		return
+	menu.trouble = ""
+	if not visuals.modules.has(m):
+		menu.fetching = m.id
+		while not visuals.warmed_up():
+			await get_tree().process_frame
+		var fresh: bool = m.id not in visuals.ids
+		if await visuals.modules.install(m):
+			var i := visuals.take_in(m.id)
+			if fresh:
+				var longer := _line.duplicate()
+				longer.append(i)
+				_lay_line(longer)
+				_inform()
+				menu.refresh()
+			await visuals.ready_up(m.id)
+		menu.fetching = ""
+	if visuals.modules.has(m):
+		_show_now(visuals.ids.find(m.id))
+		menu.fold_up()
+
+
+## On to the next visual of the line, or back. Modules that ran out are left out.
 func _travel(by: int) -> void:
 	var at := _line.find(visuals.shown())
 	if at < 0:
 		at = _line_at - (1 if by > 0 else 0)
 	var goal := _line[posmod(at + by, _line.size())]
+	for more in _line.size():
+		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
+			break
+		goal = _line[posmod(at + by * (more + 2), _line.size())]
 	_auto_clock = 0.0
 	if goal != visuals.shown():
 		visuals.show_visual(goal)
@@ -832,8 +872,9 @@ func _test_modules() -> void:
 	expect.call("Mitgeliefert: %s, längstes Bild %.0f ms" % seen, seen[0].begins_with("res://modules/kaleidoskop/main."))
 	await shelf.browse()
 	var versions := shelf.catalog.map(func(m: Dictionary) -> String: return m.version)
-	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 4 and "1.4.0" not in versions and "1.5.0" not in versions)
-	var by := func(version: String) -> Dictionary: return shelf.catalog[versions.find(version)]
+	expect.call("Katalog: %s (falsche Schnittstelle und falsches Godot fehlen)" % [versions], versions.size() == 5 and "1.4.0" not in versions and "1.5.0" not in versions)
+	var by := func(version: String) -> Dictionary:
+		return shelf.catalog.filter(func(m: Dictionary) -> bool: return m.id == "kaleidoskop" and m.version == version)[0]
 	expect.call("Ablaufdatum: 1.0.1 abgelaufen, 1.1.0 nicht", Modules.expired(by.call("1.0.1")) and not Modules.expired(by.call("1.1.0")))
 	var t := Time.get_ticks_msec()
 	var got: bool = await shelf.install(by.call("1.1.0"))
@@ -864,9 +905,27 @@ func _test_modules() -> void:
 	evil.id = "../../weg"
 	expect.call("Id mit Pfad abgelehnt", not Modules.sound(evil))
 	expect.call("Dateien der App unverändert", FileAccess.get_md5("res://shaders/common.gdshaderinc") == own)
+	# Through the menu: a module nobody had yet.
+	var count := visuals.count()
+	var probe: Dictionary = shelf.catalog.filter(func(m: Dictionary) -> bool: return m.id == "probe")[0]
+	shelf.load_pictures([probe] as Array[Dictionary])
+	_inform()
+	menu.choose(1)
+	await get_tree().create_timer(0.6).timeout
+	await _view(probe)
+	expect.call("Neues Modul %s: an Platz %d, am Ende der Linie, Bild da" % [visuals.names[-1], visuals.count()], visuals.count() == count + 1
+		and _line[-1] == count and visuals.shown() == count and shelf.picture_of(probe) != null)
+	while visuals.index != count or visuals.blending():
+		await get_tree().process_frame
+	expect.call("Zu sehen: %s" % visuals._now.folder(), "probe/1.0.0" in visuals._now.folder())
+	_travel(1)
+	expect.call("Danach geht es am Anfang der Linie weiter", visuals.shown() == _line[0])
+	shelf._here["probe"][0].expires = "2020-01-01"
+	_travel(-1)
+	expect.call("Abgelaufenes wird übersprungen", visuals.shown() != count)
 	shelf.shop = "http://127.0.0.1:1/"
 	await shelf.browse()
-	expect.call("Ohne Server: %s, Katalog bleibt" % said[-1], said.size() == 2 and shelf.catalog.size() == 4)
+	expect.call("Ohne Server: %s, Katalog bleibt" % said[-1], said.size() == 2 and shelf.catalog.size() == 5)
 	DirAccess.remove_absolute(shelf.info("kaleidoskop").at + "/module.json")
 	get_tree().quit()
 
@@ -1465,6 +1524,40 @@ func _test_intro() -> void:
 	get_tree().quit()
 
 
+## The opening for two eyes, on the way it takes in the headset, but without one: this interface
+## draws both views at once just as OpenXR does. Pictures of each eye. Needs a shell without
+## SteamVR, see tools/stereotest.sh.
+func _test_stereo() -> void:
+	var pair := XRServer.find_interface("Native mobile")
+	if pair == null or not pair.initialize():
+		print("STEREOTEST FEHLER: kein Zwei-Augen-Bild")
+		get_tree().quit()
+		return
+	XRServer.primary_interface = pair
+	get_viewport().use_xr = true
+	Audio.source = Audio.Source.SYNTH
+	_open()
+	while _intro == null or not _intro.visible:
+		await get_tree().process_frame
+	for beat: float in [3.0, 8.0, 16.3, 23.9]:
+		while _intro and _intro.t < beat:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var rd := RenderingServer.get_rendering_device()
+		var rid := RenderingServer.texture_get_rd_texture(RenderingServer.viewport_get_texture(get_viewport().get_viewport_rid()))
+		var f := rd.texture_get_format(rid)
+		for eye in f.array_layers:
+			var img := Image.create_from_data(f.width, f.height, false, Image.FORMAT_RGBA8, rd.texture_get_data(rid, eye))
+			img.convert(Image.FORMAT_RGB8)
+			img.save_png("%s/auge_%04.1f_%d.png" % [OS.get_environment("SHOT_DIR"), beat, eye])
+			img.resize(64, 64, Image.INTERPOLATE_TRILINEAR)
+			var lit := 0
+			for at in 4096:
+				lit += int(img.get_pixel(at % 64, at / 64).get_luminance() > 0.02)
+			print("STEREOTEST %s: Schlag %.1f, Auge %d, %d von 4096 Feldern hell, Format %d" % ["ok" if lit > (8 if beat > 4.0 else 0) else "FEHLER", beat, eye, lit, f.format])
+	get_tree().quit()
+
+
 ## ONLY names visuals for a test, by number (from 1) or id.
 func _asked_for(i: int) -> bool:
 	var only := OS.get_environment("ONLY").split(",", false)
@@ -1651,6 +1744,36 @@ func _test_clicks() -> void:
 	await click.call(menu.leaf, middle.call(stops[-2]))
 	await wait.call()
 	expect.call("Fertig", not map.changing)
+	# The catalog: every module, chosen, switched off and on, shown.
+	visuals.modules.shop = "http://127.0.0.1:1/"
+	menu.module_viewed.connect(func(m: Dictionary) -> void: note.call("ansehen " + m.id))
+	await click.call(menu.leaf, middle.call(stops[-4]))
+	await wait.call()
+	var shelf: Array[Node] = keys.call()
+	var gallery := menu._sheet.get_child(0) as Gallery
+	expect.call("Katalog: %d Karten, ohne Server: %s" % [gallery._all.size(), menu.trouble], gallery._all.size() == visuals.count() and menu.trouble != "")
+	expect.call("Katalog passt aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	var found := 0
+	for n in mini(gallery._all.size(), Gallery.PAGE):
+		await click.call(menu.leaf, middle.call(shelf[n]))
+		found += int(gallery.chosen == gallery._all[n].id and gallery._all[n].has("at"))
+	expect.call("%d Karten gewählt" % found, found == mini(gallery._all.size(), Gallery.PAGE))
+	var place := visuals.ids.find(gallery.chosen)
+	await click.call(menu.leaf, middle.call(gallery._cards[0].get_parent().get_child(Gallery.PAGE + 3)))
+	expect.call("Aus der Linie", place not in _line and _line.size() == all.size() - 1)
+	await click.call(menu.leaf, middle.call(gallery._cards[0].get_parent().get_child(Gallery.PAGE + 3)))
+	expect.call("Wieder drin", place in _line)
+	_lay_line(all.duplicate())
+	expect.call("Alle Bilder da", gallery._all.all(func(m: Dictionary) -> bool: return visuals.modules.picture_of(m) != null))
+	await click.call(menu.leaf, middle.call(gallery._view))
+	await wait.call()
+	expect.call("Ansehen: %s läuft, Blatt zu" % visuals.names[place], done[-1] == "ansehen " + visuals.ids[place] and visuals.shown() == place and menu.section == -1)
+	await click.call(menu.dock, middle.call(dock[4]))
+	await wait.call()
+	expect.call("Katalog kommt wieder, mit derselben Wahl", menu._sheet.get_child(0) is Gallery and (menu._sheet.get_child(0) as Gallery).chosen == visuals.ids[place])
+	await click.call(menu.leaf, middle.call((menu._sheet.get_child(0) as Gallery).get_child(Gallery.PAGE + 4)))
+	await wait.call()
+	expect.call("Zurück zur Linie", menu._sheet.get_child(0) is Menu.LoopMap)
 	# Music: the fields open and close, one at a time.
 	await click.call(menu.dock, middle.call(dock[3]))
 	await wait.call()
@@ -1833,6 +1956,11 @@ func _test_ui() -> void:
 			menu._swing(menu._folds[0])
 			await get_tree().create_timer(0.8).timeout
 		await snap.call("%d_offen" % (section + 1))
+		if section == 1:
+			menu.browse_modules(true)
+			await get_tree().create_timer(1.6).timeout
+			await snap.call("katalog")
+			menu.browse_modules(false)
 		if section == 0:
 			Audio.current = -1
 			audius.wake()

@@ -53,7 +53,7 @@ void fragment() {
 	if (gone(WHERE) || there < 0.004) discard;
 	float t = at.x, y = abs(at.y);
 	vec3 tint = own_tint(broad > 0.5 ? 1.0 - now.y : now.y, now.z);
-	float run = exp(-pow((t + 0.12 - now.w * 1.25) * 6.0, 2.0));
+	float run = bump((t + 0.12 - now.w * 1.25) * 6.0);
 	float lit = 0.75 + 0.85 * now.x + 0.8 * now.z;
 	vec3 c;
 	if (broad > 0.5) {

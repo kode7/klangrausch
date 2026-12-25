@@ -16,14 +16,14 @@ void fragment() {
 	float away = length(at.xz);
 	vec3 c = street_lines(w, px, rider, ring);
 	vec3 eye = normalize(at - ((INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre));
-	float graze = pow(1.0 - abs(eye.y), 5.0);
+	float graze = pow(max(1.0 - abs(eye.y), 0.0), 5.0);
 	c += sunlight(vec3(eye.x, -eye.y, eye.z)) * (0.05 + 0.40 * graze);
 	if (rays) {
 		// Wet, polished ground: slight swells bend the mirror image.
 		float swell = 0.006 / (1.0 + away * 0.12);
 		vec2 k = w * 0.9;
 		vec3 n = normalize(vec3((noise2(k + 0.4) - noise2(k - 0.4)) * swell, 1.0, (noise2(k.yx + 9.4) - noise2(k.yx + 8.6)) * swell));
-		c = street_lines(w, px, rider, ring) + (away < 170.0 ? mirrored(at, eye, n, false) : vec3(0.0)) * (0.16 + 0.70 * pow(1.0 - abs(eye.y), 4.0));
+		c = street_lines(w, px, rider, ring) + (away < 170.0 ? mirrored(at, eye, n, false) : vec3(0.0)) * (0.16 + 0.70 * pow(max(1.0 - abs(eye.y), 0.0), 4.0));
 	}
 	float cover = rays ? 1.0 : mix(0.90, 0.52, graze), fog = 1.0 - exp(-away * away / 9000.0);
 	c = mix(c, haze(vec3(eye.x, 0.0, eye.z)), fog);

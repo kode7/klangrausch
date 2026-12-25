@@ -151,7 +151,7 @@ void fragment() {
 	float dash = abs(fract(q.x * 3.0 + own.y - clock * 0.16) - 0.5) * 2.0;
 	float whole = mix(1.0, smoothstep(gaps - 0.06, gaps + 0.06, dash), smoothstep(0.0, 0.10, gaps));
 	float loud = spec_calm(0.05 + 0.7 * abs(fract(own.x * 2.0) * 2.0 - 1.0));
-	float bead = exp(-pow((abs(q.x - 0.5) * 2.0 - ring) * 5.0, 2.0)) * (1.0 - ring);  // each beat runs from the middle to the pins
+	float bead = bump((abs(q.x - 0.5) * 2.0 - ring) * 5.0) * (1.0 - ring);  // each beat runs from the middle to the pins
 	vec3 d = normalize(WHERE);
 	float power = own.z * whole * (0.50 + 0.55 * loud + 0.20 * bead) / (1.0 + own.w * own.w * 0.011);
 	vec3 c = neon(hue + 0.30 * q.x + 0.10 * sin(own.x * TAU));

@@ -21,6 +21,7 @@ var index := -1  # the one that is shown or on its way in
 var grips: Array[bool] = [false, false]
 var worst_ms := 0.0  # longest frame of the last blend
 var _next := -1
+var _anew := false  # the one that is shown gives way to its own new version
 var _mix := 1.0
 var _warm := 0  # visuals prepared so far
 var _warm_goal := 0
@@ -60,6 +61,20 @@ func show_visual(i: int) -> void:
 
 func count() -> int:
 	return ids.size()
+
+
+## A module that arrived while the app runs. Its place, -1 if it cannot be shown.
+func take_in(id: String) -> int:
+	var i := ids.find(id)
+	if modules.info(id).is_empty():
+		return i
+	if i < 0:
+		i = ids.size()
+		ids.append(id)
+		names.append("")
+	names[i] = modules.info(id).name
+	_anew = _anew or i == index
+	return i
 
 
 ## Everything has been drawn once, so nothing stalls from here on.
@@ -195,7 +210,7 @@ func _process(delta: float) -> void:
 	if not warmed_up():
 		_prepare()
 		return
-	if _next == index:
+	if _next == index and not _anew:
 		_next = -1
 	if _next >= 0 and not blending() and not _warming:
 		_begin(_next)
@@ -223,6 +238,7 @@ func _begin(i: int) -> void:
 	_old = _now
 	if _old:
 		_lasting[ids[index]] = _values(_old)
+	_anew = false
 	index = i
 	_now = _build(i)
 	_mix = 0.0

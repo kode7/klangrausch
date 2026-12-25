@@ -148,6 +148,7 @@ Jeder Shader bindet `res://shaders/common.gdshaderinc` ein. Dort stehen:
 | `pull` | herangezogen (1) oder weggeschoben (-1) |
 | `lit_by_hand(richtung, schaerfe)` | Licht der Hand, wenn der Trigger gedrückt ist |
 | `a_quality`, `fineness()` | über 1.5 ist es die volle Fassung. `fineness()` skaliert Rechenschritte mit der Effektstärke |
+| `bump(x)` | weicher Buckel: 1 bei 0, ab 2 fast weg |
 | `pal(t)`, `rot(w)`, `noise2`, `noise3`, `hash1` bis `hash3` | Farben, Drehung, Rauschen, Zufall |
 | `display(farbe)` | rechnet die Farbe für den jeweiligen Renderer um |
 
@@ -183,6 +184,7 @@ Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt de
 - **`class_name` in einem Modul:** geht nicht, weil zwei Versionen denselben Namen hätten.
 - **`res://modules/…` im eigenen Code:** Im Paket liegen die Dateien woanders. `preload("sim.gd")`, `#include "teil.gdshaderinc"` und `folder()` stimmen immer.
 - **Das ganze Bild ist schwarz, ohne Meldung:** Meist hat ein Pixel keine gültige Zahl, und die breitet sich aus. `sqrt`, `pow` und `log` mit `max(x, 0.0001)` absichern, `normalize` nie auf einen Nullvektor. Am Rand von Formen können Werte auch knapp unter 0 oder über 1 liegen.
+- **Am Mac zu sehen, auf dem PC nicht:** `pow` einer negativen Zahl ist nicht definiert, auch bei `pow(x, 2.0)`. AMD-Karten lassen dann ganze Formen verschwinden. `x * x` oder `bump(x)` nehmen, sonst `pow(max(x, 0.0), …)`.
 - **In der leichten Fassung schwarz oder zu langsam:** Mit `rich` und `a_quality` weniger Schritte rechnen.
 - **Etwas ruckelt beim Erscheinen:** Langsames nach `ahead()` verlegen oder mit `once()` aufheben.
 

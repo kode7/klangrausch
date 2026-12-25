@@ -36,10 +36,10 @@ void fragment() {
 	float rib = pow(0.5 + 0.5 * cos(u * TURN * 16.0), 10.0) * smoothstep(0.25, 0.6, v) * (1.0 - 0.5 * v);
 	float rim = smoothstep(0.90, 0.99, v);
 	vec2 q = vec2((fract(u * 4.0) - 0.5) * 4.0 * v, (v - 0.34) * 1.9);
-	float ring = exp(-pow((length(q) - 0.26) * 11.0, 2.0)) * smoothstep(0.02, 0.12, v);
+	float ring = bump((length(q) - 0.26) * 11.0) * smoothstep(0.02, 0.12, v);
 	float grain = noise3(vec3(cos(u * TURN) * v, sin(u * TURN) * v, own * 9.0) * 14.0);
 	// A soft light runs from the crown to the rim with every stroke, then on into the threads.
-	float run = exp(-pow((v - now.w * 3.2) * 3.0, 2.0));
+	float run = bump((v - now.w * 3.2) * 3.0);
 	vec3 tint = own_tint(now.y, now.z), other = own_tint(1.0 - now.y, now.z);
 	float lit = 0.80 + 0.95 * now.x + 0.8 * now.z;
 	vec3 c = tint * (0.11 + 0.62 * skin + 0.22 * rib + 0.10 * grain * v + 0.10 * run);

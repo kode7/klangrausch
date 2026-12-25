@@ -52,6 +52,7 @@ test)
   bad=0; fail() { echo "FEHLER: $*"; bad=1; }
   grep -nE "^class_name" "$M"/*.gd && fail "class_name geht nicht: Zwei Versionen eines Moduls hätten denselben Namen."
   grep -nE "res://modules/" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null && fail "Dateien des Moduls relativ laden (preload(\"sim.gd\"), folder()): Im Paket liegen sie woanders."
+  grep -nE "exp\(-pow\(" "$M"/*.{gdshader,gdshaderinc,glsl} 2>/dev/null && fail "pow() mit negativer Zahl lässt auf AMD ganze Formen verschwinden: bump(x) nehmen."
   light=1; grep -q '"compute"' "$M/module.json" && light=0
   ls "$M"/*.glsl > /dev/null 2>&1 && [ $light = 1 ] && fail "Compute-Shader brauchen \"needs\": [\"compute\"] in module.json."
   import

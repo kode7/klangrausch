@@ -180,7 +180,7 @@ vec3 surface(vec3 o, vec3 rd, float t, vec4 info, float what, vec3 n) {
 vec3 water(vec3 p) {
 	vec2 w = p.xz + vec2(0.0, SPOT);
 	float d = length(w), front = 1.5 * ripple;
-	float ring = cos((d - front) * 7.0) * exp(-pow((d - front) * 0.55, 2.0)) * 0.30 / (1.0 + 0.6 * ripple) * step(0.0, ripple);
+	float ring = cos((d - front) * 7.0) * bump((d - front) * 0.55) * 0.30 / (1.0 + 0.6 * ripple) * step(0.0, ripple);
 	vec2 s = vec2(noise2(p.xz * 1.6 + a_phase * 0.2), noise2(p.zx * 1.6 - a_phase * 0.17)) - 0.5;
 	return normalize(vec3(-w.x / max(d, 0.05) * ring + s.x * 0.025, 1.0, -w.y / max(d, 0.05) * ring + s.y * 0.025));
 }

@@ -139,10 +139,10 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 			vec2 q = p.xz - mid;
 			vec2 face = top > 0.5 ? q : vec2(abs(n.x) > 0.5 ? q.y : q.x, p.y - lot.x * 0.5);
 			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
-			back = 0.10 + 0.80 * pow(1.0 - cosine, 3.0);
+			back = 0.10 + 0.80 * pow(max(1.0 - cosine, 0.0), 3.0);
 		} else if (ground) {
 			own = street_lines(p.xz, vec2(px), rider, ring);
-			back = 0.16 + 0.70 * pow(1.0 - cosine, 4.0);
+			back = 0.16 + 0.70 * pow(max(1.0 - cosine, 0.0), 4.0);
 		}
 		sum += left * curtains(o, d, t);
 		if (!hit) { sum += left * heaven(d); return sum; }

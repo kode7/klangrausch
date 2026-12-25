@@ -61,7 +61,7 @@ void fragment() {
 		vec3 n = normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx)
 			+ e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
 		vec3 rf = reflect(rd, n);
-		float fr = pow(1.0 - max(dot(-rd, n), 0.0), 3.0);
+		float fr = pow(max(1.0 - max(dot(-rd, n), 0.0), 0.0), 3.0);
 		float bandv = sin(rf.y * 7.0 + a_phase) * sin(rf.x * 5.0 - a_phase * 0.7);
 		c = pal(n.y * 0.25 + p.x * 0.18 + a_phase * 0.05) * (0.14 + 0.35 * max(n.y * 0.6 + 0.4, 0.0));
 		c += pal(rf.x * 0.3 + a_phase * 0.07 + 0.3) * smoothstep(0.25, 0.9, bandv) * (0.35 + 0.4 * a_mid);

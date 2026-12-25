@@ -176,7 +176,7 @@ void fragment() {
 	c += mix(hue(tone + 0.5 * w.x), vec3(1.0), 0.15) * w.y * mix(1.35, 0.25, light);
 	// Waves of light overtake the listener and race ahead.
 	float wave = fract(s / 64.0 - clock * 0.16);
-	c += other * (exp(-pow((wave - 0.5) * 9.0, 2.0)) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
+	c += other * (bump((wave - 0.5) * 9.0) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
 	// Close walls rush by: soften them with speed, as motion blur would.
 	// This is also what keeps the flight below three flashes a second (tools/flash.sh).
 	float reach = 2.5 + calm_speed * 2.2;

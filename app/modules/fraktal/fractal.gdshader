@@ -91,7 +91,7 @@ void fragment() {
 			+ e.yxy * map(p + e.yxy, turns, a, b) + e.xxx * map(p + e.xxx, turns, a, b));
 		vec3 base = pal(sqrt(trap) * 0.9 + a_phase * 0.05 + shift);
 		float key = max(dot(m, normalize(mix(vec3(0.5, 0.8, 0.6), -rd + vec3(0.0, 0.5, 0.0), mirror))), 0.0);
-		float rim = pow(1.0 - max(dot(m, -rd), 0.0), 2.0);
+		float rim = pow(max(1.0 - max(dot(m, -rd), 0.0), 0.0), 2.0);
 		c = base * (0.10 + 0.75 * key) * (0.3 + 0.7 * hit) * (0.7 + 0.5 * a_calm);
 		c += pal(a_phase * 0.05 + 0.6 + shift) * rim * (0.25 + 0.6 * a_calm);
 	}

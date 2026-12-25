@@ -76,8 +76,8 @@ void fragment() {
 	if (a_lamp0.w + a_lamp1.w > 0.01) {
 		// A light in the hand appears in all 120 reflections: a core and a ring.
 		vec2 g = q - fold(a_lamp0.xyz * grab), h = q - fold(a_lamp1.xyz * grab);
-		c += pal(a_phase * 0.07 + 0.3) * a_lamp0.w * (0.9 * exp(-dot(g, g) * 160.0) + 0.5 * exp(-pow((length(g) - 0.20) * 26.0, 2.0)));
-		c += pal(a_phase * 0.07 + 0.75) * a_lamp1.w * (0.9 * exp(-dot(h, h) * 160.0) + 0.5 * exp(-pow((length(h) - 0.20) * 26.0, 2.0)));
+		c += pal(a_phase * 0.07 + 0.3) * a_lamp0.w * (0.9 * exp(-dot(g, g) * 160.0) + 0.5 * bump((length(g) - 0.20) * 26.0));
+		c += pal(a_phase * 0.07 + 0.75) * a_lamp1.w * (0.9 * exp(-dot(h, h) * 160.0) + 0.5 * bump((length(h) - 0.20) * 26.0));
 	}
 	for (int i = 0; i < 4; i++) {
 		float fi = float(i);

@@ -16,7 +16,7 @@ void fragment() {
 	vec3 eye = normalize(at - ((INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre));
 	vec3 n = normalize(normal);
 	if (dot(n, eye) > 0.0) n = -n;
-	float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(-eye, n), 0.0), 4.0);
+	float fresnel = 0.05 + 0.95 * pow(max(1.0 - max(dot(-eye, n), 0.0), 0.0), 4.0);
 	vec3 r = reflect(eye, n);
 	// Black lacquer: it shows the sky, the sun, the glowing horizon and two long lamps above.
 	vec3 around = haze(r) * 1.6 + sunlight(r) * 1.2 + vec3(0.10, 0.45, 0.75) * exp(-abs(r.y - 0.02) * 26.0) * 0.8;
