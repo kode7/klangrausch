@@ -57,6 +57,9 @@ jobs:
           if (-not (Test-Path C:\SteamVR\bin\win64\openvr_api.dll)) { throw "no SteamVR" }
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", C:\SteamConfig | Out-Null
           @{ runtime = @("C:\SteamVR"); config = @("C:\SteamConfig"); log = @("C:\SteamConfig"); jsonid = "vrpathreg"; version = 1 } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
+          # Somebody else's app, which has to stay. A real one, since SteamVR itself drops what does not exist.
+          New-Item -ItemType Directory -Force C:\other | Out-Null
+          '{ "source": "builtin", "applications": [ { "app_key": "other.app", "launch_type": "binary", "binary_path_windows": "C:\\Windows\\notepad.exe", "strings": { "en_us": { "name": "Other" } } } ] }' | Set-Content C:\other\app.vrmanifest
           '{ "manifest_paths": [ "C:\\other\\app.vrmanifest" ] }' | Set-Content C:\SteamConfig\appconfig.json
       - name: Install, and be in SteamVR's library
         run: |
@@ -78,6 +81,8 @@ jobs:
           Get-Content C:\SteamConfig\appconfig.json
           Stop-Process $server -Force -ErrorAction SilentlyContinue
           if ($said -notmatch 'told, code 0\b') { throw "SteamVR did not take it" }
+          $list = Get-Content -Raw C:\SteamConfig\appconfig.json
+          if ($list -notmatch "Klangrausch" -or $list -notmatch "other") { throw "SteamVR's list is wrong" }
       - name: Radio, and SteamVR instead of another runtime
         env:
           ONLY: "0,1"
