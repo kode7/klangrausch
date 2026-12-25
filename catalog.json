@@ -25,8 +25,8 @@
 		"name": "Fadenspiel",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "6f70fe57443c51c6e9ed9870b64f78320be5dace73cc8b7f2ddbbc2516ff51e2",
-		"size": 13612,
+		"sha256": "87a19acf54f1588b47c882f4b177ad0ad2721707f8571338a6a45f1456434d8c",
+		"size": 13580,
 		"version": "1.0.0"
 	},
 	{
@@ -39,7 +39,7 @@
 		"name": "Fraktal",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "a8540124164990b95d804fa5cc98603c42f3e90297195a827bd2a6a452d890ac",
+		"sha256": "41bfec3ab04c93a886c25f789f2c6a5063ef08a9d30c01d8fb6ed493ddd6a49f",
 		"size": 5884,
 		"version": "1.0.0"
 	},
@@ -55,23 +55,23 @@
 			"compute"
 		],
 		"published": "2026-12-25",
-		"sha256": "ec7f26963795e831c128197f39e76041b57f905745470eda238cecc914cfaea9",
+		"sha256": "69676dbed02d25b2cceb2f4a86fa3c6f2e846e250ca96a5d93ef71effcb26e82",
 		"size": 17820,
 		"version": "1.0.0"
 	},
 	{
-		"api": 1.0,
+		"api": 2.0,
 		"author": "kode7",
-		"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, und mit den Griffen drehst du das Ganze.",
+		"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, deine Hände verdrehen die Spiegel gegeneinander, und mit den Griffen drehst du das Ganze.",
 		"engine": "4.8",
 		"expires": null,
 		"id": "kaleidoskop",
 		"name": "Kaleidoskop",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "3969933a3cecb2feb91b9a9fde5c25d67e7a937a6af7f3accbc7290c662ad7c1",
-		"size": 4640,
-		"version": "1.0.0"
+		"sha256": "202e77c57753423ecc66ccd1c170f750798fddfd69be8029d0be36a0546cdded",
+		"size": 5184,
+		"version": "1.1.0"
 	},
 	{
 		"api": 1.0,
@@ -83,8 +83,8 @@
 		"name": "Lichtrenner",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "93f172bb380f1bfa949aed12ce7bd4b4ee144423a8ab148f76a766307e0507c3",
-		"size": 41296,
+		"sha256": "c0451906f17014039056f02e0e6a3a7e93508241ba792b6918d1b73e2401940b",
+		"size": 41328,
 		"version": "1.0.0"
 	},
 	{
@@ -97,7 +97,7 @@
 		"name": "Metaballs",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "b5d225d322669089d6d554a7cc970f1849e174bd51388cd8e2c9c938e3a37434",
+		"sha256": "00eb5b1a6cdc7caf66f6ac9feabaa1b061071b41ee93fd0ef19fe475d541efd8",
 		"size": 10612,
 		"version": "1.0.0"
 	},
@@ -139,23 +139,23 @@
 		"name": "Quallen",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "b2796b414dde1a388f56dad083be05f081e7886913427fc73d6a9f5962904da4",
-		"size": 17556,
+		"sha256": "caffa573e1f47554331e7c7d785bfc8ba86283355b7befe46e2948d15324f6c5",
+		"size": 17492,
 		"version": "1.0.0"
 	},
 	{
-		"api": 1.0,
+		"api": 2.0,
 		"author": "kode7",
-		"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du kannst sie anhalten und drehen wie einen Globus.",
+		"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen.",
 		"engine": "4.8",
 		"expires": null,
 		"id": "strange-attractor",
 		"name": "Strange Attractor",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "e90d31bc83bf0e85ca737dd3107f81406c087985ee23745b26c59682bdb83796",
-		"size": 3760,
-		"version": "1.0.0"
+		"sha256": "a511b502db8df11ce81f1c5107ce1d5f1747a868c8eff3e931a658d9f64a9a2d",
+		"size": 5520,
+		"version": "1.2.0"
 	},
 	{
 		"api": 1.0,
@@ -169,9 +169,9 @@
 			"compute"
 		],
 		"published": "2026-12-25",
-		"sha256": "90968dee6021c6a5c6587c968c7311a4079233f0405b90da5b231a090f9338bb",
-		"size": 49548,
-		"version": "1.0.0"
+		"sha256": "76fe6270bd88adcb0ca0ca52814edc16bfbb9de224c49a55f1286e2ec1c50b4d",
+		"size": 49708,
+		"version": "1.1.0"
 	},
 	{
 		"api": 1.0,
@@ -183,22 +183,22 @@
 		"name": "Trance",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "c73e1dc5dbbabcdd242509b5537ee1e91752c6ee41eb196aff9d7f2ddb0328f4",
-		"size": 4724,
+		"sha256": "301e010528fbc14eac9432aa2d5f3846be140e07b162b90988a9a7500267354b",
+		"size": 4756,
 		"version": "1.0.0"
 	},
 	{
-		"api": 1.0,
+		"api": 2.0,
 		"author": "kode7",
-		"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo.",
+		"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo. Lehn dich zur Seite, und du fliegst in die Kurve.",
 		"engine": "4.8",
 		"expires": null,
 		"id": "tunnel",
 		"name": "Tunnel",
 		"needs": [],
 		"published": "2026-12-25",
-		"sha256": "6e4048cdad52514978b89d4f4f8eda25bf66464cb1828629bfb1741855810ea9",
-		"size": 15368,
-		"version": "1.0.0"
+		"sha256": "4cd9e86fa6f41225970d072feb8819bbc761a81d885f8970230b996b713138fc",
+		"size": 15912,
+		"version": "1.1.0"
 	}
 ]
