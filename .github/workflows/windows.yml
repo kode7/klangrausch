@@ -50,11 +50,15 @@ jobs:
         run: |
           Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip
           Expand-Archive steamcmd.zip -DestinationPath C:\steamcmd
-          foreach ($i in 1..3) {
-            & C:\steamcmd\steamcmd.exe +force_install_dir C:\SteamVR +login anonymous +app_update 250820 +quit | Select-Object -Last 3
-            if (Test-Path C:\SteamVR\bin\win64\vrserver.exe) { break }
+          # It updates itself on the way and then gives up with an error, so only its own word counts.
+          foreach ($i in 1..5) {
+            $said = & C:\steamcmd\steamcmd.exe +force_install_dir C:\SteamVR +login anonymous +app_update 250820 +quit | Out-String
+            "Try $i, code $LASTEXITCODE"
+            if ($said -match "Success! App '250820'") { break }
+            ($said -split "`n") | Select-Object -Last 4
           }
-          if (-not (Test-Path C:\SteamVR\bin\win64\openvr_api.dll)) { throw "no SteamVR" }
+          if ($said -notmatch "Success! App '250820'" -or -not (Test-Path C:\SteamVR\bin\win64\openvr_api.dll)) { throw "no SteamVR" }
+          $global:LASTEXITCODE = 0
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", C:\SteamConfig | Out-Null
           @{ runtime = @("C:\SteamVR"); config = @("C:\SteamConfig"); log = @("C:\SteamConfig"); jsonid = "vrpathreg"; version = 1 } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
           # Somebody else's app, which has to stay. A real one, since SteamVR itself drops what does not exist.
