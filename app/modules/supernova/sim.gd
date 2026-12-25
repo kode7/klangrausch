@@ -62,6 +62,8 @@ func _pack(dt: float) -> PackedByteArray:
 		Audio.bass, Audio.mid, Audio.treb, 0.0, GRID, DOMAIN, _frame, 7.0])
 	var ph := Audio.phase
 	var sum := 0.0
+	# At a fast tempo every push is weaker, or the bright threads flicker past.
+	var gentle := clampf(Audio.clock.period / 0.55, 0.6, 1.0)
 	# Twelve jets orbit the listener, one per slice of the spectrum.
 	for i in 12:
 		var e := Audio.bands[2 + i * 4]
@@ -73,14 +75,14 @@ func _pack(dt: float) -> PackedByteArray:
 		var p := Vector3(cos(a) * r, 1.5 * sin(ph * 0.17 + i * 2.1), sin(a) * r)
 		var tangent := Vector3(-sin(a), 0, cos(a)) * turn
 		var d := (tangent + Vector3.UP * sin(ph * 0.4 + i) * 0.9
-			- p.normalized() * 0.5 * cos(ph * 0.31 + i * 0.7)).normalized() * (3.0 + 42.0 * e * (0.55 + 0.9 * Audio.beat))
+			- p.normalized() * 0.5 * cos(ph * 0.31 + i * 0.7)).normalized() * (3.0 + 42.0 * e * gentle * (0.55 + 0.9 * gentle * Audio.beat))
 		sum += 0.10 + _share[i]  # light follows slowly, only the push is instant
 		f.append_array([p.x, p.y, p.z, 0.30, d.x, d.y, d.z, sum, i / 12.0 * 0.75, e, 0, 0])
-	# Beats fire one of four strong plumes, never more than about three in two seconds.
+	# Beats fire one of four strong plumes, never more than about one a second.
 	_since_burst += dt
 	var on_beat := Audio.beat_count != _seen_beats
 	_seen_beats = Audio.beat_count
-	if on_beat and _since_burst > 0.65:  # on a beat or not at all
+	if on_beat and _since_burst > 0.9:  # on a beat or not at all
 		_since_burst = 0.0
 		_burst_i = (_burst_i + 1) % 4
 		var b := _bursts[_burst_i]
@@ -93,7 +95,7 @@ func _pack(dt: float) -> PackedByteArray:
 	for b in _bursts:
 		b.t += dt
 		var k := exp(-float(b.t) * 4.0)
-		var d: Vector3 = b.d * 70.0 * k
+		var d: Vector3 = b.d * 70.0 * gentle * k
 		sum += 0.7 * k
 		f.append_array([b.p.x, b.p.y, b.p.z, 0.36, d.x, d.y, d.z, sum, b.h, k * 2.0, 0, 0])
 	f.append_array(_pack_hands(4.5, 9.0, 34.0))

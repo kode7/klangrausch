@@ -43,7 +43,7 @@ void main() {
 	float sp = length(v);
 	v += fine(p.xyz, u.a.y * 0.7) * (0.012 + 0.05 * sp * (0.4 + u.b.z));
 	p.xyz += v * dt;
-	k.x = mix(k.x, sp, 1.0 - exp(-dt * 1.6));
+	k.x = mix(k.x, sp, 1.0 - exp(-dt * 0.9));
 	imageStore(pos, i, p);
 	imageStore(look, i, k);
 }
