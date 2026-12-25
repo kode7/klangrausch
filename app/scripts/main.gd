@@ -37,6 +37,7 @@ var _last_look := -1.0
 var _reach: Array[Dictionary] = []
 var _slow_checks := 0
 var _placed := false
+var _genre := 0  # the one last looked at on Audius
 var _menu_idle := 0.0
 var _lead := 1
 var _was_pressed: Array[bool] = [false, false]
@@ -86,6 +87,8 @@ func _ready() -> void:
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
 	_line = _read_line()
+	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
+	audius.changed.connect(_note_genre)
 	visuals.level = _cfg.get_value("grafik", "staerke", 1)
 	visuals.traced = _cfg.get_value("grafik", "raytracing", false)
 	if OS.has_environment("KR_RAYS"):
@@ -109,6 +112,10 @@ func _ready() -> void:
 		else:
 			get_viewport().msaa_3d = Viewport.MSAA_4X
 		xr.pose_recentered.connect(_place_ui)
+		if OS.has_environment("KR_STATS"):
+			var log := HandLog.new()
+			log.head = camera
+			add_child(log)
 		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
 			if xr.has_signal(event):
 				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
@@ -123,6 +130,8 @@ func _ready() -> void:
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
 	var opening := Intro.wanted() and shots.is_empty()
+	if shots.is_empty() and Audius.available():
+		audius.browse(_genre)  # so that the list is there when the opening ends
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots:
 		_first_visual()
 	if "--test-quit" in shots:
@@ -156,7 +165,10 @@ func _ready() -> void:
 	elif "--test-opening" in shots:
 		_test_opening.call_deferred()
 	elif opening:
+		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
 		_open()
+	elif shots.is_empty():
+		_first_music()
 	else:
 		Audio.play_index(0)
 
@@ -165,7 +177,27 @@ func _first_visual() -> void:
 	visuals.show_visual(maxi(visuals.ids.find("supernova"), 0))
 
 
-## The opening, once everything is loaded and the headset is on somebody's head.
+## Something from Audius, of the genre chosen last. Without the net or ffmpeg the built-in track.
+func _first_music() -> void:
+	var until := Time.get_ticks_msec() + 6000
+	while Audius.available() and audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
+		return  # somebody was quicker
+	if Audius.available() and not audius.list.is_empty():
+		_pick({"audius": randi() % audius.list.size()})
+	else:
+		Audio.play_index(0)
+
+
+func _note_genre() -> void:
+	if audius.shelf >= 0 and audius.shelf != _genre:
+		_genre = audius.shelf
+		_keep("musik", "genre", Audius.SHELVES[_genre][0])
+
+
+## The opening, once everything is loaded and the headset is on somebody's head. SteamVR
+## covers the first seconds with its own loading picture, so it has to be in front for a while.
 func _open() -> void:
 	ui_open = false
 	menu.appear(false)
@@ -175,8 +207,12 @@ func _open() -> void:
 	_intro.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(_intro)
 	var patience := Time.get_ticks_msec() + 20000
-	while not visuals.warmed_up() or (xr and not _placed and Time.get_ticks_msec() < patience):
+	var since := Time.get_ticks_msec()
+	while not visuals.warmed_up() or (xr and Time.get_ticks_msec() - since < 4000):
+		if xr and not (_placed and _watched()) and (Time.get_ticks_msec() < patience or _taken_off()):
+			since = Time.get_ticks_msec()
 		await get_tree().process_frame
+	_log_event("Intro beginnt")
 	_intro.handover.connect(_first_visual)
 	_intro.over.connect(func() -> void:
 		_log_event("Intro zu Ende")
@@ -189,6 +225,14 @@ func _open() -> void:
 	_intro.visible = true
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
 	_intro.begin(true)
+
+
+func _watched() -> bool:
+	return xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED and not _taken_off()
+
+
+func _taken_off() -> bool:
+	return xr.is_user_presence_supported() and not xr.is_user_present()
 
 
 ## Where the listener looks, also when lying down, but never tilted to the side.
@@ -873,6 +917,15 @@ func _test_audius() -> void:
 	_inform()
 	expect.call("Kaputter Titel: nach %.0f s aufgegeben, \"%s\"" % [(Time.get_ticks_msec() - t0) / 1000.0, menu.title],
 		not net.is_open() and not menu.playing and audius._misses == 3)
+	audius.leave()
+	Audio.current = -1
+	Audio.player.stop()
+	audius.browse(2)
+	_first_music()
+	t0 = Time.get_ticks_msec()
+	while audius.current.is_empty() and Time.get_ticks_msec() - t0 < 8000:
+		await get_tree().process_frame
+	expect.call("Erste Musik kommt aus dem gemerkten Genre: %s" % audius.title(), _genre == 2 and audius.current in audius.list)
 	_pick({"audius": 2})
 	await sounds.call()
 	var pid: int = net._pipe.pid
@@ -1242,6 +1295,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 ## The opening as at a real start: once to its end, once skipped with a key.
 func _test_opening() -> void:
+	Audio.opening_over.connect(Audio.play_index.bind(0))
 	for skipped: bool in [false, true]:
 		_open()
 		var began := Time.get_ticks_msec()

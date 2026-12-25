@@ -3,6 +3,7 @@ extends Node
 ## Sources: LOCAL (the bus "Music": files, Audius, radio) and SYNTH (screenshots).
 
 signal track_changed(title: String)
+signal opening_over  # time for the first music
 
 enum Source { LOCAL, SYNTH }
 const BANDS := 64
@@ -29,6 +30,7 @@ var phase := 0.0
 static var _told := {}
 var clock := BeatClock.new()
 var surge := 1.0  # speed factor: races on the beat, rests before the next; averages 1
+var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
 var _ticks := 0
 var texture: ImageTexture
@@ -67,7 +69,11 @@ func _ready() -> void:
 	_spectrum = AudioServer.get_bus_effect_instance(bus, 0)
 	player.bus = "Music"
 	add_child(player)
-	player.finished.connect(next.bind(1))
+	player.finished.connect(func() -> void:
+		if _opening:
+			end_opening()
+		else:
+			next(1))
 	net.bus = "Music"
 	add_child(net)
 	texture = ImageTexture.create_from_image(
@@ -133,8 +139,9 @@ func play_index(i: int) -> bool:
 	return true
 
 
-## The opening's own sound. When it ends, the first track follows as after any other.
+## The opening's own sound.
 func play_opening(stream: AudioStream) -> void:
+	_opening = true
 	source = Source.LOCAL
 	current = -1
 	player.stream = stream
@@ -155,8 +162,10 @@ func play_net(url: String, seconds: float) -> void:
 
 
 func end_opening() -> void:
-	if current < 0:
-		play_index(0)
+	if _opening:
+		_opening = false
+		player.stop()
+		opening_over.emit()
 
 
 func next(step: int) -> void:

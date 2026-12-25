@@ -27,6 +27,8 @@ openxr/enabled=true
 openxr/foveation_level=2
 openxr/foveation_dynamic=true
 openxr/startup_alert=false
+openxr/extensions/hand_tracking=true
+openxr/extensions/user_presence=true
 shaders/enabled=true
 
 [shader_globals]
