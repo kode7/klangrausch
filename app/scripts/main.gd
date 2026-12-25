@@ -54,6 +54,8 @@ var _held_last := Transform3D()
 var _steered := 0
 var _since_grab := 9.0  # seconds since a grip last held something
 var _quit_asked := 0
+var _intro: Intro  # while the opening runs
+var _intro_held := true  # a button held since before does not skip it
 
 
 func _ready() -> void:
@@ -120,8 +122,10 @@ func _ready() -> void:
 			func(_p: String, _g: bool) -> void: Audio.scan())
 		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
 	Audio.scan()
-	visuals.show_visual(Visuals.NOVA if visuals.rich else 0)
 	var shots := OS.get_cmdline_user_args()
+	var opening := Intro.wanted() and shots.is_empty()
+	if not opening and not "--test-intro" in shots and not "--test-opening" in shots:
+		_first_visual()
 	if "--test-system" in shots:
 		_test_system.call_deferred()
 	elif "--test-quit" in shots:
@@ -146,8 +150,67 @@ func _ready() -> void:
 		_film_flashes.call_deferred()
 	elif "--shots" in shots:
 		_shoot.call_deferred()
+	elif "--test-intro" in shots:
+		_test_intro.call_deferred()
+	elif "--test-opening" in shots:
+		_test_opening.call_deferred()
+	elif opening:
+		_open()
 	else:
 		Audio.play_index(0)
+
+
+func _first_visual() -> void:
+	visuals.show_visual(Visuals.NOVA if visuals.rich else 0)
+
+
+## The opening, once everything is loaded and the headset is on somebody's head.
+func _open() -> void:
+	ui_open = false
+	menu.appear(false)
+	menu.visible = false
+	_intro = Intro.new(visuals.rich)
+	_intro.visible = false
+	_intro.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(_intro)
+	var patience := Time.get_ticks_msec() + 20000
+	while not visuals.warmed_up() or (xr and not _placed and Time.get_ticks_msec() < patience):
+		await get_tree().process_frame
+	_intro.handover.connect(_first_visual)
+	_intro.over.connect(func() -> void:
+		_log_event("Intro zu Ende")
+		_intro.queue_free()
+		_intro = null
+		_auto_clock = 0.0
+		if not ui_open:
+			_toggle_menu())
+	_intro.global_transform = Transform3D(_intro_facing(), camera.global_position)
+	_intro.visible = true
+	_intro.process_mode = Node.PROCESS_MODE_INHERIT
+	_intro.begin(true)
+
+
+## Where the listener looks, also when lying down, but never tilted to the side.
+func _intro_facing() -> Basis:
+	var ahead := -camera.global_basis.z
+	return Basis.looking_at(ahead, camera.global_basis.y if absf(ahead.y) > 0.95 else Vector3.UP)
+
+
+## Until the name begins to rise it follows the head slowly; then it stays where it is.
+func _during_intro(delta: float) -> void:
+	var down := false
+	for c in hands:
+		if c.get_is_active():
+			for b: String in ["trigger_click", "grip_click", "ax_button", "by_button", "primary_click"]:
+				down = down or c.is_button_pressed(b)
+	if down and not _intro_held and _intro.visible:
+		_log_event("Intro übersprungen")
+		_intro.skip()
+	_intro_held = down
+	_intro.global_position = _intro.global_position.lerp(camera.global_position, 1.0 - exp(-delta * 1.5))
+	if _intro.t < 9.0:
+		var q := _intro.global_basis.get_rotation_quaternion().slerp(_intro_facing().get_rotation_quaternion(), 1.0 - exp(-delta * 1.2))
+		_intro.global_basis = Basis(q)
 
 
 func _make_hands() -> void:
@@ -432,6 +495,8 @@ func _place_ui() -> void:
 
 
 func _on_button(action: String) -> void:
+	if _intro:
+		return  # there every button skips, see _during_intro
 	match action:
 		"by_button", "menu_button":
 			_log_event("Menü umgeschaltet durch " + action)
@@ -505,6 +570,11 @@ func _process(delta: float) -> void:
 			camera.global_position, 1.0 if visuals.position == Vector3.ZERO else 1.0 - exp(-delta * 0.8))
 	elif not xr:
 		visuals.position.y = HEIGHT
+	if _intro:
+		_during_intro(delta)
+		_reach_in(delta)
+		_govern(delta)
+		return
 	_pointers()
 	_auto_hide(delta)
 	_sticks()
@@ -1027,6 +1097,9 @@ func _govern_desktop(delta: float) -> void:
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.is_pressed():
 		return
+	if _intro:
+		_intro.skip()
+		return
 	match (e as InputEventKey).keycode:
 		KEY_RIGHT: _travel(1)
 		KEY_LEFT: _travel(-1)
@@ -1041,6 +1114,69 @@ func _test_system() -> void:
 		await get_tree().create_timer(1.0).timeout
 		print("SYSTEM live=%s bass=%.2f mid=%.2f treb=%.2f beats=%d wave=%.2f" % [Audio.system_live,
 			Audio.bass, Audio.mid, Audio.treb, Audio.beat_count, Array(Audio.wave).max()])
+	get_tree().quit()
+
+
+## The opening as at a real start: once to its end, once skipped with a key.
+func _test_opening() -> void:
+	for skipped: bool in [false, true]:
+		_open()
+		var began := Time.get_ticks_msec()
+		while not _intro.visible:
+			await get_tree().process_frame
+		var shown := Time.get_ticks_msec()
+		await get_tree().create_timer(1.0).timeout
+		var closed := not ui_open and not menu.visible
+		var playing := Audio.player.playing and Audio.current < 0
+		if skipped:
+			var key := InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = true
+			Input.parse_input_event(key)
+		while _intro:
+			await get_tree().process_frame
+		var took := (Time.get_ticks_msec() - shown) / 1000.0
+		await get_tree().create_timer(0.5).timeout
+		var good: bool = closed and playing and ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
+			and visuals.index == visuals.count() - 1 - (2 if visuals.rich else visuals.count() - 1) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
+		print("INTROTEST %s: %s, %.1f s, gewartet %.1f s, Titel %d, Visual %d, Menü %s" % ["ok" if good else "FEHLER",
+			"übersprungen" if skipped else "ganz", took, (shown - began) / 1000.0, Audio.current, visuals.index, "offen" if ui_open else "zu"])
+	get_tree().quit()
+
+
+## Films the opening for tools/flashcheck.py and takes pictures at the beats in KR_BEATS.
+## Run with --fixed-fps 60; there is no sound, and time does not depend on the computer.
+func _test_intro() -> void:
+	var out := OS.get_environment("SHOT_DIR")
+	Audio.source = Audio.Source.SYNTH
+	_auto = false
+	ui_open = false
+	menu.visible = false
+	while not visuals.warmed_up():
+		await get_tree().process_frame
+	var intro := Intro.new(visuals.rich)
+	add_child(intro)
+	intro.global_position = camera.global_position
+	intro.handover.connect(_first_visual)
+	var beats := OS.get_environment("KR_BEATS").split_floats(" ", false)
+	var film: FileAccess
+	for f in 720:
+		await RenderingServer.frame_post_draw
+		if f % 360 == 0:
+			film = FileAccess.open("%s/%02d.lum" % [out, 1 + f / 360], FileAccess.WRITE)
+		var img: Image
+		if not beats.is_empty() and is_instance_valid(intro) and intro.t >= beats[0]:
+			img = get_viewport().get_texture().get_image()
+			img.save_png("%s/intro_%04.1f.png" % [out, beats[0]])
+			beats.remove_at(0)
+		if f % 2:
+			continue
+		img = get_viewport().get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
+		film.store_buffer(img.get_data())
+	film.close()
+	print("INTROTEST Ende bei Schlag %.1f, Übergabe %s" % [intro.t, "ja" if visuals.index >= 0 else "NEIN"])
 	get_tree().quit()
 
 

@@ -139,6 +139,19 @@ func play_index(i: int) -> bool:
 	return true
 
 
+## The opening's own sound. When it ends, the first track follows as after any other.
+func play_opening(stream: AudioStream) -> void:
+	source = Source.LOCAL
+	current = -1
+	player.stream = stream
+	player.play()
+
+
+func end_opening() -> void:
+	if current < 0:
+		play_index(0)
+
+
 func next(step: int) -> void:
 	if not tracks.is_empty():
 		play_index(posmod(current + step, tracks.size()))

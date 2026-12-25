@@ -77,6 +77,11 @@ func count() -> int:
 	return NAMES.size() if rich else NOVA
 
 
+## Everything has been drawn once, so nothing stalls from here on.
+func warmed_up() -> bool:
+	return not rich or _warm >= NAMES.size() * 2
+
+
 func shown() -> int:
 	return _next if _next >= 0 else index
 
@@ -118,7 +123,7 @@ func blending() -> bool:
 
 func _process(delta: float) -> void:
 	_mend()
-	if rich and _warm < NAMES.size() * 2:
+	if not warmed_up():
 		_prepare()
 		return
 	if _next == index:
@@ -765,8 +770,13 @@ func _trace(n: int, h: float, p: Vector3, f: Callable) -> PackedVector3Array:
 ## Flat strips for straight threads: x along, y across, z the number of the thread.
 func _threads(count: int, parts: int) -> ArrayMesh:
 	var key := "threads%d" % count
-	if _kept.has(key):
-		return _kept[key]
+	if not _kept.has(key):
+		_kept[key] = ribbons(count, parts)
+	return _kept[key]
+
+
+## Bands for a shader to lay out: x runs 0..1 along each, y is its two edges, z its number.
+static func ribbons(count: int, parts: int) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var idx := PackedInt32Array()
 	for i in count:
@@ -783,7 +793,6 @@ func _threads(count: int, parts: int) -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	_kept[key] = mesh
 	return mesh
 
 

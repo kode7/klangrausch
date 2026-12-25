@@ -25,6 +25,14 @@ Das Log liegt in `~/Games/Klangrausch/klangrausch.log`.
 - Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.
 - Screenshots aller Visuals: dasselbe mit `-- --shots`, Ausgabe in `shots/`.
 
+## Intro
+
+Fertige Fassungen (`--export-release`, also auch `./deploy-steamos.sh`) beginnen mit einem Intro von zwölf Sekunden. Jede Taste überspringt es.
+Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Tests und beim Neustart mit `tools/pcrun.sh`. `KR_INTRO=1` zeigt es trotzdem, `KR_INTRO=0` lässt es weg.
+
+- `app/scripts/intro.gd`: Ablauf in Schlägen, `app/shaders/intro.gdshader`: 81 Linien, aus denen der Name tritt
+- `tools/make_intro.py app/intro`: erzeugt Klang und Schriftrelief, `tools/introtest.sh`: Bilder und Blitztest
+
 ## Steuerung
 
 | Taste | Wirkung |
