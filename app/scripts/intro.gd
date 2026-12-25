@@ -1,7 +1,7 @@
 class_name Intro
 extends Node3D
 ## The opening of released builds: a drop of light, a line around the listener, the name out
-## of 81 lines. Counts in beats of its own music (tools/make_intro.py). Any button skips it.
+## of 81 lines. Counts in beats of its music (tools/make_intro.py). Any button skips it.
 
 signal handover  # the first visual may come up behind the last lines
 signal over

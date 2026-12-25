@@ -30,7 +30,8 @@ Fertige Fassungen (`--export-release`, also auch `./deploy-steamos.sh`) beginnen
 Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Tests und beim Neustart mit `tools/pcrun.sh`. `KR_INTRO=1` zeigt es trotzdem, `KR_INTRO=0` lässt es weg.
 
 - `app/scripts/intro.gd`: Ablauf in Schlägen, `app/shaders/intro.gdshader`: 81 Linien, aus denen der Name tritt
-- `tools/make_intro.py app/intro`: erzeugt Klang und Schriftrelief, `tools/introtest.sh`: Bilder und Blitztest
+- `tools/make_intro.py app/intro [song.wav]`: erzeugt das Schriftrelief und schneidet die Musik zu, `tools/introtest.sh`: Bilder und Blitztest
+- Musik: „Starting Over“ von Tricks & Traps, [CC0](https://opengameart.org/content/free-rhythm-game-music-pack-1), gekürzt und mit weniger Bass
 
 ## Steuerung
 
@@ -131,6 +132,6 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Die Prüfsumme erke
 
 ## Lizenz
 
-MIT, siehe `LICENSE`. Ausgenommen sind die Schriften in `app/fonts` (SIL Open Font License 1.1, Texte liegen daneben).
+MIT, siehe `LICENSE`. Ausgenommen sind die Schriften in `app/fonts` (SIL Open Font License 1.1, Texte liegen daneben) und die Intro-Musik `app/intro/intro.mp3` (CC0, siehe [Intro](#intro)).
 Godot und das Plugin Godot OpenXR Vendors gehören nicht zum Repo, `tools/setup.sh` lädt sie herunter.
 Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder Audius.
