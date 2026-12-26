@@ -124,6 +124,8 @@ func go() -> void:
 	mirrors()
 	gesture("fraktal", func(v: Node3D) -> float: return uniform(v, "size"))
 	pace()
+	gesture("metaballs", func(v: Node3D) -> float: return v._reach)
+	juggle()
 	light()
 	squeeze()
 	outlines()
@@ -175,6 +177,34 @@ func light() -> void:
 	expect("Tunnel: vor dem Drop am dunkelsten", uniform(v, "glow") < 0.1, uniform(v, "glow"))
 	audio.tension = 0.0
 	audio.energy = 0.0
+	v.free()
+
+
+## A ball in the hand stays there while the others melt and burst, and one that is thrown arrives.
+func juggle() -> void:
+	var v := made("metaballs")
+	var hand := {"from": Vector3(0.2, 1.4, -0.4), "to": Vector3(0.2, 1.4, -5.0), "v_from": Vector3.ZERO, "v_to": Vector3.ZERO, "on": 1.0, "grab": 1.0}
+	var sims: GDScript = load("res://scripts/gpu_sim.gd")
+	sims.hands = [hand] as Array[Dictionary]
+	audio.tension = 1.0
+	play(v, 1.0)
+	hand.grab = 0.0
+	play(v, 0.5)
+	expect("Metaballs: unter Spannung lässt sich eine Kugel aufblasen und greifen", v._thrown.size() == 1 and v.catch(0) and v.holding(0))
+	host.grips[0] = true
+	audio.tension = 0.0
+	audio.drop = 1.0
+	play(v, 1.0)
+	var away: float = v._thrown[0].at.distance_to(v._tip(0, v._thrown[0].size))
+	expect("Metaballs: am Drop bleibt sie in der Hand", v.holding(0) and away < 0.02, "%.3f m" % away)
+	audio.tension = 1.0
+	audio.drop = 0.0
+	play(v, 0.2, func(t: float) -> void: hand.from = Vector3(0.2, 1.4 + 0.6 * t, -0.4 - 3.0 * t))
+	host.grips[0] = false
+	play(v, 6.0)
+	expect("Metaballs: geworfen kommt sie auch in der einen Kugel an", v._thrown[0].state == v.Ball.MERGED and v._thrown[0].at.length() < 0.4, v._thrown[0].at.length())
+	sims.hands = [] as Array[Dictionary]
+	audio.tension = 0.0
 	v.free()
 
 
