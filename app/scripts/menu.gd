@@ -10,6 +10,7 @@ signal play_pressed
 signal hide_pressed
 signal visual_picked(i: int)
 signal auto_set(on: bool)
+signal pace_set(seconds: float)  # how long a visual stays
 signal line_laid(line: Array[int])
 signal offset_moved(by: float)
 signal level_set(i: int)
@@ -49,6 +50,7 @@ var fetching := ""  # id of the module on its way here
 var trouble := ""  # what went wrong with the catalog
 var line: Array[int] = []  # the visuals that take turns, in their order; the others rest
 var auto := true
+var pace := 60.0
 var radio := -1
 var audius: Audius
 var playlists: Playlists
@@ -790,6 +792,7 @@ func _settings() -> Control:
 		null, func() -> void: traced_set.emit(not traced)))
 	col.add_child(_setting("Haltung", func() -> String: return "Stehen, 6 DOF – im Raum bewegen" if standing else "Sitzen, 3 DOF – das Bild bleibt bei dir",
 		null, func() -> void: standing_set.emit(not standing)))
+	col.add_child(_setting("Automatisch weiter", _pace_said, null, _change_pace))
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)
@@ -802,6 +805,26 @@ func _settings() -> Control:
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return col
+
+
+func _pace_said() -> String:
+	if not auto:
+		return "Aus"
+	if playlists.now.by_track:
+		return "mit jedem Titel"
+	return "etwa jede Minute" if pace == 60.0 else "etwa alle %d Sekunden" % pace if pace < 60.0 else "etwa alle %d Minuten" % (pace / 60.0)
+
+
+## Longer and longer, then off.
+func _change_pace() -> void:
+	var i := Director.PACES.find(pace) if auto else -1
+	if auto and playlists.now.by_track:
+		list_set.emit("by_track", false)
+	elif i + 1 < Director.PACES.size():
+		pace_set.emit(Director.PACES[i + 1])
+		auto_set.emit(true)
+	else:
+		auto_set.emit(false)
 
 
 ## What the hands can do while the menu is closed.
@@ -820,7 +843,7 @@ func _help() -> Control:
 	return sheet
 
 
-func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 60.0) -> UI.Tap:
+func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 52.0) -> UI.Tap:
 	var k := _key(Vector2(200, high), func(k: UI.Tap) -> void:
 		var look := Look.now
 		look.fill(k, Rect2(0, 4, k.size.x, k.size.y - 8), Color(look.tile_hot, k.heat), 12.0)

@@ -8,6 +8,7 @@ var _rest: Transform3D  # how it lies when nothing moves it
 
 
 func build() -> void:
+	peaks = true
 	whole = true
 	lasting = ["_room"]
 	settles = 2.6

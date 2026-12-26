@@ -3,7 +3,6 @@ extends Node3D
 ## Wires headset, controllers, menu and visuals together.
 ## Desktop: arrows switch visuals, M toggles the menu, space pauses.
 
-const AUTO_SECONDS := 45.0
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
 const CONFIG := "user://klangrausch.cfg"
@@ -27,8 +26,8 @@ var _frozen := false  # tests leave the settings alone
 var _auto := true
 var _auto_clock := 0.0
 var _line: Array[int] = []  # the visuals that take turns, in their order
-var _line_at := 0  # where in the order the current one is, or was
-var _order: Array[int] = []  # the line as it is travelled: as it lies, or mixed
+var tour := Tour.new()
+var director := Director.new()
 var playlists := Playlists.new()
 var _picks := 0  # how often somebody chose music
 var _heard := ""  # what plays, to notice the next track
@@ -106,8 +105,12 @@ func _ready() -> void:
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
 	playlists.read(_cfg, visuals.ids, visuals.names)
+	director.pace = _cfg.get_value("visuals", "dauer", director.pace)
+	menu.pace = director.pace
+	tour.mood = func(i: int) -> String: return str(visuals.modules.info(visuals.ids[i]).get("mood", ""))
+	tour.gone = func(i: int) -> bool: return Modules.expired(visuals.modules.info(visuals.ids[i]))
 	_line = playlists.line(visuals.ids)
-	_mix()
+	tour.lay(_line, playlists.now.shuffle)
 	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
@@ -386,6 +389,10 @@ func _wire_menu() -> void:
 		_auto = on
 		_auto_clock = 0.0
 		_keep("visuals", "auto", on))
+	menu.pace_set.connect(func(seconds: float) -> void:
+		director.pace = seconds
+		menu.pace = seconds
+		_keep("visuals", "dauer", seconds))
 	# The headset's sound arrives later or earlier than its picture, and only the listener can tell.
 	menu.level_set.connect(func(i: int) -> void:
 		visuals.level = i
@@ -420,7 +427,7 @@ func _keep(section: String, key: String, value: Variant) -> void:
 func _lay_line(line: Array[int]) -> void:
 	_line = line
 	playlists.lay(line, visuals.ids)
-	_mix()
+	tour.lay(_line, playlists.now.shuffle)
 	_keep_lists()
 
 
@@ -430,20 +437,10 @@ func _keep_lists() -> void:
 		_cfg.save(CONFIG)
 
 
-## The order for the next round. The one that is on comes first, so that nothing is seen twice in a row.
-func _mix() -> void:
-	_order = _line.duplicate()
-	if playlists.now.shuffle:
-		_order.shuffle()
-		if visuals.shown() in _order:
-			_order.erase(visuals.shown())
-			_order.push_front(visuals.shown())
-
-
 ## The playlist is another one, but nothing on stage changes yet.
 func _take_list() -> void:
 	_line = playlists.line(visuals.ids)
-	_mix()
+	tour.lay(_line, playlists.now.shuffle)
 	_keep_lists()
 	_inform()
 
@@ -452,12 +449,7 @@ func _take_list() -> void:
 func _start_list(i: int) -> void:
 	playlists.at = i
 	_take_list()
-	if playlists.now.shuffle:
-		_order.shuffle()
-	for goal in _order:
-		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
-			_show_now(goal)
-			break
+	_show_now(tour.first())
 	_start_music()
 
 
@@ -475,7 +467,7 @@ func _set_list(key: String, value: Variant) -> void:
 	playlists.now[key] = value
 	_keep_lists()
 	if key == "shuffle":
-		_mix()
+		tour.lay(_line, value)
 	elif key == "music" and not same:
 		_start_music()
 
@@ -489,8 +481,6 @@ func _keep_track(id: String) -> void:
 func _show_now(i: int) -> void:
 	_auto_clock = 0.0
 	_next_track = false
-	if i not in _order and visuals.shown() in _order:
-		_line_at += 1  # a detour: afterwards it goes on with the next station
 	visuals.show_visual(i)
 
 
@@ -518,33 +508,35 @@ func _view(m: Dictionary) -> void:
 		menu.fold_up()
 
 
-## On to the next visual of the line, or back. Modules that ran out are left out.
-func _travel(by: int) -> void:
-	var at := _order.find(visuals.shown())
-	if at < 0:
-		at = _line_at - (1 if by > 0 else 0)
-	if playlists.now.shuffle and at + by >= _order.size():
-		_mix()  # another round, in another order
-		at = _order.find(visuals.shown())
-	var goal := _order[posmod(at + by, _order.size())]
-	for more in _order.size():
-		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
-			break
-		goal = _order[posmod(at + by * (more + 2), _order.size())]
+## On to the next visual of the line, or back. `lands`: see Visuals.show_visual.
+func _travel(by: int, lands := 0.0) -> void:
+	tour.arrive(visuals.shown())
+	var goal := tour.step(by, Director.sound())
 	_auto_clock = 0.0
 	_next_track = false
 	if goal != visuals.shown():
-		visuals.show_visual(goal)
+		visuals.show_visual(goal, lands)
 
 
-## Whether it is time for the next visual. A story is told to its end, and only once.
-func _time_is_up() -> bool:
+## Whether the next visual is wanted. A story is told to its end, and only once.
+func _wish() -> Director.Wish:
 	var ended: Variant = visuals.ended()
 	if ended != null:
-		return ended
+		return Director.Wish.SOON if ended else Director.Wish.NONE
 	if playlists.now.by_track and _heard != "":  # a station without titles goes by the clock
-		return _next_track
-	return _auto_clock > AUTO_SECONDS
+		return Director.Wish.NOW if _next_track else Director.Wish.NONE
+	return director.wish(_auto_clock)
+
+
+## The visuals rest while the music does.
+func _direct(delta: float) -> void:
+	_listen_for_next()
+	if not Audio.sounding() and Audio.source != Audio.Source.SYNTH:
+		return
+	_auto_clock += delta
+	if director.due(visuals, _wish(), delta) and _auto:
+		_log_event("Weiter: " + director.why)
+		_travel(1, director.lands)
 
 
 ## Notices when another track begins.
@@ -565,7 +557,7 @@ func _listen_for_next() -> void:
 func _inform() -> void:
 	menu.shown = visuals.shown()
 	menu.line = _line
-	_line_at = _order.find(menu.shown) if menu.shown in _order else _line_at
+	tour.arrive(menu.shown)
 	menu.auto = _auto
 	menu.radio = radio.current
 	menu.track = Audio.current
@@ -740,10 +732,7 @@ func _process(delta: float) -> void:
 	_grips(delta)
 	_reach_in(delta)
 	_govern(delta)
-	_auto_clock += delta
-	_listen_for_next()
-	if _auto and _time_is_up() and Audio.beat > 0.9:
-		_travel(1)
+	_direct(delta)
 	_inform()
 
 

@@ -5,8 +5,8 @@ extends Node3D
 
 ## The order in which they appear until someone lays their own line.
 const FIRST: Array[String] = [
-	"fadenspiel", "tunnel", "fraktal", "partikelgalaxie", "lichtrenner", "oszilloskop-baender", "kaleidoskop",
-	"metaballs", "strange-attractor", "trance", "supernova", "chladni-figuren", "funkenflug",
+	"supernova", "strange-attractor", "quallen", "tunnel", "partikelgalaxie", "trance", "lichtrenner",
+	"kaleidoskop", "metaballs", "fadenspiel", "fraktal", "oszilloskop-baender", "funkenflug", "chladni-figuren",
 ]
 
 signal plopped(hand: int)  # something thrown has arrived
@@ -28,6 +28,7 @@ var worst_ms := 0.0  # longest frame of the last blend
 var _next := -1
 var _anew := false  # the one that is shown gives way to its own new version
 var _mix := 1.0
+var _lands := 0.0  # seconds until the new one has to stand, 0 if that does not matter
 var _warm := 0  # visuals prepared so far
 var _warm_goal := 0
 var _warm_frames := 0
@@ -60,8 +61,10 @@ func _exit_tree() -> void:
 	_tasks.clear()
 
 
-func show_visual(i: int) -> void:
+## `lands`: the blend is over after exactly so many seconds, because a drop falls then.
+func show_visual(i: int, lands := 0.0) -> void:
 	_next = posmod(i, count())
+	_lands = lands
 
 
 func count() -> int:
@@ -198,6 +201,21 @@ func blending() -> bool:
 	return _mix < 1.0
 
 
+## About four beats.
+static func blend_time() -> float:
+	return clampf(Audio.clock.period * 4.0, 2.0, 3.2)
+
+
+## It answers a drop by itself, see Visual.peaks.
+func peaks() -> bool:
+	return _now != null and _now.peaks
+
+
+## Do hands hold on to it, or to something in it?
+func gripped() -> bool:
+	return _now != null and (_now.held or true in grips or _now.holding(0) or _now.holding(1))
+
+
 ## How far one can walk about in it, see Visual.roam.
 func roam() -> float:
 	return _now.roam if _now else 2.0
@@ -222,9 +240,12 @@ func _process(delta: float) -> void:
 		_next = -1
 	elif blending():
 		worst_ms = maxf(worst_ms, delta * 1000.0)
-		# About four beats, pushed on by each of them; hurried when the next is waiting.
-		var time := clampf(Audio.clock.period * 4.0, 2.0, 3.2) / (3.0 if _next >= 0 else 1.0)
-		_mix = minf(_mix + minf(delta, 0.05) / time * lerpf(1.0, Audio.surge, 0.6), 1.0)
+		if _lands > 0.0 and _next < 0:
+			_mix = minf(_mix + (1.0 - _mix) * delta / _lands, 1.0)
+			_lands -= delta
+		else:  # pushed on by each beat; hurried when the next is waiting
+			var time := blend_time() / (3.0 if _next >= 0 else 1.0)
+			_mix = minf(_mix + minf(delta, 0.05) / time * lerpf(1.0, Audio.surge, 0.6), 1.0)
 		if not blending():
 			_finish()
 	var rs := RenderingServer

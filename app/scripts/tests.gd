@@ -69,7 +69,7 @@ func _test_blend() -> void:
 		await get_tree().process_frame
 	print("BLENDTEST bereit nach %.1f s" % (Time.get_ticks_msec() / 1000.0))
 	var n := 0
-	for pair: Array in [[10, 11], [11, 4], [4, 6], [6, 5], [5, 1], [1, 3], [3, 0], [0, 7], [7, 12]]:
+	for pair: Array in [[0, 13], [13, 6], [6, 7], [7, 11], [11, 3], [3, 4], [4, 9], [9, 8], [8, 12]]:
 		visuals.show_visual(pair[0])
 		await get_tree().create_timer(3.6).timeout
 		visuals.show_visual(pair[1])
@@ -151,15 +151,16 @@ func _test_modules() -> void:
 		return Modules.fits(m)) == [true, true, false])
 	var said: Array[String] = []
 	shelf.failed.connect(func(why: String) -> void: said.append(why))
+	var mirrors := visuals.ids.find("kaleidoskop")
 	var look := func() -> Array:  # which version is seen, and the longest frame on the way
 		visuals.show_visual(0)
 		while visuals.shown() != 0 or visuals.blending() or visuals.index != 0:
 			await get_tree().process_frame
 		await get_tree().create_timer(1.0).timeout
-		visuals.show_visual(6)
+		visuals.show_visual(mirrors)
 		var worst := 0.0
 		var last := Time.get_ticks_usec()
-		while visuals.index != 6 or visuals.blending():
+		while visuals.index != mirrors or visuals.blending():
 			await get_tree().process_frame
 			worst = maxf(worst, (Time.get_ticks_usec() - last) / 1000.0)
 			last = Time.get_ticks_usec()
@@ -1017,7 +1018,15 @@ func _test_clicks() -> void:
 	expect.call("Haltung: Sitzen", not _standing and not menu.standing)
 	await click.call(menu.leaf, middle.call(ruler[5]))
 	expect.call("Haltung: Stehen", _standing)
-	await click.call(menu.leaf, middle.call(ruler[6]))
+	var paces: Array[String] = []
+	_auto = true
+	menu.pace_set.emit(60.0)
+	for i in 6:
+		await click.call(menu.leaf, middle.call(ruler[6]))
+		paces.append(menu._pace_said())
+	expect.call("Automatisch weiter: %s" % [paces], paces == (["etwa alle 2 Minuten", "etwa alle 4 Minuten", "Aus", "etwa alle 30 Sekunden", "etwa jede Minute", "etwa alle 2 Minuten"] as Array[String])
+		and _auto and director.pace == 120.0)
+	await click.call(menu.leaf, middle.call(ruler[7]))
 	await wait.call()
 	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	ruler = keys.call()
@@ -1053,8 +1062,9 @@ func _test_long() -> void:
 	Audio.source = Audio.Source.SYNTH
 	ui_open = false
 	menu.visible = false
-	visuals.show_visual(9)
-	while not visuals.warmed_up() or visuals.index != 9 or visuals.blending():
+	var trance := visuals.ids.find("trance")
+	visuals.show_visual(trance)
+	while not visuals.warmed_up() or visuals.index != trance or visuals.blending():
 		await get_tree().process_frame
 	var bright: Array[float] = []
 	var set_breath := float(OS.get_environment("KR_BREATH"))
@@ -1270,9 +1280,7 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	expect.call("Tastatur wieder zu", not page.call()._naming.open)
 	expect.call("Seite passt aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	await press.call(4)
-	var mixed := _order.duplicate()
-	mixed.sort()
-	expect.call("Zufällig: Folge %s, die Linie bleibt" % [_order], playlists.now.shuffle and _order[0] == 2 and mixed == [1, 2, 4, 6] and _line == ([4, 2, 6, 1] as Array[int]))
+	expect.call("Zufällig, die Linie bleibt", playlists.now.shuffle and tour.mixed and _line == ([4, 2, 6, 1] as Array[int]))
 	var seen := {}
 	for i in _line.size():
 		seen[visuals.shown()] = true
@@ -1282,7 +1290,7 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 			seen.clear()
 	expect.call("Eine Runde zeigt jedes einmal", seen.size() == _line.size())
 	await press.call(3)
-	expect.call("Wieder wie auf der Linie", not playlists.now.shuffle and _order == _line)
+	expect.call("Wieder wie auf der Linie", not playlists.now.shuffle and not tour.mixed)
 	await press.call(5)
 	expect.call("Von Hand", not _auto)
 	await press.call(7)
@@ -1291,18 +1299,18 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	audius.current = {"id": "eins"}
 	_heard = ""
 	_listen_for_next()
-	_auto_clock = AUTO_SECONDS + 1.0
-	expect.call("Derselbe Titel: kein Wechsel, auch nach langer Zeit", not _time_is_up())
+	_auto_clock = director.pace + 1.0
+	expect.call("Derselbe Titel: kein Wechsel, auch nach langer Zeit", _wish() == Director.Wish.NONE)
 	audius.current = {"id": "zwei"}
 	_listen_for_next()
-	expect.call("Nächster Titel: Wechsel", _time_is_up())
+	expect.call("Nächster Titel: Wechsel", _wish() == Director.Wish.NOW)
 	_travel(1)
 	_listen_for_next()
-	expect.call("Nur einmal", not _time_is_up())
+	expect.call("Nur einmal", _wish() == Director.Wish.NONE)
 	audius.current = {}
 	_listen_for_next()
-	_auto_clock = AUTO_SECONDS + 1.0
-	expect.call("Ohne Titel geht es nach der Zeit", visuals.ended() != null or _time_is_up() or _heard != "")
+	_auto_clock = director.pace + 1.0
+	expect.call("Ohne Titel geht es nach der Zeit", visuals.ended() != null or _wish() == Director.Wish.SOON or _heard != "")
 	await press.call(6)
 	expect.call("Nach Zeit", _auto and not playlists.now.by_track)
 	await press.call(5)

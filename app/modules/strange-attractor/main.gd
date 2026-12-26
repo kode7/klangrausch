@@ -23,6 +23,7 @@ func ahead() -> Dictionary:
 
 
 func build() -> void:
+	peaks = true
 	settles = 1.2
 	lasting = ["_radius", "_place", "_room", "_burst"]
 	pinned = mesh(once("paths", _attractor_mesh), "attractor")
