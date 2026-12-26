@@ -50,6 +50,7 @@ var gestures := Gestures.new()
 var _hand_log: HandLog
 var _glows := HandGlow.new()
 var _pulse := Pulse.new()
+var _groove := Groove.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
@@ -1041,7 +1042,11 @@ func _reach_in(delta: float) -> void:
 		# it does not flicker with a hand that swings to and fro.
 		h.stir = 0.0 if taken or not live else maxf(h.stir - delta * 0.6, smoothstep(0.25, 1.4, (h.v_from as Vector3).length() + 0.15 * (h.v_to as Vector3).length()))
 		visuals.shine(i, to - visuals.global_position, maxf(h.grab, 0.5 * h.stir), delta)
-	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
+	if ui_open or (xr != null and _taken_off()):
+		head = {}
+	Body.feed(head, body, visuals.global_position, delta)
+	Body.groove = _groove.follow(head, body, Audio.clock.position, Audio.clock.period, Audio.clock.confidence, delta)
+	RenderingServer.global_shader_parameter_set("a_groove", Body.groove)
 
 
 ## A made-up body for tests that never stops moving and hammers on trigger and grip. With
