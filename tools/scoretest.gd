@@ -269,11 +269,12 @@ func _shift() -> void:
 	var rate := AudioServer.get_mix_rate()
 	audio._recent.resize(int(rate))
 	for i in audio._recent.size():
-		audio._recent[i] = Vector2.ONE * i / rate / 2.6  # the wave is then the time itself
+		audio._recent[i] = Vector2.ONE * i / rate * 0.3  # a slope that starts at 0
 	audio.offset = -0.2
 	audio._read_wave()
 	var due: float = 1.0 - 0.3 + AudioServer.get_time_since_last_mix()
-	expect("Wellenform endet bei %.3f s statt %.3f s" % [audio.wave[127], due], absf(audio.wave[127] - due) < 0.003)
+	var end: float = audio.wave[127] / (audio.wave[127] - audio.wave[0]) * 127 * 8 / rate
+	expect("Wellenform endet bei %.3f s statt %.3f s" % [end, due], absf(end - due) < 0.003)
 	audio._recent.clear()
 	audio._spectra.clear()
 
