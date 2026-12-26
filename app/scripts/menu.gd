@@ -39,7 +39,7 @@ const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten u
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
 	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"]],
 	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
-	["1, 2, 3", "Musik, Visuals, Einstellungen"], ["Strg F", "suchen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
+	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
 
 var flat := false  # in the window
 var dock: Panel3D
@@ -98,6 +98,7 @@ func _ready() -> void:
 		dock.rotation.x = -0.36
 		hinge.position = Vector3(0, -0.355, 0.03)
 		dock.fill(_dock())
+		leaf.pane.set_shader_parameter("solid", 1.0)  # small letters stand on it
 	leaf.setup(Vector2i(W, LEAF))
 	leaf.fade = 0.0
 
@@ -390,12 +391,12 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		var power := maxf(k.heat * 0.6, k.on)
 		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2, power), power)
 		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
-		look.write(k, Vector2(64, 70), small, 19, look.dim, look.text, k.size.x - 74)
+		look.write(k, Vector2(64, 71), small, 22, look.dim, look.text, k.size.x - 74)
 		if fold:
 			UI.chevron(k, Vector2(k.size.x - 28, 36), 8.0, look.dim.lerp(look.ink, k.heat), 1.0 if opened else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Wide enough for its words, whatever the look and however many there are.
-	k.size_flags_stretch_ratio = maxf(Look.now.wide(text, 24, Look.now.strong) + (108.0 if fold else 76.0), Look.now.wide(small, 19) + 76.0)
+	k.size_flags_stretch_ratio = maxf(Look.now.wide(text, 24, Look.now.strong) + (108.0 if fold else 76.0), Look.now.wide(small, 22) + 76.0)
 	k.alive = true
 	if fold:
 		k.pressed.connect(_swing.bind(fold))
@@ -449,7 +450,7 @@ func _grid() -> GridContainer:
 
 func _note(text: String) -> UI.Tap:
 	var k := _key(Vector2(200, 40), func(k: UI.Tap) -> void:
-		Look.now.write(k, Vector2(8, 27), text, 20, Look.now.dim, Look.now.text, k.size.x - 16))
+		Look.now.write(k, Vector2(8, 28), text, 22, Look.now.dim, Look.now.text, k.size.x - 16))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return k
@@ -473,11 +474,11 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 		if k.chosen:
 			pulse(k, Vector2(15, 39))
 		else:
-			look.write(k, Vector2(12, 38), "%02d" % (i + 1), 21, look.dim)
+			look.write(k, Vector2(12, 38), "%02d" % (i + 1), 22, look.dim)
 		var room := k.size.x - 80.0
 		if small != "":
-			var need := look.wide(small, 20)
-			look.write(k, Vector2(k.size.x - 14 - need, 37), small, 20, look.dim)
+			var need := look.wide(small, 22)
+			look.write(k, Vector2(k.size.x - 14 - need, 38), small, 22, look.dim)
 			room -= need + 16.0
 		look.write(k, Vector2(58, 38), text, 25, look.lit2 if k.chosen else look.ink,
 			look.strong if k.chosen else look.text, room), action)
@@ -504,11 +505,11 @@ func pill(text: String, active: Callable, action: Callable, even := false) -> UI
 		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
-		look.write(k, Vector2(0, 31), text, 20, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
+		look.write(k, Vector2(0, 32), text, 22, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER), action)
 	k.alive = true
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 20) + 20.0
+	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 22) + 20.0
 	return k
 
 
@@ -556,8 +557,8 @@ class LoopMap:
 	const TRACK := Rect2(56, HEAD + 92, 996, 192)
 	const TURN := 74.0
 	const STATION := Vector2(164, 104)
-	const PARKED := Vector2(212, 44)
-	const ROW := 5  # parked side by side
+	const PARKED := Vector2(265, 44)
+	const ROW := 4  # parked side by side
 	const DEPOT := HEAD + 412.0
 	const PULL := 34.0  # pixels before a press becomes a pull
 	var menu: Menu
@@ -612,12 +613,12 @@ class LoopMap:
 		row.size = Vector2(AREA.x, 48)
 		var all := menu.playlists.all
 		var last := "" if all.size() > 1 else "Neue Playlist"
-		var need := 60.0 + look.wide(last, 20)
+		var need := 60.0 + look.wide(last, 22)
 		for p in all:
-			need += look.wide(p.name, 20) + 78.0
+			need += look.wide(p.name, 22) + 78.0
 		var tight := minf(AREA.x / need, 1.0)
 		for i in all.size():
-			var k := menu._key(Vector2((look.wide(all[i].name, 20) + 70.0) * tight, 48), _paint_list.bind(i), func() -> void:
+			var k := menu._key(Vector2((look.wide(all[i].name, 22) + 70.0) * tight, 48), _paint_list.bind(i), func() -> void:
 				if menu.playlists.at == i:
 					menu.show_page(LIST)
 				else:
@@ -625,10 +626,10 @@ class LoopMap:
 			k.alive = true
 			row.add_child(k)
 		if all.size() < Playlists.MOST:
-			row.add_child(menu._key(Vector2(52.0 + look.wide(last, 20), 48), func(k: UI.Tap) -> void:
+			row.add_child(menu._key(Vector2(52.0 + look.wide(last, 22), 48), func(k: UI.Tap) -> void:
 				var tone := Look.now.dim.lerp(Look.now.lit2, k.heat)
 				UI.symbol(k, "plus", Vector2(26, 24), 8.0, tone)
-				Look.now.write(k, Vector2(46, 31), last, 20, tone), func() -> void:
+				Look.now.write(k, Vector2(46, 32), last, 22, tone), func() -> void:
 				menu.list_added.emit()
 				menu.show_page(LIST)))
 		return row
@@ -643,7 +644,7 @@ class LoopMap:
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
 		var room := k.size.x - (52.0 if k.chosen else 28.0)
-		look.write(k, Vector2(14, 31), look.fit(menu.playlists.all[i].name, 20, look.text, room), 20, tone)
+		look.write(k, Vector2(14, 32), look.fit(menu.playlists.all[i].name, 22, look.text, room), 22, tone)
 		if k.chosen:
 			UI.icon(k, "pencil", Vector2(k.size.x - 24, 24), 9.0, look.dim.lerp(look.lit2, k.heat), k.heat)
 
@@ -796,7 +797,7 @@ class LoopMap:
 		if changing or _laid.size() < menu.names.size():
 			draw_rect(Rect2(8, DEPOT - 32.0, AREA.x - 16.0, 1), look.faint)
 			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet"
-			look.write(self, Vector2(24, DEPOT - 6.0), text, 18, look.lit2 if changing else look.dim)
+			look.write(self, Vector2(24, DEPOT - 6.0), text, 22, look.lit2 if changing else look.dim)
 		if menu.shown < 0:
 			return
 		var name: String = menu.names[menu.shown]
@@ -805,9 +806,9 @@ class LoopMap:
 	func _word(k: UI.Tap, icon: String, text: String) -> void:
 		var look := Look.now
 		var tone := look.dim.lerp(look.lit2, maxf(k.heat, k.on))
-		var left := (k.size.x - look.wide(text, 21) - 38.0) * 0.5
+		var left := (k.size.x - look.wide(text, 22) - 38.0) * 0.5
 		UI.icon(k, icon, Vector2(left + 12.0, 26), 11.0, tone, maxf(k.heat, k.on))
-		look.write(k, Vector2(left + 38.0, 33), text, 21, tone)
+		look.write(k, Vector2(left + 38.0, 33), text, 22, tone)
 
 	func _change_word(k: UI.Tap) -> void:
 		k.chosen = changing
@@ -816,9 +817,9 @@ class LoopMap:
 	func _auto_word(k: UI.Tap) -> void:
 		var look := Look.now
 		k.chosen = menu.auto
-		var room := look.wide("Automatisch weiter", 21)
+		var room := look.wide("Automatisch weiter", 22)
 		var left := (k.size.x - room - 74.0) * 0.5
-		look.write(k, Vector2(left, 33), "Automatisch weiter", 21, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
+		look.write(k, Vector2(left, 33), "Automatisch weiter", 22, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
 		UI.switch(k, Vector2(left + room + 45.0, 26), k.on)
 
 	func _paint_stop(k: UI.Tap, i: int) -> void:
@@ -842,7 +843,7 @@ class LoopMap:
 			UI.symbol(k, "minus" if on else "plus", c, 7.0, Color("141518") if k.chosen else look.ink)
 		var name: String = menu.names[i]
 		if not on:
-			look.write(k, Vector2(48, 29), name, 18, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
+			look.write(k, Vector2(48, 30), name, 22, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
 			return
 		var lines := name.replace("-", "-\n").replace(" ", "\n").split("\n")
 		var y := c.y + lerpf(-30.0 - (lines.size() - 1) * 24.0, 44.0, smoothstep(0.3, 0.7, _low(i)))

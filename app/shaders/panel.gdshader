@@ -8,6 +8,7 @@ uniform vec2 px = vec2(1180.0, 136.0);  // size of the content
 uniform float metres = 0.0012;          // per pixel
 uniform float height = 136.0;           // only this much is unfolded, counted from the bottom
 uniform float fade = 1.0;
+uniform float solid = 0.92;
 uniform vec3 lit : source_color = vec3(1.0, 0.18, 0.58);
 uniform vec3 lit2 : source_color = vec3(0.13, 0.9, 1.0);
 global uniform float a_calm;
@@ -60,12 +61,11 @@ void fragment() {
 		+ ink(at + dx * 1.5 - dy * 0.5) + ink(at - dx * 1.5 + dy * 0.5));
 	float down = (at.y - (px.y - height)) / height;
 	vec3 back = mix(lit2 * 0.010, lit * 0.016, down) + vec3(0.006, 0.003, 0.016);
-	const float SOLID = 0.92;
 	vec3 extra = tubes(at, d) * (d > 0.0 ? 1.0 : 0.9);
 	// Light runs out before the quad does.
 	vec2 rim = max(abs(at - px * 0.5) - px * 0.5, 0.0);
 	extra *= smoothstep(88.0, 30.0, max(rim.x, rim.y));
-	vec3 rgb = c.rgb * 1.45 + back * SOLID * body * (1.0 - c.a) + extra;
+	vec3 rgb = c.rgb * 1.45 + back * solid * body * (1.0 - c.a) + extra;
 	ALBEDO = rgb * fade;
-	ALPHA = (c.a + SOLID * body * (1.0 - c.a)) * fade;
+	ALPHA = (c.a + solid * body * (1.0 - c.a)) * fade;
 }

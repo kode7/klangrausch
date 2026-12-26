@@ -5,8 +5,8 @@ extends VBoxContainer
 
 enum { LIST, SEARCH, FILTER }
 const HEAD := 34.0  # titles of the columns
-const COLUMNS: Array[Array] = [["plays", "Gehört", 98.0], ["hearts", "Herzen", 88.0], ["comments", "Komm.", 78.0],
-	["bpm", "BPM", 62.0], ["seconds", "Länge", 90.0], ["date", "Datum", 104.0]]
+const COLUMNS: Array[Array] = [["plays", "Gehört", 100.0], ["hearts", "Herzen", 94.0], ["comments", "Komm.", 88.0],
+	["bpm", "BPM", 66.0], ["seconds", "Länge", 90.0], ["date", "Datum", 104.0]]
 
 var menu: Menu
 var audius: Audius
@@ -139,7 +139,7 @@ func _filters() -> Control:
 		col.add_child(line)
 	var last := UI.row(16)
 	var said := menu._key(Vector2(200, 48), func(k: UI.Tap) -> void:
-		Look.now.write(k, Vector2(0, 32), "Titel:  " + _count(), 21, Look.now.dim))
+		Look.now.write(k, Vector2(0, 32), "Titel:  " + _count(), 22, Look.now.dim))
 	said.alive = true
 	said.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -147,8 +147,8 @@ func _filters() -> Control:
 	last.add_child(UI.word_key("Zurücksetzen", Vector2(200, 48), func() -> void:
 		audius.sieve.clear()
 		audius.set_span("month")
-		audius._sift_again(), 20))
-	last.add_child(UI.word_key("Titel zeigen", Vector2(200, 48), turn.bind(LIST), 20))
+		audius._sift_again(), 22))
+	last.add_child(UI.word_key("Titel zeigen", Vector2(200, 48), turn.bind(LIST), 22))
 	col.add_child(last)
 	return col
 
@@ -185,10 +185,10 @@ func _heading(what: String, wide: float) -> UI.Tap:
 		k.chosen = audius.order == what
 		var tone := look.dim.lerp(look.lit2, maxf(k.heat, k.on))
 		var text := "Titel  ·  " + _count() if what == "title" else COLUMNS[COLUMNS.find_custom(func(c: Array) -> bool: return c[0] == what)][1] as String
-		var x := TrackTable.LEFT if what == "title" else k.size.x - 14.0 - look.wide(text, 18)
-		look.write(k, Vector2(x, 23), text, 18, tone)
+		var x := TrackTable.LEFT if what == "title" else k.size.x - 14.0 - look.wide(text, 22)
+		look.write(k, Vector2(x, 25), text, 22, tone)
 		if k.chosen:
-			var at := Vector2(x + look.wide(text, 18) + 16.0 if what == "title" else x - 12.0, 17)
+			var at := Vector2(x + look.wide(text, 22) + 16.0 if what == "title" else x - 12.0, 18)
 			UI.chevron(k, at, 5.0, look.lit2, float(audius.upwards)), audius.sort_by.bind(what))
 	k.alive = true
 	return k

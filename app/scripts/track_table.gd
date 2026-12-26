@@ -179,18 +179,18 @@ func _paint(k: UI.Tap, n: int) -> void:
 		menu.pulse(k, Vector2(15, 39))
 	else:
 		var rank := str(i + 1)
-		look.write(k, Vector2(40.0 - look.wide(rank, 20), 37), rank, 20, look.dim)
+		look.write(k, Vector2(42.0 - look.wide(rank, 22), 37), rank, 22, look.dim)
 	var x := k.size.x
 	for c in range(AudiusShelf.COLUMNS.size() - 1, -1, -1):
 		var what: String = AudiusShelf.COLUMNS[c][0]
 		var text := said(what, t[what])
 		var sorted := audius.order == what
-		look.write(k, Vector2(x - 14.0 - look.wide(text, 20), 37), text, 20, look.lit2 if sorted else look.dim)
+		look.write(k, Vector2(x - 14.0 - look.wide(text, 22), 37), text, 22, look.lit2 if sorted else look.dim)
 		x -= AudiusShelf.COLUMNS[c][2]
 	var room := x - LEFT - 8.0
-	look.write(k, Vector2(LEFT, 27), look.fit(t.title, 23, look.strong if k.chosen else look.text, room), 23,
+	look.write(k, Vector2(LEFT, 26), look.fit(t.title, 24, look.strong if k.chosen else look.text, room), 24,
 		look.lit2 if k.chosen else look.ink, look.strong if k.chosen else look.text)
-	look.write(k, Vector2(LEFT, 49), look.fit(t.artist, 18, look.text, room), 18, look.dim)
+	look.write(k, Vector2(LEFT, 50), look.fit(t.artist, 22, look.text, room), 22, look.dim)
 
 
 ## A number as people write it.

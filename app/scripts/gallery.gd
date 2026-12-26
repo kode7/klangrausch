@@ -7,8 +7,8 @@ extends Control
 const AREA := Vector2(1108, 556)
 const PICTURE := Rect2(2, 2, 384, 240)
 const TEXT := 420.0
-const SHELF := 266.0
-const CARD := Vector2(148, 124)
+const SHELF := 256.0
+const CARD := Vector2(152, 138)
 const ACROSS := 7
 const PAGE := 14
 
@@ -27,7 +27,7 @@ func build() -> void:
 	for n in PAGE:
 		var k := menu._key(CARD, _paint_card.bind(n), func() -> void: _choose(n))
 		k.alive = true
-		k.position = Vector2(n % ACROSS * (AREA.x - CARD.x) / (ACROSS - 1), SHELF + n / ACROSS * (CARD.y + 12.0))
+		k.position = Vector2(n % ACROSS * (AREA.x - CARD.x) / (ACROSS - 1), SHELF + n / ACROSS * (CARD.y + 6.0))
 		_cards.append(k)
 	for by: int in [-1, 1]:
 		_pages.append(menu._key(Vector2(52, 44), func(k: UI.Tap) -> void:
@@ -40,7 +40,7 @@ func build() -> void:
 	var back := menu._key(Vector2(166, 44), func(k: UI.Tap) -> void:
 		var tone := Look.now.dim.lerp(Look.now.lit2, k.heat)
 		UI.icon(k, "loop", Vector2(22, 22), 11.0, tone, k.heat)
-		Look.now.write(k, Vector2(46, 29), "Zur Linie", 21, tone), func() -> void: menu.show_page(Menu.LINE))
+		Look.now.write(k, Vector2(46, 29), "Zur Linie", 22, tone), func() -> void: menu.show_page(Menu.LINE))
 	back.position = Vector2(AREA.x - 150, 0)
 	for k: UI.Tap in _cards + _pages + [_view, on, back]:
 		k.size = k.custom_minimum_size
@@ -132,13 +132,13 @@ func _draw() -> void:
 	look.line(self, look.field(PICTURE, 0.0), look.lit2, 2.0, 0.6)
 	look.shine(self, Vector2(TEXT, 40), look.fit(m.name, 42, look.title, 510.0), 42, look.lit, look.title)
 	var font := look.text
-	draw_multiline_string(font, Vector2(TEXT, 78), m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, 21, 3, look.ink)
+	draw_multiline_string(font, Vector2(TEXT, 78), m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, 22, 3, look.ink)
 	var facts := "%s   ·   Version %s   ·   %s" % [m.author, m.version, _day(m.published)]
 	if m.expires != null:
 		facts += "   ·   %s %s" % ["abgelaufen am" if Modules.expired(m) else "läuft ab am", _day(m.expires)]
-	look.write(self, Vector2(TEXT, 170), facts, 18, look.dim, look.text, AREA.x - TEXT)
+	look.write(self, Vector2(TEXT, 170), facts, 22, look.dim, look.text, AREA.x - TEXT)
 	if menu.trouble != "":
-		look.write(self, Vector2(2, AREA.y - 4), menu.trouble, 18, look.lit, look.text, AREA.x)
+		look.write(self, Vector2(2, AREA.y - 4), menu.trouble, 22, look.lit, look.text, AREA.x)
 
 
 static func _day(date: String) -> String:
@@ -169,10 +169,10 @@ func _paint_on(k: UI.Tap) -> void:
 	k.alive = true
 	var i := _place(_now())
 	if i < 0:
-		look.write(k, Vector2(10, 33), "Noch nicht geholt", 20, look.dim)
+		look.write(k, Vector2(10, 33), "Noch nicht geholt", 22, look.dim)
 		return
 	k.chosen = i in menu.line
-	look.write(k, Vector2(10, 33), "In der Linie", 21, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
+	look.write(k, Vector2(10, 33), "In der Linie", 22, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
 	UI.switch(k, Vector2(178, 26), k.on)
 
 
@@ -184,7 +184,7 @@ func _paint_card(k: UI.Tap, n: int) -> void:
 	var m := _all[at]
 	var i := _place(m)
 	var old := Modules.expired(m)
-	var r := Rect2(2, 2, CARD.x - 4, 90)
+	var r := Rect2(2, 2, CARD.x - 4, 84)
 	k.chosen = m.id == chosen
 	k.draw_rect(r, Color("0a0618"))
 	var picture: Texture2D = menu.modules.picture_of(m)
@@ -199,11 +199,15 @@ func _paint_card(k: UI.Tap, n: int) -> void:
 	elif not menu.modules.has(m):
 		word = "Neue Fassung"
 	if word != "":
-		var wide := look.wide(word, 15) + 14.0
-		k.draw_rect(Rect2(CARD.x - 2 - wide, 2, wide, 22), Color("0a0618", 0.85))
-		look.write(k, Vector2(CARD.x + 5 - wide, 18), word, 15, look.dim if old else look.lit2)
+		var wide := look.wide(word, 20) + 12.0
+		k.draw_rect(Rect2(CARD.x - 2 - wide, 2, wide, 26), Color("0a0618", 0.85))
+		look.write(k, Vector2(CARD.x + 4 - wide, 22), word, 20, look.dim if old else look.lit2)
 	if i >= 0 and i == menu.shown:
-		k.draw_rect(Rect2(6, 60, 36, 30), Color("0a0618", 0.85))
-		menu.pulse(k, Vector2(12, 86))
-	look.write(k, Vector2(2, 114), m.name, 17, look.dim.lerp(look.ink, maxf(k.heat, k.on)),
-		look.strong if k.chosen else look.text, CARD.x - 4)
+		k.draw_rect(Rect2(6, 54, 36, 30), Color("0a0618", 0.85))
+		menu.pulse(k, Vector2(12, 80))
+	var words: PackedStringArray = [m.name]
+	if look.wide(m.name, 22) > CARD.x - 2:
+		words = (m.name as String).replace("-", "- ").split(" ", true, 1)
+	for line in words.size():
+		look.write(k, Vector2(2, 108 + line * 24), words[line], 22, look.dim.lerp(look.ink, maxf(k.heat, k.on)),
+			look.strong if k.chosen else look.text, CARD.x - 2)

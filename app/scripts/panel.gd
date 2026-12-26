@@ -139,7 +139,7 @@ func point(origin: Vector3, dir: Vector3, pressed: bool) -> float:
 func wheel(by: float) -> void:
 	var under := _list_at(_last)
 	if under == null:
-		for other: ScrollContainer in _content.find_children("*", "ScrollContainer", true, false):
+		for other: ScrollContainer in _lists():
 			under = other if other.is_visible_in_tree() else under
 	if under == null or _pulling:
 		return
@@ -149,8 +149,13 @@ func wheel(by: float) -> void:
 	_slide(by)
 
 
+## None before anything has been unfolded.
+func _lists() -> Array[Node]:
+	return _content.find_children("*", "ScrollContainer", true, false) if _content else []
+
+
 func _list_at(at: Vector2) -> ScrollContainer:
-	for roll: ScrollContainer in _content.find_children("*", "ScrollContainer", true, false):
+	for roll: ScrollContainer in _lists():
 		if roll.is_visible_in_tree() and roll.get_global_rect().has_point(at):
 			return roll
 	return null
