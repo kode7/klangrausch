@@ -27,10 +27,10 @@ void vertex() {
 	vec3 c = deep < 0.5 ? mix(near, middle, smoothstep(0.1, 0.5, deep)) : mix(middle, far, smoothstep(0.5, 0.95, deep));
 	// Resting sand shines, sand in flight is dim, so the figure stands out. Only what a drop whirls
 	// up takes its light along.
-	c = mix(c * 0.95 + 0.05, c * mix(0.16, 0.9, air), smoothstep(0.04, 0.55, k.w));
+	c = mix(c * 0.95 + 0.05, c * mix(0.16, 0.7, air), smoothstep(0.04, 0.55, k.w));
 	float hot = 0.55 + 0.9 * hash1(float(id % 65521));
 	tint = c * hot * smoothstep(0.0, 0.7, p.w) * smoothstep(0.5, 1.3, d) * min(px * px / (dot_px * dot_px), 0.5)
-		* gain * (0.75 + 0.35 * a_calm) * mix(1.0, 1.9, deep);
+		* gain * (0.9 + 0.42 * a_calm);
 	if (mix_side != 0.0) {
 		float f = share_of(p.xyz, 0.4);
 		tint *= f * f;

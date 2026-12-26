@@ -34,7 +34,7 @@ var _high := 0.0  # and how many metres
 
 func _init() -> void:
 	draw_shader = "chladni_sand"
-	params_size = 16 * 13
+	params_size = 16 * 14
 	render_scale = 0.9
 	brightness = 5.0
 	_tones.resize(Audio.BANDS)
@@ -130,11 +130,14 @@ func _pack(dt: float) -> PackedByteArray:
 	_mat.set_shader_parameter("pitch", _tint)
 	_mat.set_shader_parameter("air", _air)
 	_mat.set_shader_parameter("lift", _air * _high * 0.5)
+	# The listener slowly drifts around the middle of the figure, which is what makes its depth
+	# visible, and is right in it when the breath is held.
+	var middle := Vector3(sin(_time * 0.15), 0.6 * sin(_time * 0.11), cos(_time * 0.15)) * 0.6 * (1.0 - _hush)
 	var a := FIGURES[_old]
 	var b := FIGURES[figure]
 	var f := PackedFloat32Array([dt, _frame, (0.5 + 1.3 * Audio.bass) * (1.0 - 0.8 * _hush) if beat else 0.0, 0.95 * drive,
-		_spin, smoothstep(0.0, 1.0, _change), 0.001 + 0.024 * Audio.treb * (1.0 - _hush), 0.02 + 0.05 * Audio.calm,
+		_spin, smoothstep(0.0, 1.0, _change), 0.001 + 0.012 * Audio.treb * (1.0 - _hush), 0.02 + 0.05 * Audio.calm,
 		a.x, a.y, a.z, a.w * _old_flip, b.x, b.y, b.z, b.w * _flip,
-		0.10 * (1.0 - _hush), _air, _high, _time])
+		0.10 * (1.0 - _hush), _air, _high, _time, middle.x, middle.y, middle.z, 0])
 	f.append_array(_pack_hands(3.0, 5.0, 14.0))
 	return f.to_byte_array()
