@@ -1,15 +1,20 @@
 extends Visual
-## A ride through a city of light. The streets form a grid, and the rider mostly turns at the
-## crossings. All cycles ride evenly; it is the city, the sun and the stars that dance. The world is moved and turned around the
-## listener, so the sun, fixed in that world, comes into view and leaves it again.
+## A ride through a city of light. The streets form a grid, and the rider turns at about every third
+## crossing. All cycles ride evenly; it is the city, the sun and the stars that dance. The world is
+## moved and turned around the listener, so the sun, fixed in that world, comes into view and leaves
+## it again. Being turned is what makes people sick: hence wide bends without a jerk, see _heading().
 
 const BLOCK := 36.0
 const STREET := 5.0  # half width
-const CORNER := 5.0  # radius of a turn
+const BEND := 28.0  # metres of road in a turn, which leaves 3 m to the next house
+const EASE := 0.35  # share of them in which the turning sets in, and again in which it ends
+const RADIUS := BEND * (1.0 - EASE) / (PI * 0.5)  # in the middle, where it is tightest
+const SHARP := 0.1  # size of the turns of those who go their own ways
 const FLOOR := -1.6
 const VIEW := 4  # blocks in each direction
 const RIVALS := 3  # they ride the same route, a little ahead
 const STRAYS := 3  # these go their own ways
+const LEAD := 27.0  # metres to the first of the rivals, at most
 const REACH := 90.0  # length of a wall of light
 const WAYS: Array[Vector2] = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 const COLOURS: Array[Color] = [Color(0.05, 0.75, 1.0), Color(1.0, 0.33, 0.03), Color(1.0, 0.06, 0.38), Color(0.95, 0.75, 0.10),
@@ -30,7 +35,29 @@ class Rider:
 	var mirror: Node3D
 
 
+## A place on the road.
+class Spot:
+	var at: Vector2
+	var way: Vector2
+	var bend := 0.0  # how tightly it turns there: -1 left, 1 right
+
+	func _init(where: Vector2, to: Vector2, tight := 0.0) -> void:
+		at = where
+		way = to
+		bend = tight
+
+
+## A turn the listener has asked for. The road there is lit until it is taken.
+class Choice:
+	var crossing := Vector2.ZERO
+	var into := 0
+	var out := 0
+	var wanted := false
+	var light := 0.0
+
+
 static var _parts: Array[ArrayMesh] = []
+static var _road := _lay_road()  # points of a bend: metres ahead and to the side
 
 var _world: Node3D
 var _me := Rider.new()
@@ -40,15 +67,14 @@ var _walls: MultiMesh
 var _speed := 14.0
 var _origin := Vector2i.ZERO  # crossing that is (0, 0) at the moment
 var _time := 0.0
-var _straight := 0
-var _last_turn := 0
-var _same_turns := 0
+var _choices: Array[Choice] = [Choice.new(), Choice.new()]  # the newest first; the other one fades
 var _traced: Array[ShaderMaterial] = []  # materials that trace rays
 var _lots: ImageTexture
 var _kick := Vector2.ZERO  # beats: even ones, odd ones
 var _dance := Vector2.ZERO  # the same with a soft start
 var _beats := 0
 var _delta := 0.0
+var _narrow := 0.0  # how far the edge of the view has closed
 
 
 func build() -> void:
@@ -254,37 +280,42 @@ func _plan(r: Rider, count: int) -> void:
 		var leg := r.legs[-1]
 		var turn := 0
 		if r == _me:
-			# Mostly corners, never the same way round three times, and the sun gets its turn.
-			turn = [-1, -1, 1, 1, 0][randi() % 5]
-			if _straight >= 2:
+			var since := 0  # crossings since the last turn
+			while since < r.legs.size() - 1 and r.legs[-1 - since].z == r.legs[-2 - since].z:
+				since += 1
+			if since >= (4 if gentle else 3) or since >= (3 if gentle else 1) and randf() < 0.3:
 				turn = 1 if randf() < 0.5 else -1
-			if turn != 0 and turn == _last_turn and _same_turns >= 2:
-				turn = -turn
-			if leg.z != 0 and randf() < 0.25 and posmod(leg.z + turn, 4) != 0:
-				turn = {1: -1, 3: 1}.get(leg.z, turn)
-			_straight = _straight + 1 if turn == 0 else 0
-			if turn != 0:
-				_same_turns = _same_turns + 1 if turn == _last_turn else 1
-				_last_turn = turn
+				if randf() < 0.7:  # rather towards the sun than away from it
+					turn = {1: -1, 3: 1}.get(leg.z, turn)
 		else:
 			turn = [-1, 1, 0, 0][randi() % 4]
 		var step := Vector2i(WAYS[leg.z])
 		r.legs.append(Vector3i(leg.x + step.x, leg.y + step.y, posmod(leg.z + turn, 4)))
 
 
-## Chooses the next turn that nobody on the route has reached yet.
+## Chooses the next turn that nobody on the route has reached yet, and lights the way there.
 func steer(side: int) -> bool:
-	var first := ceili((_me.along + 7.5 + 8.0 * RIVALS + 5.0 + CORNER) / BLOCK)
-	if first >= _me.legs.size():
-		return false
+	var first := 1
+	var ahead := _length(_me.legs, _me.before, 0) - _me.along
+	while ahead < LEAD + _road[-1].x:
+		ahead += _length(_me.legs, _me.before, first)
+		first += 1
 	var leg := _me.legs[first - 1]
 	var way := posmod(leg.z + side, 4)
-	if _me.legs[first].z == way:
-		return true
 	var step := Vector2i(WAYS[leg.z])
-	_me.legs.resize(first)
-	_me.legs.append(Vector3i(leg.x + step.x, leg.y + step.y, way))
-	_plan(_me, 6)
+	var crossing := Vector2i(leg.x, leg.y) + step
+	if _me.legs[first].z != way:
+		_me.legs.resize(first)
+		_me.legs.append(Vector3i(crossing.x, crossing.y, way))
+		_plan(_me, 6)
+	if not (_choices[0].wanted and _choices[0].crossing == Vector2(crossing) and _choices[0].out == way):
+		_choices.reverse()
+		_choices[1].wanted = false
+		_choices[0].crossing = crossing
+		_choices[0].into = leg.z
+		_choices[0].out = way
+		_choices[0].wanted = true
+		_choices[0].light = 0.0
 	return true
 
 
@@ -297,34 +328,65 @@ func _stray(r: Rider) -> void:
 	_plan(r, 4)
 
 
-## Position and facing, `along` metres into the chain of streets.
-func _pose(legs: Array[Vector3i], before: int, along: float, corner: float) -> Array[Vector2]:
-	var k := clampi(int(along / BLOCK), 0, legs.size() - 2)
-	var s := along - k * BLOCK
+## How far a turn has come after `q` of its road, both 0 to 1. The turning rises and falls gently.
+static func _heading(q: float) -> float:
+	if q > 0.5:
+		return 1.0 - _heading(1.0 - q)
+	var x := minf(q / EASE, 1.0)
+	return (EASE * x * x * x * (1.0 - 0.5 * x) + maxf(q - EASE, 0.0)) / (1.0 - EASE)
+
+
+static func _lay_road() -> PackedVector2Array:
+	const PARTS := 112
+	var road := PackedVector2Array([Vector2.ZERO])
+	for i in PARTS:
+		road.append(road[-1] + Vector2.from_angle(_heading((i + 0.5) / PARTS) * PI * 0.5) * BEND / PARTS)
+	return road
+
+
+## Metres of road from the k-th crossing to the next, bends being shorter than corners.
+func _length(legs: Array[Vector3i], before: int, k: int, size := 1.0) -> float:
+	var last := before if k == 0 else legs[k - 1].z
+	var bends := int(last != legs[k].z) + (int(legs[k + 1].z != legs[k].z) if k + 1 < legs.size() else 0)
+	return BLOCK - bends * (_road[-1].x - BEND * 0.5) * size
+
+
+## The place `along` metres into the chain of streets.
+func _pose(legs: Array[Vector3i], before: int, along: float, size := 1.0) -> Spot:
+	var k := 0
+	while k < legs.size() - 2 and along >= _length(legs, before, k, size):
+		along -= _length(legs, before, k, size)
+		k += 1
 	var leg := legs[k]
 	var from := Vector2(leg.x, leg.y) * BLOCK
-	var way := WAYS[leg.z]
-	var next := WAYS[legs[k + 1].z]
-	var last := WAYS[before if k == 0 else legs[k - 1].z]
-	if s < corner and last != way:
-		return _arc(from, last, way, 0.5 + 0.5 * s / corner, corner)
-	if s > BLOCK - corner and next != way:
-		return _arc(from + way * BLOCK, way, next, 0.5 - 0.5 * (BLOCK - s) / corner, corner)
-	return [from + way * s, way]
+	var last := before if k == 0 else legs[k - 1].z
+	var next := legs[k + 1].z
+	var rest := _length(legs, before, k, size) - along
+	var long := BEND * size
+	if last != leg.z and along < long * 0.5:
+		return _bend(from, last, leg.z, 0.5 + along / long, size)
+	if next != leg.z and rest < long * 0.5:
+		return _bend(from + WAYS[leg.z] * BLOCK, leg.z, next, 0.5 - rest / long, size)
+	return Spot.new(from + WAYS[leg.z] * (BLOCK - rest - (_road[-1].x * size - long * 0.5 if next != leg.z else 0.0)), WAYS[leg.z])
 
 
-static func _arc(crossing: Vector2, into: Vector2, out: Vector2, u: float, corner: float) -> Array[Vector2]:
-	var a := u * PI * 0.5
-	var middle := crossing + (out - into) * corner
-	return [middle - out * corner * cos(a) + into * corner * sin(a), into * cos(a) + out * sin(a)]
+static func _bend(crossing: Vector2, into: int, out: int, q: float, size: float) -> Spot:
+	var at := clampf(q, 0.0, 1.0) * (_road.size() - 1)
+	var i := mini(int(at), _road.size() - 2)
+	var p := _road[i].lerp(_road[i + 1], at - i)
+	var turn := _heading(q) * PI * 0.5
+	return Spot.new(crossing + (WAYS[into] * (p.x - _road[-1].x) + WAYS[out] * p.y) * size, WAYS[into] * cos(turn) + WAYS[out] * sin(turn),
+		smoothstep(0.0, EASE, minf(q, 1.0 - q)) * (1.0 if posmod(out - into, 4) == 1 else -1.0))
 
 
-func _follow(r: Rider, pose: Array[Vector2]) -> void:
-	var right := Vector2(-pose[1].y, pose[1].x)
-	var at := pose[0] + right * r.side - pose[1] * 1.25  # the wall starts at the rear wheel
-	var bend := clampf(r.facing.angle_to(pose[1]) / maxf(_delta, 0.004), -2.0, 2.0)
-	r.lean = lerpf(r.lean, bend * 0.24, 1.0 - exp(-_delta * 5.0))
-	r.facing = pose[1]
+func _follow(r: Rider, pose: Spot) -> void:
+	var right := Vector2(-pose.way.y, pose.way.x)
+	# Whoever rides on the inner side comes to the middle in a bend, or a house would be in the way.
+	var place := pose.at + right * r.side * (1.0 - 0.4 * maxf(pose.bend * signf(r.side), 0.0))
+	var at := place - pose.way * 1.25  # the wall starts at the rear wheel
+	var bend := clampf(r.facing.angle_to(pose.way) / maxf(_delta, 0.004), -2.0, 2.0)
+	r.lean = lerpf(r.lean, bend * 0.4, 1.0 - exp(-_delta * 5.0))
+	r.facing = pose.way
 	if r.trail.size() < 2:
 		r.trail = PackedVector2Array([at, at])
 		r.fixed = r.facing
@@ -332,10 +394,9 @@ func _follow(r: Rider, pose: Array[Vector2]) -> void:
 	if r.facing.angle_to(r.fixed) != 0.0 and absf(r.facing.angle_to(r.fixed)) > 0.10 or r.trail[-2].distance_to(at) > BLOCK:
 		r.fixed = r.facing
 		r.trail.append(at)
-	var spot := pose[0] + right * r.side
 	for node: Node3D in [r.cycle, r.mirror]:
 		if node and r != _me:
-			node.transform = Transform3D(Basis(Vector3.UP, atan2(-r.facing.x, -r.facing.y)) * Basis(Vector3.BACK, -r.lean), Vector3(spot.x, FLOOR, spot.y))
+			node.transform = Transform3D(Basis(Vector3.UP, atan2(-r.facing.x, -r.facing.y)) * Basis(Vector3.BACK, -r.lean), Vector3(place.x, FLOOR, place.y))
 			if node == r.mirror:
 				node.transform.basis = Basis.from_scale(Vector3(1, -1, 1)) * node.transform.basis
 
@@ -346,31 +407,36 @@ func _process(delta: float) -> void:
 	_delta = dt
 	var clock := Audio.clock
 	# An even pace. Louder music only makes it a little faster over several seconds.
-	_speed = Audio.sane(lerpf(_speed, 12.0 + 7.0 * Audio.energy, 1.0 - exp(-dt * 0.25)), 14.0, "speed")
-	_me.along += _speed * dt
-	if _me.along >= BLOCK:
+	var wish := 9.0 + 3.0 * Audio.energy if gentle else 12.0 + 7.0 * Audio.energy
+	_speed = Audio.sane(lerpf(_speed, wish, 1.0 - exp(-dt * 0.25)), 14.0, "speed")
+	# In a bend all of them slow down as far as it takes to never turn faster than this.
+	var most := deg_to_rad(30.0 if gentle else 60.0)
+	var turning := _speed / RADIUS * absf(_pose(_me.legs, _me.before, _me.along).bend) / most
+	var pace := _speed * pow(1.0 + turning * turning * turning * turning, -0.25)
+	_me.along += pace * dt
+	if _me.along >= _length(_me.legs, _me.before, 0):
 		_next_street()
-	var pose := _pose(_me.legs, _me.before, _me.along, CORNER)
+	var pose := _pose(_me.legs, _me.before, _me.along)
 	_follow(_me, pose)
 	for i in _others.size():
 		var r := _others[i]
 		if i < RIVALS:
 			var lead := 7.5 + 8.0 * i + 3.0 * sin(_time * 0.31 + i * 2.1)
-			_follow(r, _pose(_me.legs, _me.before, _me.along + lead, CORNER))
+			_follow(r, _pose(_me.legs, _me.before, _me.along + lead))
 		else:
 			r.along += dt * (_speed + 7.0)
-			if r.along >= BLOCK:
+			if r.along >= _length(r.legs, r.before, 0, SHARP):
+				r.along -= _length(r.legs, r.before, 0, SHARP)
 				r.before = r.legs[0].z
 				r.legs.remove_at(0)
-				r.along -= BLOCK
 				_plan(r, 4)
 				if maxi(absi(r.legs[0].x), absi(r.legs[0].y)) > VIEW:
 					_stray(r)
-			_follow(r, _pose(r.legs, r.before, r.along, 1.2))
+			_follow(r, _pose(r.legs, r.before, r.along, SHARP))
 	# The world turns and slides, the rider stays.
-	var yaw := atan2(-pose[1].x, -pose[1].y)
+	var yaw := atan2(-pose.way.x, -pose.way.y)
 	_world.basis = Basis(Vector3.UP, -yaw)
-	_world.position = -(_world.basis * Vector3(pose[0].x, 0, pose[0].y))
+	_world.position = -(_world.basis * Vector3(pose.at.x, 0, pose.at.y))
 	_me.cycle.basis = Basis(Vector3.BACK, -_me.lean * 0.4)
 	var steady := clock.confidence > 0.35
 	var ring := fposmod(clock.position, 1.0) if steady else 1.0 - Audio.beat
@@ -381,14 +447,28 @@ func _process(delta: float) -> void:
 	_kick *= exp(-dt * 4.5)
 	_dance = _dance.lerp(_kick, 1.0 - exp(-dt * 26.0))
 	var sun := _world.basis * Vector3(0, 0, -1)
+	# The edge of the view closes a little before the turning begins.
+	var tight := maxf(absf(pose.bend), absf(_pose(_me.legs, _me.before, _me.along + pace * 0.6).bend)) if gentle else 0.0
+	_narrow = lerpf(_narrow, tight, 1.0 - exp(-dt / 0.3))
 	for m in mats:
 		m.set_shader_parameter("sun", Vector2(sun.x, sun.z).normalized())
 		m.set_shader_parameter("ring", ring)
 		m.set_shader_parameter("dance", _dance)
+		m.set_shader_parameter("narrow", _narrow)
 	_draw_walls()
+	var goals := PackedVector3Array()
+	var turns := PackedVector4Array()
+	for c in _choices:
+		c.light = lerpf(c.light, float(c.wanted), 1.0 - exp(-dt / (0.25 if c.wanted else 0.8)))
+		goals.append(Vector3(c.crossing.x * BLOCK, c.crossing.y * BLOCK, c.light))
+		turns.append(Vector4(WAYS[c.into].x, WAYS[c.into].y, WAYS[c.out].x, WAYS[c.out].y))
+	var inward := (_world.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, FLOOR, 0))).affine_inverse()
 	for m in _traced:
-		m.set_shader_parameter("rider", pose[0])
+		m.set_shader_parameter("rider", pose.at)
 		m.set_shader_parameter("rays", rays)
+		m.set_shader_parameter("inward", inward)
+		m.set_shader_parameter("goals", goals)
+		m.set_shader_parameter("turns", turns)
 	if rays:
 		_feed_rays()
 	if OS.has_environment("KR_BIKE"):  # a close look, for tests
@@ -398,11 +478,14 @@ func _process(delta: float) -> void:
 
 ## The crossing just passed becomes the new middle, so numbers stay small forever.
 func _next_street() -> void:
-	_me.along -= BLOCK
+	_me.along -= _length(_me.legs, _me.before, 0)
 	_me.before = _me.legs[0].z
 	_me.legs.remove_at(0)
 	var step := Vector2i(_me.legs[0].x, _me.legs[0].y)
 	_origin += step
+	for c in _choices:
+		c.crossing -= Vector2(step)
+		c.wanted = c.wanted and c.crossing != Vector2.ZERO  # there we are
 	for r: Rider in [_me] + _others:
 		for i in r.legs.size():
 			r.legs[i] -= Vector3i(step.x, step.y, 0)
@@ -478,10 +561,9 @@ func _feed_rays() -> void:
 		paints.append(Vector3(COLOURS[k].r, COLOURS[k].g, COLOURS[k].b))
 	walls.resize(160)
 	info.resize(160)
-	var inward := (_world.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, FLOOR, 0))).affine_inverse()
 	for m in _traced:
 		for p: Array in [["walls", walls], ["wall_info", info], ["bounds", bounds], ["spans", spans], ["cycles", cycles], ["paints", paints],
-				["inward", inward], ["lots", _lots], ["bounces", [1, 2, 3][level]]]:
+				["lots", _lots], ["bounces", [1, 2, 3][level]]]:
 			m.set_shader_parameter(p[0], p[1])
 
 

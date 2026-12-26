@@ -19,6 +19,7 @@ uniform vec4 spark = vec4(0.0, 0.0, -2.0, 1.0);
 uniform vec4 trail[12];
 uniform vec4 heart = vec4(30.0, 2.0, 0.0, 0.0);  // distance, size, light, burst
 uniform float stars = 0.0;
+uniform float ember = 0.0;  // they are embers rather than stars
 uniform float fall = 0.0;
 uniform vec3 cool = vec3(0.3, 0.6, 1.0);
 uniform vec3 warm = vec3(1.0, 0.7, 0.3);
@@ -210,6 +211,8 @@ void fragment() {
 		}
 		c += s * fog;
 	}
+	// Under the dark stretches lies a bed of embers.
+	haze += vec3(0.34, 0.085, 0.02) * ember * stars * (0.45 + 0.75 * noise3(rd * 3.0 + vec3(0.0, a_phase * 0.12, 0.0))) * exp(-abs(rd.y + 0.10) * 4.0);
 	c += haze * (1.0 - fog);
 	if (stars > 0.0) {
 		// Seeds of light in real space, drifting down.
@@ -225,7 +228,8 @@ void fragment() {
 			float b = dot(v, rd);
 			if (b < 0.6) continue;
 			float d2 = dot(v - rd * b, v - rd * b);
-			c += mix(mix(cool, warm, fract(a * 23.0)), vec3(1.0), 0.35) * 0.00060 / (d2 + 0.00022 + b * b * 0.000006)
+			vec3 seed = mix(mix(mix(cool, warm, fract(a * 23.0)), vec3(1.0), 0.35), vec3(1.0, 0.34, 0.07) * (1.0 + 0.5 * sin(a * 900.0 + a_phase * 1.5)), ember);
+			c += seed * 0.00060 / (d2 + 0.00022 + b * b * 0.000006)
 				* stars * smoothstep(0.6, 1.4, b) * (0.45 + 0.8 * spec_calm(fract(a * 71.0) * 0.8)) * smoothstep(0.45, 0.55, a);
 		}
 	}

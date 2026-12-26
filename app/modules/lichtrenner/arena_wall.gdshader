@@ -22,5 +22,5 @@ void fragment() {
 	float away = length(at.xz);
 	c *= exp(-away * away / 9000.0);
 	float f = share_of(at, 0.6);
-	ALBEDO = (tint + 0.35 * rim) * c * f * f * 0.75;
+	ALBEDO = (tint + 0.35 * rim) * c * f * f * 0.75 * in_view(VERTEX);
 }

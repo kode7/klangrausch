@@ -1,10 +1,10 @@
 {
 	"id": "quallen",
 	"name": "Quallen",
-	"description": "Du schwebst in einem Wald aus leuchtenden Quallen, die mit jedem Schlag der Musik Schwung holen. Der Trigger lockt sie mit Licht zu dir, der Griff dreht das Wasser mitsamt ihren Fäden.",
+	"description": "Du schwebst in einem Wald aus leuchtenden Quallen, die mit jedem Schlag der Musik Schwung holen. Eine bewegte Hand wärmt sie, der Trigger lockt sie mit Licht zu dir, der Griff dreht das Wasser mitsamt ihren Fäden.",
 	"author": "kode7",
-	"version": "1.0.0",
-	"published": "2026-12-25",
+	"version": "1.1.0",
+	"published": "2026-12-26",
 	"expires": null,
 	"api": 1,
 	"engine": "4.8",

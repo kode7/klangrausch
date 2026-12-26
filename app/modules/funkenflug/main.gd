@@ -3,13 +3,15 @@ extends Visual
 ## heart beats and bursts into stars.
 
 const CHAPTERS := [0.0, 5.2, 11.5, 19.0, 26.0]  # spark, crystals, geode, heart, stars
-const STORY := 32.0  # seconds
+const STORY := 29.0  # seconds
+const AGAIN := 3.2  # told once more it begins here, shortly before the spark falls
 const TUBE := 3.4  # radius of the geode
 const MOODS := [[Color(0.30, 0.55, 1.0), Color(0.85, 0.92, 1.0)], [Color(0.05, 0.75, 0.80), Color(1.0, 0.62, 0.15)],
 	[Color(0.35, 0.16, 1.0), Color(1.0, 0.16, 0.50)], [Color(0.55, 0.05, 0.35), Color(1.0, 0.36, 0.08)], [Color(0.35, 0.55, 1.0), Color(1.0, 0.70, 0.40)]]
 var _story := float(OS.get_environment("KR_STORY"))  # seconds into it
 var _told := 0  # how often it has come to its end
 var _travel := 0.0
+var _fall := 0.0  # how far the seeds of light have drifted
 var _trail := PackedVector4Array()
 var _title: Label3D
 var _title_time := 0.0
@@ -47,6 +49,12 @@ static func _ease(from: float, to: float, t: float) -> float:
 	return smoothstep(from, to, t)
 
 
+## Where the spark waits before it falls.
+static func _hover(t: float) -> Vector3:
+	var p := Vector3(0.55 * sin(t * 1.1), 0.22 + 0.16 * sin(t * 1.7), -2.2 + 0.3 * cos(t * 0.9))
+	return p.lerp(Vector3(0, 0.3, -2.6), _ease(3.0, 4.3, t))
+
+
 ## Tells the _story. It runs a little faster or slower, so that every chapter begins on a beat.
 func step(delta: float) -> void:
 	var clock := Audio.clock
@@ -65,10 +73,11 @@ func step(delta: float) -> void:
 		rate *= 0.3  # the title comes after the blend, and the spark must not fall before it is gone
 	_story += delta * rate
 	if _story >= STORY:
-		_story -= STORY
+		_story += AGAIN - STORY
 		_told += 1
 		_travel = 0.0
 	var t := _story
+	var begun := t - (AGAIN if _told > 0 else 0.0)
 	var at := 0
 	for i in CHAPTERS.size():
 		if t >= CHAPTERS[i]:
@@ -86,10 +95,11 @@ func step(delta: float) -> void:
 	var long := TAU * radius / places if t >= 15.0 else TAU * TUBE / 20.0
 	_travel += delta / long * lerpf(0.35 * _ease(5.2, 9.0, t), 4.0, _ease(13.0, 16.0, t)) * (1.0 - 0.86 * _ease(18.5, 21.5, t)) * lerpf(1.0, Audio.surge, 0.35)
 	# The spark: it hovers, falls, rises again, flies ahead, enters the heart.
-	var p := Vector3(0.55 * sin(t * 1.1), 0.22 + 0.16 * sin(t * 1.7), -2.2 + 0.3 * cos(t * 0.9))
-	p = p.lerp(Vector3(0, 0.3, -2.6), _ease(3.0, 4.3, t))
+	var p := _hover(t)
 	p.y -= 1.9 * pow(clampf((t - 4.3) / 0.9, 0.0, 1.0), 2.0)
 	var bright := _ease(0.0, 1.2, t)
+	var ember := 1.0  # the seeds of light glow like embers wherever the story is dark
+	var seeds := 0.6 * _ease(0.0, 2.5, t) * (1.0 - _ease(6.5, 10.0, t))
 	if t >= 5.2:
 		var up := _ease(6.0, 9.0, t)
 		p = Vector3(0.5 * sin(t * 0.8) * up, lerpf(-1.75, 0.15, up), lerpf(-2.6, -4.2, up))
@@ -105,12 +115,11 @@ func step(delta: float) -> void:
 	var burst := clampf((t - 26.0) / 2.4, 0.0, 1.0)
 	var size := 2.1 * (1.0 + 0.05 * Audio.beat * lit) + 24.0 * burst * burst
 	if t >= 26.0:  # one of the stars is the next spark
-		p = Vector3(0, 0.22 + 0.05 * (STORY - t), -1.9).lerp(Vector3(0.6, 2.2, -4.5), 1.0 - _ease(27.5, 31.5, t))
-		bright = _ease(28.5, 31.5, t) * (1.0 if t < STORY else 0.0)
-	else:
-		bright *= 1.0
-	if _told > 0 and t < 1.2:
-		bright = 1.0
+		p = Vector3(0.6, 2.2, -4.5).lerp(_hover(AGAIN), _ease(26.8, STORY, t))
+		bright = _ease(26.8, 28.6, t)
+		ember = _ease(28.0, STORY, t)
+		seeds = _ease(26.0, 27.4, t) * lerpf(1.0, 0.6, ember)
+	_fall += delta * lerpf(0.16, -0.20, ember)  # stars sink, embers rise
 	# A hand with a pulled trigger lures it.
 	for l in host.lamps:
 		if l.w > 0.02:
@@ -124,13 +133,13 @@ func step(delta: float) -> void:
 	var mood := func(which: int) -> Vector3:
 		var now: Color = MOODS[at][which]
 		var before: Color = MOODS[posmod(at - 1, 5)][which]
-		var c := before.lerp(now, _ease(0.0, 2.0, t - CHAPTERS[at]) if at > 0 or _told > 0 else 1.0)
+		var c := before.lerp(now, _ease(0.0, 2.0, t - CHAPTERS[at] if at > 0 else begun) if at > 0 or _told > 0 else 1.0)
 		return Vector3(c.r, c.g, c.b)
 	for v: Array in [["radius", radius], ["down", down], ["lot", TAU * radius / places], ["around", roundf(places)], ["closed", closed],
-			["grow", 0.0 if t < 5.2 else (t - 5.2) * 1.7 + pow(maxf(t - 7.5, 0.0), 2.0) * 1.2 + 200.0 * closed], ["tall", 1.0 - _ease(27.0, 29.8, t)],
-			["ground", _ease(0.0, 2.0, t) * (1.0 - _ease(28.0, 30.5, t))], ["travel", _travel], ["long_lot", long], ["ripple", t - 5.2 if t >= 5.2 and t < 15.0 else -1.0],
-			["spark", _trail[0]], ["trail", _trail], ["heart", Vector4(far, size, lit, burst)], ["stars", _ease(26.0, 28.0, t) * (1.0 - _ease(30.5, 32.0, t))],
-			["fall", t * 0.16], ["cool", mood.call(0)], ["warm", mood.call(1)]]:
+			["grow", 0.0 if t < 5.2 else (t - 5.2) * 1.7 + pow(maxf(t - 7.5, 0.0), 2.0) * 1.2 + 200.0 * closed], ["tall", 1.0 - _ease(26.6, 28.8, t)],
+			["ground", _ease(0.0, 2.0, begun) * (1.0 - _ease(27.0, 28.9, t))], ["travel", _travel], ["long_lot", long], ["ripple", t - 5.2 if t >= 5.2 and t < 15.0 else -1.0],
+			["spark", _trail[0]], ["trail", _trail], ["heart", Vector4(far, size, lit, burst)], ["stars", seeds],
+			["ember", ember], ["fall", _fall], ["cool", mood.call(0)], ["warm", mood.call(1)]]:
 		mats[0].set_shader_parameter(v[0], v[1])
 	# Text cannot crumble like the visuals do, so it waits for the blend to end.
 	if not host.blending():
