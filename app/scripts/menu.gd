@@ -805,7 +805,7 @@ func _settings() -> Control:
 	col.add_child(by_hand)
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
-	return col
+	return Roll.new(col, LEAF - 52.0, _folds)
 
 
 ## What the hands can do while the menu is closed.
