@@ -119,14 +119,33 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | F, F11 | Vollbild |
 | A | automatisch weiter an und aus |
 | M | Pult festhalten oder wegschicken |
+| B | 3D-Brille an und aus |
 | Strg +, Strg –, Strg 0 | Größe von Pult und Blatt |
 | H | diese Liste in der App |
 | Esc | Blatt schließen, dann Vollbild verlassen |
 
 - `app/scripts/desk.gd`: Pult, Blatt, Tasten und Fenster, `desk_bar.gd`: das Pult selbst, `pane_flat.gd`: das Blatt, `mouse_hand.gd`: die Maus als Hand. Sie bewegt dieselben Knoten wie die Controller, Module merken keinen Unterschied
+- `thrift.gd`: rechnet ein Visual gröber, solange die Grafikkarte keine 60 Bilder je Sekunde schafft
 - `handover.gd`: der Wechsel in die Brille
 - `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`
 - `--xr-mode off --fenster` startet unter Windows immer im Fenster, auch wenn SteamVR läuft
+
+### 3D-Brille
+
+Display-Brillen wie die XREAL One und 1S zeigen Klangrausch räumlich, ohne SteamVR. Das geht auch mit 3D-Beamern und 3D-Fernsehern.
+
+1. Brille als eigenen Bildschirm anschließen, nicht als Spiegelung.
+2. An der Brille den 3D-Modus einschalten, bei XREAL im Menü unter *Spatial Screen → 3D Mode → Full SBS*.
+3. In Klangrausch B drücken. Das Fenster wechselt von selbst auf den Bildschirm der Brille und füllt ihn.
+
+Unter *Einstellungen → 3D-Brille* lässt sich die Tiefe in drei Stufen wählen. Umsehen geht mit der mittleren Maustaste, die Kopfbewegung der Brille liest Klangrausch nicht aus.
+
+- `app/scripts/side_by_side.gd`: zwei Kameras, zwei Bilder nebeneinander, links das fürs linke Auge. Ein doppelt breiter Bildschirm (3840x1080) zeigt sie unverzerrt (Full SBS), auf einem gewöhnlichen sind sie gestaucht (Half SBS). Pult, Blatt und Mauszeiger liegen auf einer Bühne, die beide Augen sehen
+- `KR_SBS=1` beginnt gleich mit zwei Bildern
+
+### Auf dem Mac
+
+`tools/mac.sh --start` baut `build/mac/Klangrausch.app` und öffnet sie. Für Radio und Audius braucht es `ffmpeg` (`brew install ffmpeg`). Beim ersten Start kann das Fenster bis zu eine halbe Minute schwarz bleiben, weil der Mac die Shader übersetzt. SteamVR gibt es auf dem Mac nicht.
 
 ## Menü
 

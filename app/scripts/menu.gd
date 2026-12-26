@@ -17,6 +17,7 @@ signal offset_moved(by: float)
 signal level_set(i: int)
 signal traced_set(on: bool)
 signal headset_pressed  # in the window: go on in there
+signal twin_asked(on: bool, depth: int)  # there too: a picture for each eye
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
@@ -41,7 +42,7 @@ const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten u
 	["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 	["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]]
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
-	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"]],
+	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["B", "3D-Brille an und aus"]],
 	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
 	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
 
@@ -74,6 +75,8 @@ var gestures: Gestures
 var standing := true  # see _centre in main.gd
 var knock := 1  # see Pulse.NAMES
 var body := 416.0  # height of the tables; in the window as much as there is
+var twin := false  # a picture for each eye
+var depth := 2  # see SideBySide.DEPTHS
 
 var section := -1
 var _wanted := -1
@@ -886,6 +889,9 @@ func _settings() -> Control:
 		var by_hand := _fold(UI.inset(deeds, 24, 6))
 		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
 		col.add_child(by_hand)
+	if flat:
+		col.add_child(_setting("3D-Brille", func() -> String: return ["", "sanfte Tiefe", "normale Tiefe", "starke Tiefe"][depth] + ", zwei Bilder nebeneinander" if twin else "Aus",
+			null, func() -> void: twin_asked.emit(not twin or depth + 1 < SideBySide.DEPTHS.size(), depth + 1 if twin and depth + 1 < SideBySide.DEPTHS.size() else 1)))
 	if flat and Handover.possible():
 		col.add_child(_setting("In die Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",

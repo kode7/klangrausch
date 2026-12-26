@@ -26,6 +26,10 @@ die rechte Maustaste macht Licht, ein Doppelklick füllt den Bildschirm.
 Die Taste H zeigt alle Tasten.
 Ohne Installer: klangrausch.exe --xr-mode off --fenster
 
+3D-BRILLE (XREAL UND ÄHNLICHE)
+Brille als eigenen Bildschirm anschließen, an ihr den 3D-Modus "Full SBS"
+einschalten, in Klangrausch die Taste B drücken. Nochmal B: wieder ein Bild.
+
 STEUERN MIT BLOSSEN HÄNDEN
 - Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
 - Im Menü auswählen:  zeigen, dann Daumen und Zeigefinger zusammen

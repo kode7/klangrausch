@@ -142,8 +142,14 @@ func _process(delta: float) -> void:
 
 func _pose(hand: int, room: Vector2) -> Transform3D:
 	var p := _at if hand == 1 else room - _at
-	var ahead := camera.project_ray_normal(p)
+	var ahead := _through(p, room)
 	var up := camera.global_basis.y
 	if both:  # going around the middle turns the wrists against each other
 		up = up.rotated(ahead, (_at - room * 0.5).angle() * (-1.0 if hand == 1 else 1.0))
 	return Transform3D(Basis.looking_at(ahead, up), camera.global_position + ahead * (FAR_BOTH if both else FAR))
+
+
+## Where a place in the picture lies. The camera cannot tell while others draw it, see side_by_side.gd.
+func _through(p: Vector2, room: Vector2) -> Vector3:
+	var out := (p / room - Vector2.ONE * 0.5) * 2.0 * tan(deg_to_rad(camera.fov) * 0.5)
+	return (camera.global_basis * Vector3(out.x * room.x / room.y, -out.y, -1.0)).normalized()

@@ -76,6 +76,7 @@ var desk: Desk  # in the window
 var mouse: MouseHand  # there too
 var _intro: Intro  # while the opening runs
 var twin: SideBySide  # a picture for each eye, in the window
+var _thrift := Thrift.new()
 var _intro_held := true  # a button held since before does not skip it
 
 
@@ -164,7 +165,9 @@ func _ready() -> void:
 	else:
 		camera.position.y = HEIGHT
 		_place_ui()
-		_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "sbs", false) == true)
+		if desk:
+			menu.depth = clampi(_cfg.get_value("fenster", "tiefe", 2), 1, SideBySide.DEPTHS.size() - 1)
+			_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "zwei_bilder", false) == true)
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(
 			func(_p: String, _g: bool) -> void: Audio.scan())
@@ -217,12 +220,29 @@ func _show_twin(on: bool) -> void:
 		return
 	if on:
 		twin = SideBySide.new(camera)
-		twin.depth = _cfg.get_value("fenster", "tiefe", 1.0)
 		add_child(twin)
+		desk.wear(twin)
 	else:
+		desk.wear(null, self)
 		twin.queue_free()
 		twin = null
+	_set_depth(menu.depth)
 	_last_look = -1.0
+
+
+func _set_depth(i: int) -> void:
+	menu.depth = i
+	menu.twin = twin != null
+	if twin:
+		twin.depth = SideBySide.DEPTHS[i]
+
+
+## By key or in the settings. Not at once: the input that asks for it is still on its way through the desk.
+func _ask_twin(on: bool, depth := menu.depth) -> void:
+	_show_twin.call_deferred(on)
+	_set_depth.call_deferred(depth)
+	_keep("fenster", "zwei_bilder", on)
+	_keep("fenster", "tiefe", depth)
 
 
 ## Whatever draws the visual at the moment.
@@ -251,6 +271,8 @@ func _sit_down() -> void:
 	desk.open(menu, saved)
 	desk.kept.connect(func(key: String, value: Variant) -> void: _keep("fenster", key, value))
 	desk.travelled.connect(_travel)
+	desk.twin_asked.connect(_ask_twin)
+	menu.twin_asked.connect(_ask_twin)
 	desk.put_away.connect(func(on: bool) -> void:  # the music goes on, and nobody sees the rest
 		visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		RenderingServer.render_loop_enabled = not on
@@ -355,7 +377,7 @@ func _forewarn(worn := xr != null) -> void:
 		desk.asks = true
 	_notice = Notice.new(worn)
 	_notice.touched.connect(menu.touched.emit)
-	ui_root.add_child(_notice)
+	(twin.stage if twin else ui_root).add_child(_notice)
 	var calm: bool = await _notice.answered
 	await get_tree().process_frame  # until the pointer is done with it
 	menu.gentle_set.emit(calm)
@@ -1374,7 +1396,8 @@ func _govern_desktop(delta: float) -> void:
 	for view in _views():
 		pixels += view.get_visible_rect().size.x * view.get_visible_rect().size.y if view is SubViewport else float(get_window().size.x * get_window().size.y)
 	var few := maxf(sqrt(2560.0 * 1440.0 / pixels), 1.0) if desk else 1.0
-	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	var id := visuals.ids[maxi(visuals.shown(), 0)]
+	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0) * (_thrift.scale(id) if desk else 1.0)
 	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
 	for view in _views():
 		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
@@ -1389,6 +1412,8 @@ func _govern_desktop(delta: float) -> void:
 		return
 	_govern_clock = 0.0
 	var budget := 1000.0 / _refresh_rate()
+	if desk and (not sim or sim.chunks == 1) and _thrift.weigh(id, _gpu_ms, _frame_ms, 0.7):
+		return
 	if sim and not OS.has_environment("KR_CHUNKS"):
 		# The rest is left for SteamVR's compositor and the video encoder.
 		# Wide dead band and two bad readings before shrinking, so the count settles. A long frame

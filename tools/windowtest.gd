@@ -122,7 +122,7 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _window, _sizes]:
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _window, _sizes, _twin, _thrift]:
 		await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
 	audio.net.close()
@@ -433,3 +433,55 @@ func _sizes() -> void:
 		await key(KEY_ESCAPE)
 		await wait(0.5)
 		expect("%d x %d: %s" % [size.x, size.y, "passt" if faults.is_empty() else ", ".join(faults)], faults.is_empty())
+
+
+## Two pictures next to each other: bar, leaf and pointer in both, and the mouse as if there were one.
+func _twin() -> void:
+	root.size = Vector2i(1280, 720)
+	await wait(0.5)
+	await key(KEY_B)
+	await until(func() -> bool: return app.twin != null and app.desk.twin == app.twin, 2.0)
+	await wait(0.3)
+	var twin: Node = app.twin
+	expect("B teilt das Bild, jedes Auge bekommt 16:9", twin != null and app.desk.get_viewport() == twin.stage and twin.eyes[0].size == Vector2i(1280, 720) and root.disable_3d)
+	var apart: float = twin.eyes[0].get_child(0).global_position.distance_to(twin.eyes[1].get_child(0).global_position)
+	expect("Augen %.0f mm auseinander" % (apart * 1000.0), absf(apart - 0.064) < 0.001)
+	# The tab lies at this place of the picture, and there the pointer goes, wherever the mouse came in.
+	var tab: Control = app.desk.bar.get_child(0).get_child(-2)
+	var there := tab.get_global_rect().get_center() / Vector2(twin.stage.size_2d_override) * Vector2(root.size)
+	await click(there)
+	expect("Klick auf Einstellungen öffnet sie", await until(func() -> bool: return app.menu.section == 2, 1.0))
+	await wait(0.5)
+	await shot("zwei_bilder")
+	await key(KEY_ESCAPE)
+	await wait(0.4)
+	var before: Basis = app.visuals.global_basis
+	await key(KEY_F, KEY_MASK_CTRL)
+	await wait(0.6)
+	await write("abc")
+	expect("Tippen geht auch dort", app.desk.get_viewport().gui_get_focus_owner() is LineEdit)
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await mouse(Vector2(-3, 300))
+	for i in 12:
+		await mouse(Vector2(1270, 300) if i % 2 else Vector2(10, 300))
+	expect("Der Zeiger kommt an beide Ränder: %d" % twin._at.x, twin._at.x > 1200)
+	await key(KEY_B)
+	await until(func() -> bool: return app.twin == null, 2.0)
+	await wait(0.3)
+	expect("Noch einmal B, und es ist wieder ein Bild", app.twin == null and app.desk.get_viewport() == root and not root.disable_3d and before.is_finite())
+
+
+func _thrift() -> void:
+	var t: RefCounted = load("res://scripts/thrift.gd").new()
+	var said := []
+	var feed := func(gpu: float, frame: float, seconds: float) -> void:
+		for i in int(seconds / 0.7):
+			t.weigh("a", gpu, frame, 0.7)
+		said.append(t.scale("a"))
+	feed.call(12.0, 40.0, 10.0)  # something else is slow
+	feed.call(30.0, 33.0, 2.8)
+	feed.call(14.0, 16.7, 100.0)  # that will do
+	feed.call(6.0, 16.7, 40.0)
+	expect("Gröber nur, wenn die Grafikkarte bremst, feiner erst nach einer Weile: %s, andere Visuals: %.1f" % [said, t.scale("b")],
+		said == [1.0, 0.85, 0.85, 1.0] and t.scale("b") == 1.0)
