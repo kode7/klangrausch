@@ -1,7 +1,7 @@
 class_name Main
 extends Node3D
-## Wires headset, controllers, menu and visuals together.
-## Desktop: arrows switch visuals, M toggles the menu, space pauses.
+## Wires headset, controllers, menu and visuals together. Without a headset the menu lies flat in
+## the window (desk.gd) and the mouse takes the place of the hands (mouse_hand.gd).
 
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
@@ -71,11 +71,9 @@ var _steered := 0
 var _since_grab := 9.0  # seconds since a grip last held something
 var _quit_asked := 0
 var _curtain: Curtain  # while it falls
-var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
-var _mouse_down := false
-var _mouse_press := 0  # frames a quick click still lasts
-var _wheel := 0  # frames of scrolling left, negative downwards
 var _notice: Notice  # before the very first picture
+var desk: Desk  # in the window
+var mouse: MouseHand  # there too
 var _intro: Intro  # while the opening runs
 var _intro_held := true  # a button held since before does not skip it
 
@@ -107,8 +105,10 @@ func _ready() -> void:
 	if _cfg.load(CONFIG) != OK:
 		_cfg.set_value("musik", "genre", "Trance")  # for somebody new rather this than the charts
 	last.read(_cfg)
-	Audio.volume = last.volume
-	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
+	xr = XRServer.find_interface("OpenXR")
+	if xr and not xr.is_initialized():
+		xr = null
+	Audio.offset = _cfg.get_value("takt", _offset_key(), _cfg.get_value("takt", "versatz", 0.0))
 	_auto = _cfg.get_value("visuals", "auto", true)
 	playlists.read(_cfg, visuals.ids, visuals.names)
 	director.pace = _cfg.get_value("visuals", "dauer", director.pace)
@@ -137,13 +137,15 @@ func _ready() -> void:
 	menu.level = visuals.level
 	menu.traced = visuals.traced
 	origin.add_child(ui_root)
+	menu.flat = _at_desk()
 	ui_root.add_child(menu)
 	_make_hands()
 	_wire_menu()
+	if menu.flat:
+		_sit_down()
 	Audio.track_changed.connect(func(t: String) -> void: _track_title = t)
 
-	xr = XRServer.find_interface("OpenXR")
-	if xr and xr.is_initialized():
+	if xr:
 		get_viewport().use_xr = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		if OS.get_name() == "Android":
@@ -159,7 +161,6 @@ func _ready() -> void:
 			if xr.has_signal(event):  # the first one also comes when the headset is taken off
 				xr.connect(event, (_log_event if event == "session_stopping" else _quit.bind(true)).bind("SteamVR meldet " + event))
 	else:
-		xr = null
 		camera.position.y = HEIGHT
 		_place_ui()
 	if OS.get_name() == "Android":
@@ -169,15 +170,17 @@ func _ready() -> void:
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
 	get_tree().auto_accept_quit = not shots.is_empty()  # see _notification
-	var opening := Intro.wanted() and shots.is_empty()
-	if shots.is_empty() and Audius.available():
+	var brought := Handover.take() if shots.is_empty() else {}
+	# A player is opened several times a day, so in the window it comes only once.
+	var opening := shots.is_empty() and brought.is_empty() and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
+	if brought.get("titel") is Array and Audius.available():
+		audius.browse_kept(brought.titel)
+	elif shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
 		last.look_up()
 	if shots.is_empty():
 		OnWindows.register()
-		if not xr and OS.get_name() != "Android":
-			_miss_headset()
-	var warned: bool = Intro.wanted() and shots.is_empty() and not _cfg.get_value("hinweis", "gelesen", false)
+	var warned: bool = opening and not _cfg.get_value("hinweis", "gelesen", false)
 	if warned:
 		await _forewarn()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
@@ -187,6 +190,8 @@ func _ready() -> void:
 			_first_visual()
 	if _run_test(shots):
 		pass
+	elif not brought.is_empty():
+		_go_on(brought)
 	elif opening:
 		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
 		_open(warned)
@@ -199,21 +204,66 @@ func _ready() -> void:
 		Audio.play_index(0)
 
 
-## In the window, for somebody who starts the app before the headset is connected.
-func _miss_headset() -> void:
-	var layer := CanvasLayer.new()
-	var text := Label.new()
-	text.text = "Keine Brille verbunden. Fenster schließen, Brille mit SteamVR verbinden, dann neu starten."
-	text.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.add_theme_font_size_override("font_size", 22)
-	text.add_theme_color_override("font_outline_color", Color.BLACK)
-	text.add_theme_constant_override("outline_size", 8)
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(text)
-	add_child(layer)
-	get_tree().create_timer(20.0).timeout.connect(layer.queue_free)
+## Without a headset. Tests of the menu in space say no.
+func _at_desk() -> bool:
+	return xr == null and OS.get_name() != "Android"
+
+
+## Sound and picture are apart by another time in the headset than on a screen with loudspeakers.
+func _offset_key() -> String:
+	return "versatz_brille" if xr else "versatz_fenster"
+
+
+func _sit_down() -> void:
+	ui_open = false  # that is the menu in space
+	desk = Desk.new()
+	mouse = desk.mouse
+	mouse.camera = camera
+	mouse.hands = hands
+	mouse.height = HEIGHT
+	mouse.pulled.connect(func(nearer: float) -> void: visuals.hold(Vector3.ZERO, nearer))
+	add_child(desk)
+	var saved := {}
+	if _cfg.has_section("fenster"):
+		for key in _cfg.get_section_keys("fenster"):
+			saved[key] = _cfg.get_value("fenster", key)
+	desk.open(menu, saved)
+	desk.kept.connect(func(key: String, value: Variant) -> void: _keep("fenster", key, value))
+	desk.travelled.connect(_travel)
+	desk.put_away.connect(func(on: bool) -> void:  # the music goes on, and nobody sees the rest
+		visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+		RenderingServer.render_loop_enabled = not on
+		Engine.max_fps = 30 if on else 0)
+
+
+## Into the headset, with the same music and the same visual.
+func _change_over() -> void:
+	var with := {"visual": visuals.ids[maxi(visuals.shown(), 0)], "stelle": Audio.where()}
+	if radio.current >= 0:
+		with.sender = radio.current
+	elif not audius.current.is_empty():
+		with.titel = audius.coming()  # only numbers, more of Audius may not be kept
+	if Handover.leave(with):
+		_quit("Weiter in der Brille")
+
+
+## What the window handed over.
+func _go_on(brought: Dictionary) -> void:
+	if brought.get("visual") in visuals.ids:
+		visuals.show_visual(visuals.ids.find(brought.visual))
+	if brought.has("sender"):
+		radio.play(int(brought.sender))
+		return
+	var until := Time.get_ticks_msec() + 8000
+	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
+		return  # somebody was quicker
+	if brought.has("titel") and not audius.list.is_empty():
+		audius.play(0)
+		Audio.seek(brought.get("stelle", 0.0))
+	else:
+		_first_music()
 
 
 ## The opening hands over to this one, whatever was on before.
@@ -280,6 +330,8 @@ func _note_genre() -> void:
 
 func _forewarn(worn := xr != null) -> void:
 	_put_menu_away()
+	if desk:
+		desk.asks = true
 	_notice = Notice.new(worn)
 	_notice.touched.connect(menu.touched.emit)
 	ui_root.add_child(_notice)
@@ -290,6 +342,8 @@ func _forewarn(worn := xr != null) -> void:
 	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
 	_notice.queue_free()
 	_notice = null
+	if desk:
+		desk.asks = false
 	for i in 2:
 		rays[i].visible = false
 		dots[i].visible = false
@@ -317,7 +371,11 @@ func _open(there := false) -> void:
 		_intro.queue_free()
 		_intro = null
 		_auto_clock = 0.0
-		_offer_menu())
+		if desk:
+			desk.visible = true
+			_keep("fenster", "intro", true)
+		else:
+			_offer_menu())
 	_intro.global_transform = Transform3D(_intro_facing(), camera.global_position)
 	_intro.visible = true
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
@@ -325,6 +383,9 @@ func _open(there := false) -> void:
 
 
 func _put_menu_away() -> void:
+	if desk:
+		desk.visible = false
+		return
 	ui_open = false
 	menu.appear(false)
 	menu.visible = false
@@ -438,6 +499,7 @@ func _wire_menu() -> void:
 	menu.play_pressed.connect(_toggle_play)
 	menu.hide_pressed.connect(_toggle_menu)
 	menu.quit_pressed.connect(_ask_quit)
+	menu.headset_pressed.connect(_change_over)
 	menu.visual_picked.connect(_show_now)
 	menu.line_laid.connect(_lay_line)
 	menu.playlists = playlists
@@ -484,7 +546,7 @@ func _wire_menu() -> void:
 		_keep("gesten", action, gestures.uses[action]))
 	menu.offset_moved.connect(func(by: float) -> void:
 		Audio.offset = clampf(snappedf(Audio.offset + by, 0.01), -0.3, 0.3)
-		_keep("takt", "versatz", Audio.offset))
+		_keep("takt", _offset_key(), Audio.offset))
 	menu.touched.connect(func() -> void:
 		if xr:
 			hands[_lead].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.012, 0.0))
@@ -583,7 +645,8 @@ func _view(m: Dictionary) -> void:
 		menu.fetching = ""
 	if visuals.modules.has(m):
 		_show_now(visuals.ids.find(m.id))
-		menu.fold_up()
+		if not menu.flat:  # there the leaf leaves enough of the visual free
+			menu.fold_up()
 
 
 ## On to the next visual of the line, or back. `lands`: see Visuals.show_visual.
@@ -764,6 +827,8 @@ func _quit(why: String, at_once := false) -> void:
 	_curtain = Curtain.new()
 	_curtain.down.connect(get_tree().quit)
 	camera.add_child(_curtain)
+	if desk:
+		desk.leave(Curtain.SECONDS * 0.4)
 
 
 func _log_event(text: String) -> void:
@@ -910,12 +975,17 @@ func _sense(delta: float) -> void:
 		_hand_log.note(gestures, seen, sources, delta)
 
 
+## Is there a hand, or the mouse in its place?
+func _live(i: int) -> bool:
+	return mouse.live(i) if mouse else xr != null and hands[i].get_is_active()
+
+
 func _trigger(i: int) -> bool:
-	return gestures.on("trigger", i) if gestures.bare[i] else hands[i].is_button_pressed("trigger_click")
+	return mouse.trigger and mouse.live(i) if mouse else gestures.on("trigger", i) if gestures.bare[i] else hands[i].is_button_pressed("trigger_click")
 
 
 func _grip_pull(i: int) -> float:
-	return float(gestures.on("grab", i)) if gestures.bare[i] else (1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip"))
+	return float(mouse.grip and mouse.live(i)) if mouse else float(gestures.on("grab", i)) if gestures.bare[i] else (1.0 if hands[i].is_button_pressed("grip_click") else hands[i].get_float("grip"))
 
 
 func _pointers() -> void:
@@ -939,31 +1009,15 @@ func _pointers() -> void:
 				if _poke[1 - i] < 2:
 					_lead = i
 				break
-	if xr == null and ui_open and _mouse.x >= 0.0:
-		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
-			"pressed": _mouse_down or _mouse_press > 0, "touch": false}
-		_mouse_press = maxi(_mouse_press - 1, 0)
-		if _wheel != 0:
-			menu.leaf.wheel(-24.0 * signi(_wheel))
-			_wheel -= signi(_wheel)
 	_point_with(states)
 
 
+## Any key and any click skips the opening, like every button in the headset.
 func _input(e: InputEvent) -> void:
-	if xr:
-		return
-	if e is InputEventMouse:
-		_mouse = e.position
-	if e is InputEventMouseButton:
-		match e.button_index:
-			MOUSE_BUTTON_LEFT:
-				_mouse_down = e.pressed
-				if e.pressed:
-					_mouse_press = 3
-			MOUSE_BUTTON_WHEEL_UP: _wheel = 5
-			MOUSE_BUTTON_WHEEL_DOWN: _wheel = -5
-	elif e is InputEventPanGesture and e.delta.y != 0.0:
-		_wheel = -5 * int(signf(e.delta.y))
+	if _intro and (e is InputEventKey or e is InputEventMouseButton) and e.is_pressed() and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		if _intro.visible:  # not while everything still loads: its music would play on alone
+			_intro.skip()
 
 
 ## Only one hand operates the panels: the one that pulled its trigger last. With two,
@@ -977,7 +1031,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 	for i in 2:
 		_was_pressed[i] = states[i].active and states[i].pressed
 		var h := states[i]
-		rays[i].visible = h.active and i == _lead and not h.get("touch", false) and (xr != null or _mouse.x < 0.0)
+		rays[i].visible = h.active and i == _lead and not h.get("touch", false)
 		dots[i].visible = false
 		if not h.active or i != _lead:
 			continue
@@ -1055,7 +1109,7 @@ func _reach_in(delta: float) -> void:
 		_play_robot(body, head, delta)
 	for i in 2:
 		var h := _reach[i]
-		var live := xr != null and hands[i].get_is_active() and not ui_open
+		var live := _live(i) and not ui_open
 		var from := hands[i].global_position
 		var to := from - hands[i].global_basis.z.normalized() * 4.5
 		var grab := 1.0 if _trigger(i) else (0.0 if gestures.bare[i] else hands[i].get_float("trigger"))
@@ -1087,7 +1141,7 @@ func _reach_in(delta: float) -> void:
 			from = body[i].at
 			to = from - (body[i].basis as Basis).z * 4.5
 			grab = body[i].trigger
-		elif live and not gestures.ceded(i):
+		elif live and not gestures.ceded(i) and (mouse == null or mouse.busy()):
 			body[i] = {"at": from, "basis": _joints[i] if gestures.bare[i] else hands[i].global_basis.orthonormalized(),
 				"trigger": grab, "grip": _grip_pull(i)}
 		var taken := visuals.claims("trigger", i)
@@ -1150,17 +1204,19 @@ func _grips(delta: float) -> void:
 		return
 	var pull: Array[float] = [0.0, 0.0]
 	for i in 2:
-		if xr and hands[i].get_is_active():
+		if _live(i):
 			pull[i] = _grip_pull(i)
 	var now := hands[_grip_hand].global_transform
 	var moved := 0.0
 	if _grip_wait >= 0.0:
 		moved = maxf(now.origin.distance_to(_held_from.origin) / 0.08,
 			now.basis.get_rotation_quaternion().angle_to(_held_from.basis.get_rotation_quaternion()) / 0.3)
+	if mouse:
+		moved = 2.0  # it takes hold at once: a click does not mean the next visual
 	var before := _held
 	var was := _grip.duplicate()
 	# Someone who has just turned something wants to take hold again, not to move on.
-	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand]:
+	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand] and mouse == null:
 		_log_event("Weiter durch kurzen Griffdruck")
 		_travel(1)
 		hands[_grip_hand].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
@@ -1270,6 +1326,14 @@ func _govern(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("a_quality", _quality)
 
 
+## Pictures per second to be reached: what headset or screen can show.
+func _refresh_rate() -> float:
+	var hz: float = xr.get("display_refresh_rate") if xr else DisplayServer.screen_get_refresh_rate(get_window().current_screen)
+	if hz > 30.0:
+		return hz if xr else minf(hz, 120.0)
+	return 90.0 if xr else 60.0
+
+
 ## Fills the GPU: adds a million particles at a time while the frame budget allows.
 func _govern_desktop(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("a_quality", [1.6, 2.0, 2.4][visuals.level])
@@ -1283,31 +1347,32 @@ func _govern_desktop(delta: float) -> void:
 	if visuals.blending():
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
-	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	# What is meant for the many pixels of a headset looks jagged in a small window.
+	var few := maxf(sqrt(2560.0 * 1440.0 / (get_viewport().size.x * get_viewport().size.y + 1.0)), 1.0) if desk else 1.0
+	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0)
 	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 or filter else Viewport.MSAA_4X
 	if look != _last_look:
 		_last_look = look
-		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
+		get_viewport().scaling_3d_scale = look * (float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta
 	if _govern_clock < 0.7:
 		return
 	_govern_clock = 0.0
-	var hz := 90.0
-	if xr and float(xr.get("display_refresh_rate")) > 30.0:
-		hz = xr.get("display_refresh_rate")
-	var budget := 1000.0 / hz
+	var budget := 1000.0 / _refresh_rate()
 	if sim and not OS.has_environment("KR_CHUNKS"):
 		# The rest is left for SteamVR's compositor and the video encoder.
-		# Wide dead band and two bad readings before shrinking, so the count settles.
-		_slow_checks = _slow_checks + 1 if _gpu_ms > budget * [0.45, 0.78, 0.88][visuals.level] or _frame_ms > budget * 1.12 else 0
+		# Wide dead band and two bad readings before shrinking, so the count settles. A long frame
+		# alone says nothing: it may only have waited for the screen.
+		var idle: bool = _gpu_ms < budget * [0.30, 0.62, 0.74][visuals.level]
+		_slow_checks = _slow_checks + 1 if _gpu_ms > budget * [0.45, 0.78, 0.88][visuals.level] or (_frame_ms > budget * 1.12 and not idle) else 0
 		if _slow_checks >= 2:
 			sim.chunks = maxi(sim.chunks - 1, 1)
 			_slow_checks = 0
 			_govern_clock = -2.0
-		elif _gpu_ms < budget * [0.30, 0.62, 0.74][visuals.level] and _slow_checks == 0:
+		elif idle and _slow_checks == 0:
 			sim.chunks = mini(sim.chunks + 1, GpuSim.MAX_CHUNKS)
 	if OS.has_environment("KR_STATS"):
 		print("WERTE phase=%.1f energy=%.2f takt=%.2f mitte=%s kopf=%s %s" % [Audio.phase, Audio.energy, Audio.clock.confidence, visuals.global_position.snapped(Vector3.ONE * 0.01), camera.global_position.snapped(Vector3.ONE * 0.01), visuals.state()])
@@ -1316,11 +1381,9 @@ func _govern_desktop(delta: float) -> void:
 			xr.get_render_target_size() if xr else Vector2(get_viewport().size)])
 
 
+## While the headset is on. At the desk there are more, see desk.gd.
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.is_pressed() or _notice:
-		return
-	if _intro:
-		_intro.skip()
+	if desk or not e.is_pressed() or e.is_echo() or _notice:
 		return
 	match (e as InputEventKey).keycode:
 		KEY_RIGHT: _travel(1)

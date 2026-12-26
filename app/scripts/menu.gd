@@ -3,6 +3,7 @@ extends Node3D
 ## The menu: a narrow dock that shows what plays, and one leaf that folds up from it for
 ## music, visuals or settings. Only one thing is ever unfolded. It decides nothing itself:
 ## presses leave as signals, and main.gd keeps the state below up to date.
+## In the window the leaf lies flat and the bar of desk.gd takes the place of the dock.
 
 signal picked(what: Dictionary)  # {"radio": i}, {"audius": i} or {"track": i}
 signal skipped(by: int)
@@ -15,6 +16,7 @@ signal line_laid(line: Array[int])
 signal offset_moved(by: float)
 signal level_set(i: int)
 signal traced_set(on: bool)
+signal headset_pressed  # in the window: go on in there
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
@@ -35,9 +37,17 @@ const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
 enum { LINE, CATALOG, LIST }  # the pages under Visuals
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
+const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
+	["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
+	["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]]
+const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
+	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"]],
+	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
+	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
 
-var dock := Panel3D.new()
-var leaf := Panel3D.new()
+var flat := false  # in the window
+var dock: Panel3D
+var leaf: Node  # Panel3D, or PaneFlat in the window
 var hinge := Node3D.new()
 
 # What main.gd keeps up to date.
@@ -63,6 +73,7 @@ var traced := false
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
 var knock := 1  # see Pulse.NAMES
+var body := 416.0  # height of the tables; in the window as much as there is
 
 var section := -1
 var _wanted := -1
@@ -73,26 +84,33 @@ var _sheet: Control
 var _title: UI.Ticker
 var _seen: UI.Ticker
 var _folds: Array[UI.Fold] = []
+var _keys: UI.Fold  # among the settings: what hands or keys do
 var _page := LINE  # what is open under Visuals
 var looked_at := ""  # id of the one chosen in the catalog
 var _marked := ""  # what the lists show as being played
 
 
 func _ready() -> void:
-	add_child(dock)
 	add_child(hinge)
-	hinge.add_child(leaf)
-	dock.setup(Vector2i(W, DOCK))
+	if flat:
+		leaf = PaneFlat.new()
+	else:
+		leaf = Panel3D.new()
+		dock = Panel3D.new()
+		add_child(dock)
+		hinge.add_child(leaf)
+		dock.setup(Vector2i(W, DOCK))
+		dock.position = Vector3(0, -0.53, 0.12)
+		dock.rotation.x = -0.36
+		hinge.position = Vector3(0, -0.355, 0.03)
+		dock.fill(_dock())
+		leaf.pane.set_shader_parameter("solid", 1.0)  # small letters stand on it
 	leaf.setup(Vector2i(W, LEAF))
-	dock.position = Vector3(0, -0.53, 0.12)
-	dock.rotation.x = -0.36
-	hinge.position = Vector3(0, -0.355, 0.03)
 	leaf.fade = 0.0
-	dock.fill(_dock())
 
 
 func targets() -> Array[Node3D]:
-	return [leaf, dock]
+	return [] if flat else [leaf, dock]
 
 
 ## Fades in, or away. The dock always comes back alone.
@@ -129,8 +147,11 @@ func _process(delta: float) -> void:
 	var up := 1.0 - x * x * x * (1.0 + 1.6 * _lid) if _wanted >= 0 else 1.0 - x * x
 	hinge.rotation.x = lerpf(-1.45, -0.06, up)
 	var soft := _here * _here * (3.0 - 2.0 * _here)
-	dock.fade = soft
-	dock.scale = Vector3.ONE * lerpf(0.94, 1.0, soft)
+	if dock:
+		dock.fade = soft
+		dock.scale = Vector3.ONE * lerpf(0.94, 1.0, soft)
+		_title.text = heard()
+		_seen.text = seen()
 	leaf.fade = soft * smoothstep(0.05, 0.6, _lid)
 	if section >= 0 and _sheet:
 		var goal := _sheet.get_combined_minimum_size().y
@@ -143,8 +164,14 @@ func _process(delta: float) -> void:
 		_marked = mark
 		for k: Node in _sheet.find_children("*", "BaseButton", true, false):
 			(k as Control).queue_redraw()
-	_title.text = title if over == "" else "%s  ·  %s" % [over, title]
-	_seen.text = names[shown] if shown >= 0 else ""
+
+
+func heard() -> String:
+	return title if over == "" else "%s  ·  %s" % [over, title]
+
+
+func seen() -> String:
+	return names[shown] if shown >= 0 else ""
 
 
 ## Key with haptics: the hand feels each one the pointer reaches.
@@ -162,27 +189,14 @@ func _dock() -> Control:
 	line.position = Vector2(20, 0)
 	line.size = Vector2(W - 40, DOCK)
 	root.add_child(line)
-	line.add_child(_sign_key("back", 64, 13.0, skipped.emit.bind(-1)))
-	var play := _key(Vector2(88, DOCK), func(k: UI.Tap) -> void:
-		var look := Look.now
-		var c := k.size * 0.5
-		look.ring(k, c, 34.0, look.lit2.lerp(look.ink, k.heat * 0.4), 2.5, 0.6 + 0.4 * k.heat)
-		UI.symbol(k, "pause" if playing else "play", c + Vector2(1, 0), 14.0,
-			look.ink), play_pressed.emit)
-	play.alive = true
-	line.add_child(play)
-	line.add_child(_sign_key("next", 64, 13.0, skipped.emit.bind(1)))
+	add_playing_keys(line)
 	var words := Control.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(words)
 	# What is heard, and below it what is seen.
 	for i in 2:
-		var mark := _key(Vector2(34, 40), func(k: UI.Tap) -> void:
-			var look := Look.now
-			UI.icon(k, ICONS[i], k.size * 0.5, 13.0, look.lit if i == 0 else look.lit2, 0.4))
-		mark.alive = true
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mark := living_mark(i)
 		mark.position = Vector2(18, 21 + i * 45)
 		words.add_child(mark)
 		var text := UI.Ticker.new(Vector2(388, 42), 27)
@@ -193,15 +207,42 @@ func _dock() -> Control:
 			_title = text
 		else:
 			_seen = text
+	add_tabs(line)
+	line.add_child(sign_key("close", 60, 12.0, hide_pressed.emit))
+	return root
+
+
+func add_playing_keys(line: Control) -> void:
+	line.add_child(sign_key("back", 64, 13.0, skipped.emit.bind(-1)))
+	var play := _key(Vector2(88, DOCK), func(k: UI.Tap) -> void:
+		var look := Look.now
+		var c := k.size * 0.5
+		look.ring(k, c, 34.0, look.lit2.lerp(look.ink, k.heat * 0.4), 2.5, 0.6 + 0.4 * k.heat)
+		UI.symbol(k, "pause" if playing else "play", c + Vector2(1, 0), 14.0,
+			look.ink), play_pressed.emit)
+	play.alive = true
+	line.add_child(play)
+	line.add_child(sign_key("next", 64, 13.0, skipped.emit.bind(1)))
+
+
+## Stands before what is heard (0) and what is seen (1).
+func living_mark(i: int) -> UI.Tap:
+	var mark := _key(Vector2(34, 40), func(k: UI.Tap) -> void:
+		var look := Look.now
+		UI.icon(k, ICONS[i], k.size * 0.5, 13.0, look.lit if i == 0 else look.lit2, 0.4))
+	mark.alive = true
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return mark
+
+
+func add_tabs(line: Control) -> void:
 	for i in TABS.size():
 		var tab := _key(Vector2(TABS[i][1], DOCK), _paint_tab.bind(i), choose.bind(i))
 		tab.alive = true
 		line.add_child(tab)
-	line.add_child(_sign_key("close", 60, 12.0, hide_pressed.emit))
-	return root
 
 
-func _sign_key(what: String, wide: float, r: float, action: Callable) -> UI.Tap:
+func sign_key(what: String, wide: float, r: float, action: Callable) -> UI.Tap:
 	return _key(Vector2(wide, DOCK), func(k: UI.Tap) -> void:
 		var look := Look.now
 		UI.symbol(k, what, k.size * 0.5, r, look.dim.lerp(look.ink, k.heat)), action)
@@ -265,6 +306,39 @@ func choose_tracks() -> void:
 		f.open = f.inside.get_child(0) is AudiusShelf
 
 
+## Into the search field, wherever one is. For the keyboard in the window.
+func search() -> void:
+	if not Audius.available():
+		return
+	_open_leaf(0)
+	var shelf: AudiusShelf
+	for f in _folds:
+		if f.inside.get_child(0) is AudiusShelf:
+			shelf = f.inside.get_child(0)
+			f.throw_open()
+		else:
+			f.open = false
+	audius.wake()
+	while is_instance_valid(shelf) and _wanted == 0 and not shelf.field.is_visible_in_tree():
+		await get_tree().process_frame  # the leaf is still on its way
+	if is_instance_valid(shelf) and _wanted == 0:
+		shelf.field.grab_focus()
+		(shelf.field as LineEdit).select_all()
+
+
+## The list of all keys.
+func show_keys() -> void:
+	_open_leaf(2)
+	for f in _folds:
+		f.open = f == _keys
+
+
+func _open_leaf(i: int) -> void:
+	_wanted = i
+	if section != i:
+		_unfold(i)
+
+
 ## Modules came or went.
 func refresh() -> void:
 	var page := _sheet.get_child(0) if section == 1 and _sheet else null
@@ -323,12 +397,12 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		var power := maxf(k.heat * 0.6, k.on)
 		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2, power), power)
 		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
-		look.write(k, Vector2(64, 70), small, 19, look.dim, look.text, k.size.x - 74)
+		look.write(k, Vector2(64, 71), small, 22, look.dim, look.text, k.size.x - 74)
 		if fold:
 			UI.chevron(k, Vector2(k.size.x - 28, 36), 8.0, look.dim.lerp(look.ink, k.heat), 1.0 if opened else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Wide enough for its words, whatever the look and however many there are.
-	k.size_flags_stretch_ratio = maxf(Look.now.wide(text, 24, Look.now.strong) + (108.0 if fold else 76.0), Look.now.wide(small, 19) + 76.0)
+	k.size_flags_stretch_ratio = maxf(Look.now.wide(text, 24, Look.now.strong) + (108.0 if fold else 76.0), Look.now.wide(small, 22) + 76.0)
 	k.alive = true
 	if fold:
 		k.pressed.connect(_swing.bind(fold))
@@ -382,7 +456,7 @@ func _grid() -> GridContainer:
 
 func _note(text: String) -> UI.Tap:
 	var k := _key(Vector2(200, 40), func(k: UI.Tap) -> void:
-		Look.now.write(k, Vector2(8, 27), text, 20, Look.now.dim, Look.now.text, k.size.x - 16))
+		Look.now.write(k, Vector2(8, 28), text, 22, Look.now.dim, Look.now.text, k.size.x - 16))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return k
@@ -406,11 +480,11 @@ func _entry(i: int, text: String, small: String, active: Callable, action: Calla
 		if k.chosen:
 			pulse(k, Vector2(15, 39))
 		else:
-			look.write(k, Vector2(12, 38), "%02d" % (i + 1), 21, look.dim)
+			look.write(k, Vector2(12, 38), "%02d" % (i + 1), 22, look.dim)
 		var room := k.size.x - 80.0
 		if small != "":
-			var need := look.wide(small, 20)
-			look.write(k, Vector2(k.size.x - 14 - need, 37), small, 20, look.dim)
+			var need := look.wide(small, 22)
+			look.write(k, Vector2(k.size.x - 14 - need, 38), small, 22, look.dim)
 			room -= need + 16.0
 		look.write(k, Vector2(58, 38), text, 25, look.lit2 if k.chosen else look.ink,
 			look.strong if k.chosen else look.text, room), action)
@@ -437,11 +511,11 @@ func pill(text: String, active: Callable, action: Callable, even := false) -> UI
 		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
-		look.write(k, Vector2(0, 31), text, 20, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
+		look.write(k, Vector2(0, 32), text, 22, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER), action)
 	k.alive = true
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 20) + 20.0
+	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 22) + 20.0
 	return k
 
 
@@ -489,8 +563,8 @@ class LoopMap:
 	const TRACK := Rect2(56, HEAD + 92, 996, 192)
 	const TURN := 74.0
 	const STATION := Vector2(164, 104)
-	const PARKED := Vector2(212, 44)
-	const ROW := 5  # parked side by side
+	const PARKED := Vector2(265, 44)
+	const ROW := 4  # parked side by side
 	const DEPOT := HEAD + 412.0
 	const PULL := 34.0  # pixels before a press becomes a pull
 	var menu: Menu
@@ -545,12 +619,12 @@ class LoopMap:
 		row.size = Vector2(AREA.x, 48)
 		var all := menu.playlists.all
 		var last := "" if all.size() > 2 else "Neue Playlist"
-		var need := 60.0 + look.wide(last, 20)
+		var need := 60.0 + look.wide(last, 22)
 		for p in all:
-			need += look.wide(p.name, 20) + 78.0
+			need += look.wide(p.name, 22) + 78.0
 		var tight := minf(AREA.x / need, 1.0)
 		for i in all.size():
-			var k := menu._key(Vector2((look.wide(all[i].name, 20) + 70.0) * tight, 48), _paint_list.bind(i), func() -> void:
+			var k := menu._key(Vector2((look.wide(all[i].name, 22) + 70.0) * tight, 48), _paint_list.bind(i), func() -> void:
 				if menu.playlists.at == i:
 					menu.show_page(LIST)
 				else:
@@ -558,10 +632,10 @@ class LoopMap:
 			k.alive = true
 			row.add_child(k)
 		if all.size() < Playlists.MOST:
-			row.add_child(menu._key(Vector2(52.0 + look.wide(last, 20), 48), func(k: UI.Tap) -> void:
+			row.add_child(menu._key(Vector2(52.0 + look.wide(last, 22), 48), func(k: UI.Tap) -> void:
 				var tone := Look.now.dim.lerp(Look.now.lit2, k.heat)
 				UI.symbol(k, "plus", Vector2(26, 24), 8.0, tone)
-				Look.now.write(k, Vector2(46, 31), last, 20, tone), func() -> void:
+				Look.now.write(k, Vector2(46, 32), last, 22, tone), func() -> void:
 				menu.list_added.emit()
 				menu.show_page(LIST)))
 		return row
@@ -576,7 +650,7 @@ class LoopMap:
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
 		var room := k.size.x - (52.0 if k.chosen else 28.0)
-		look.write(k, Vector2(14, 31), look.fit(menu.playlists.all[i].name, 20, look.text, room), 20, tone)
+		look.write(k, Vector2(14, 32), look.fit(menu.playlists.all[i].name, 22, look.text, room), 22, tone)
 		if k.chosen:
 			UI.icon(k, "pencil", Vector2(k.size.x - 24, 24), 9.0, look.dim.lerp(look.lit2, k.heat), k.heat)
 
@@ -729,7 +803,7 @@ class LoopMap:
 		if changing or _laid.size() < menu.names.size():
 			draw_rect(Rect2(8, DEPOT - 32.0, AREA.x - 16.0, 1), look.faint)
 			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet"
-			look.write(self, Vector2(24, DEPOT - 6.0), text, 18, look.lit2 if changing else look.dim)
+			look.write(self, Vector2(24, DEPOT - 6.0), text, 22, look.lit2 if changing else look.dim)
 		if menu.shown < 0:
 			return
 		var name: String = menu.names[menu.shown]
@@ -738,9 +812,9 @@ class LoopMap:
 	func _word(k: UI.Tap, icon: String, text: String) -> void:
 		var look := Look.now
 		var tone := look.dim.lerp(look.lit2, maxf(k.heat, k.on))
-		var left := (k.size.x - look.wide(text, 21) - 38.0) * 0.5
+		var left := (k.size.x - look.wide(text, 22) - 38.0) * 0.5
 		UI.icon(k, icon, Vector2(left + 12.0, 26), 11.0, tone, maxf(k.heat, k.on))
-		look.write(k, Vector2(left + 38.0, 33), text, 21, tone)
+		look.write(k, Vector2(left + 38.0, 33), text, 22, tone)
 
 	func _change_word(k: UI.Tap) -> void:
 		k.chosen = changing
@@ -749,9 +823,9 @@ class LoopMap:
 	func _auto_word(k: UI.Tap) -> void:
 		var look := Look.now
 		k.chosen = menu.auto
-		var room := look.wide("Automatisch weiter", 21)
+		var room := look.wide("Automatisch weiter", 22)
 		var left := (k.size.x - room - 74.0) * 0.5
-		look.write(k, Vector2(left, 33), "Automatisch weiter", 21, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
+		look.write(k, Vector2(left, 33), "Automatisch weiter", 22, look.dim.lerp(look.ink, maxf(k.heat, k.on * 0.6)))
 		UI.switch(k, Vector2(left + room + 45.0, 26), k.on)
 
 	func _paint_stop(k: UI.Tap, i: int) -> void:
@@ -775,7 +849,7 @@ class LoopMap:
 			UI.symbol(k, "minus" if on else "plus", c, 7.0, Color("141518") if k.chosen else look.ink)
 		var name: String = menu.names[i]
 		if not on:
-			look.write(k, Vector2(48, 29), name, 18, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
+			look.write(k, Vector2(48, 30), name, 22, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
 			return
 		var lines := name.replace("-", "-\n").replace(" ", "\n").split("\n")
 		var y := c.y + lerpf(-30.0 - (lines.size() - 1) * 24.0, 44.0, smoothstep(0.3, 0.7, _low(i)))
@@ -787,28 +861,33 @@ class LoopMap:
 func _settings() -> Control:
 	var col := UI.column(0)
 	var beat := _fold(_ruler())
-	col.add_child(_setting("Takt", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat))
+	col.add_child(_setting("Bild an Musik angleichen", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat))
 	col.add_child(beat)
-	col.add_child(_setting("Effektstärke", func() -> String: return ["Niedrig", "Mittel", "Ultrahoch"][level],
+	col.add_child(_setting("Bildqualität", func() -> String: return ["Niedrig", "Mittel", "Ultrahoch"][level],
 		null, func() -> void: level_set.emit((level + 1) % 3)))
-	col.add_child(_setting("Raytracing", func() -> String: return "An – Lichtrenner, Metaballs, Funkenflug" if traced else "Aus",
+	col.add_child(_setting("Echte Spiegelungen", func() -> String: return ("An" if traced else "Aus") + " – braucht einen starken PC",
 		null, func() -> void: traced_set.emit(not traced)))
-	col.add_child(_setting("Haltung", func() -> String: return "Stehen, 6 DOF – im Raum bewegen" if standing else "Sitzen, 3 DOF – das Bild bleibt bei dir",
-		null, func() -> void: standing_set.emit(not standing)))
+	if not flat:
+		col.add_child(_setting("Haltung", func() -> String: return "Stehen – im Raum bewegen" if standing else "Sitzen – das Bild bleibt bei dir",
+			null, func() -> void: standing_set.emit(not standing)))
 	col.add_child(_setting("Automatisch weiter", _pace_said, null, _change_pace))
-	col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
-		null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
+	if not flat:
+		col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
+			null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
 	col.add_child(_setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
 		null, func() -> void: gentle_set.emit(not Visual.gentle)))
-	var help := _fold(UI.inset(_help(), 0, 10))
-	col.add_child(_setting("Steuerung", func() -> String: return "", help))
-	col.add_child(help)
-	var deeds := UI.column(0)
-	for a: Array in Gestures.ACTIONS:
-		deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0]), false, 54.0))
-	var by_hand := _fold(UI.inset(deeds, 24, 6))
-	col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
-	col.add_child(by_hand)
+	_keys = _fold(UI.inset(_help(KEYS if flat else BY_HAND), 0, 10))
+	col.add_child(_setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "", _keys))
+	col.add_child(_keys)
+	if not flat:
+		var deeds := UI.column(0)
+		for a: Array in Gestures.ACTIONS:
+			deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0]), false, 54.0))
+		var by_hand := _fold(UI.inset(deeds, 24, 6))
+		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
+		col.add_child(by_hand)
+	if flat and Handover.possible():
+		col.add_child(_setting("In die Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return Roll.new(col, LEAF - 52.0, _folds)
@@ -834,19 +913,22 @@ func _change_pace() -> void:
 		auto_set.emit(false)
 
 
-## What the hands can do while the menu is closed.
-func _help() -> Control:
-	const LINES := [["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
-		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
-		["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]
+## What hands or keys do while the menu is closed, in as many columns as there are lists.
+func _help(lists: Array) -> Control:
+	const LINE := 34.0
 	var sheet := Control.new()
-	sheet.custom_minimum_size = Vector2(200, LINES.size() * 36.0 + 6.0)
+	sheet.custom_minimum_size = Vector2(200, lists.map(func(l: Array) -> int: return l.size()).max() * LINE + 6.0)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.draw.connect(func() -> void:
-		for i in LINES.size():
-			Look.now.write(sheet, Vector2(20, 28 + i * 36), LINES[i][0], 23, Look.now.ink, Look.now.text)
-			Look.now.write(sheet, Vector2(390, 28 + i * 36), LINES[i][1], 23, Look.now.dim, Look.now.text))
+		var look := Look.now
+		var wide := (sheet.size.x - 20.0) / lists.size()
+		for n in lists.size():
+			var first: float = lists[n].map(func(l: Array) -> float: return look.wide(l[0], 22)).max() + 24.0
+			for i in lists[n].size():
+				var at := Vector2(20.0 + n * wide, 26.0 + i * LINE)
+				look.write(sheet, at, lists[n][i][0], 22, look.ink)
+				look.write(sheet, at + Vector2(first, 0), lists[n][i][1], 22, look.dim, look.text, wide - first - 16.0))
 	return sheet
 
 

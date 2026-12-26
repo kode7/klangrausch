@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts Klangrausch in SteamVR. SteamVR must already be running with the headset connected.
-# Extra arguments go to Godot. --rendering-method gl_compatibility is the light fallback.
+# Extra arguments go to Godot. --xr-mode off stays in the window, --rendering-method gl_compatibility is the light fallback.
 cd "$(dirname "$0")"
 export KR_STATS=1  # frame rate and particle count go to klangrausch.log
 for d in "$HOME/.local/share/Steam" "$HOME/.steam/steam"; do

@@ -28,8 +28,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Source: "{#From}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Klangrausch"; Filename: "{app}\klangrausch.exe"
-Name: "{autodesktop}\Klangrausch"; Filename: "{app}\klangrausch.exe"
+; On the desktop it is a player in a window. OpenXR would start SteamVR, so it is off there.
+Name: "{autoprograms}\Klangrausch"; Filename: "{app}\klangrausch.exe"; Parameters: "--xr-mode off --fenster"
+Name: "{autoprograms}\Klangrausch in der Brille"; Filename: "{app}\klangrausch.exe"; Parameters: "--xr-mode on"
+Name: "{autodesktop}\Klangrausch"; Filename: "{app}\klangrausch.exe"; Parameters: "--xr-mode off --fenster"
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register.ps1"""; Flags: runhidden

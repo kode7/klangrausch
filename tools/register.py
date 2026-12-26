@@ -11,7 +11,7 @@ KEY = "klangrausch.visualizer"
 manifest = DIR + "/klangrausch.vrmanifest"
 json.dump({"source": "builtin", "applications": [{
     "app_key": KEY, "launch_type": "binary", "binary_path_linux": DIR + "/klangrausch.sh",
-    "working_directory": DIR, "arguments": "", "image_path": DIR + "/icon.png",
+    "working_directory": DIR, "arguments": "--xr-mode on", "image_path": DIR + "/icon.png",
     "is_dashboard_overlay": False,
     "strings": {"en_us": {"name": "Klangrausch", "description": "Musik-Visuals in VR"},
                 "de_de": {"name": "Klangrausch", "description": "Musik-Visuals in VR"}}}]},

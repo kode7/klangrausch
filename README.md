@@ -1,6 +1,7 @@
 # Klangrausch
 
 Musik-Visuals für PC-VR in der Tradition von MilkDrop: SteamVR unter Windows, Linux und SteamOS, gebaut mit Godot 4.8 und OpenXR.
+Ohne Brille läuft es als Player im Fenster, mit der Maus als Hand.
 Webseite mit Download: <https://kode7.github.io/klangrausch/>
 Eine schlankere Fassung läuft auch ohne PC direkt auf der Quest 3. Das Projekt hieß bis Dezember 2026 QuestDrop.
 
@@ -12,6 +13,8 @@ Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCA
 1. [Klangrausch-Setup.exe herunterladen](https://github.com/kode7/klangrausch/releases) und öffnen. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 2. Brille mit SteamVR verbinden, zum Beispiel eine Quest 3 über Steam Link.
 3. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch starten.
+
+Das Symbol auf dem Desktop öffnet Klangrausch [im Fenster](#im-fenster), dafür braucht es weder Brille noch SteamVR. Von dort führt *Einstellungen → In die Brille* hinüber: Die App startet neu und spielt an derselben Stelle weiter. Im Startmenü gibt es außerdem „Klangrausch in der Brille“.
 
 Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmpeg` für Radio und Audius. Die ZIP-Datei daneben ist dasselbe ohne Installation.
 
@@ -31,13 +34,13 @@ Das Log liegt in `~/Games/Klangrausch/klangrausch.log`.
 
 - `./build.sh` baut `build/klangrausch.apk`, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
 - `tools/setup.sh` lädt die komplette Toolchain nach `.tools/`. Ordner löschen entfernt alles. Voraussetzung: Homebrew `openjdk@21`.
-- Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Pfeiltasten: Visual, M: Menü, Leertaste: Pause).
+- Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Tasten stehen unter [Im Fenster](#im-fenster)).
 - Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.
 - Screenshots aller Visuals: dasselbe mit `-- --shots`, Ausgabe in `shots/`.
 
 ## Intro
 
-Fertige Fassungen (`--export-release`, also auch `./deploy-steamos.sh`) beginnen mit einem Intro von zwölf Sekunden. Jede Taste überspringt es.
+Fertige Fassungen (`--export-release`, also auch `./deploy-steamos.sh`) beginnen mit einem Intro von zwölf Sekunden, im Fenster nur beim ersten Mal. Jede Taste und jeder Klick überspringt es.
 Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Tests und beim Neustart mit `tools/pcrun.sh`. `KR_INTRO=1` zeigt es trotzdem, `KR_INTRO=0` lässt es weg.
 
 - `app/scripts/intro.gd`: Ablauf in Schlägen, `app/shaders/intro.gdshader`: 81 Linien, aus denen der Name tritt
@@ -91,6 +94,39 @@ Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es
 Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
 
 Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. Dasselbe steht unter *Einstellungen → Ruhige Fahrt* und gilt sofort: sanftere Kurven, nichts rast vorbei.
+
+## Im Fenster
+
+Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Lautstärke und den drei Blättern des Menüs. Ruht die Maus drei Sekunden, verschwinden Pult und Mauszeiger. Was man im Katalog anklickt, läuft sofort hinter dem Blatt.
+
+| Maus | Wirkung |
+|---|---|
+| Linke Taste halten und ziehen | greifen, drehen, werfen |
+| Rechte Taste (oder Alt und linke) | wie der Trigger: Licht, Teilchen, Kugeln |
+| Mausrad | näher und weiter |
+| Umschalt halten | beide Hände heben, gespiegelt um die Mitte |
+| Mittlere Taste (oder Strg und linke) | umsehen, Pos1 schaut wieder geradeaus |
+| Doppelklick | Vollbild |
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste | Pause |
+| Links, Rechts | Visual wechseln, mit Umschalt 10 Sekunden springen |
+| N, P | nächster, voriger Titel. Die Medientasten gehen auch, solange das Fenster vorn ist |
+| Hoch, Runter, 0 | Lautstärke, stumm |
+| 1, 2, 3 | Musik, Visuals, Einstellungen |
+| Strg F oder / | suchen |
+| F, F11 | Vollbild |
+| A | automatisch weiter an und aus |
+| M | Pult festhalten oder wegschicken |
+| Strg +, Strg –, Strg 0 | Größe von Pult und Blatt |
+| H | diese Liste in der App |
+| Esc | Blatt schließen, dann Vollbild verlassen |
+
+- `app/scripts/desk.gd`: Pult, Blatt, Tasten und Fenster, `desk_bar.gd`: das Pult selbst, `pane_flat.gd`: das Blatt, `mouse_hand.gd`: die Maus als Hand. Sie bewegt dieselben Knoten wie die Controller, Module merken keinen Unterschied
+- `handover.gd`: der Wechsel in die Brille
+- `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`
+- `--xr-mode off --fenster` startet unter Windows immer im Fenster, auch wenn SteamVR läuft
 
 ## Menü
 
@@ -173,7 +209,7 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 - `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, in leiser Musik hell auf dunkel, in lauter dunkel auf hell
 - `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und einer halben Minute nach Art der 64K-Demos
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
-- Einstellungen "Effektstärke" (Auflösung, Rechenschritte, Teilchenzahl) und "Raytracing": `Visuals.level`, `Visuals.traced`
+- Einstellungen "Bildqualität" (Auflösung, Rechenschritte, Teilchenzahl) und "Echte Spiegelungen": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
 - `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster
 

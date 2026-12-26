@@ -10,14 +10,21 @@ DU BRAUCHST
 - Steam und darin SteamVR (kostenlos)
 - eine Quest 3 mit der App "Steam Link" (kostenlos im Meta-Store)
 - PC und Quest im selben Netz, den PC am besten per Kabel am Router
+Ohne Brille läuft Klangrausch als Player im Fenster, dann reicht die Grafikkarte.
 
-STARTEN
+STARTEN IN DER BRILLE
 1. Auf der Quest "Steam Link" öffnen und mit dem PC verbinden,
    bis du die SteamVR-Umgebung siehst.
 2. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch wählen.
-   Oder auf dem PC das Symbol "Klangrausch" doppelklicken.
+   Oder auf dem PC im Startmenü "Klangrausch in der Brille".
 Ohne Installer: ZIP-Datei ganz entpacken und einmal klangrausch.exe
 starten. Danach steht Klangrausch auch in der SteamVR-Bibliothek.
+
+STARTEN IM FENSTER
+Das Symbol "Klangrausch" auf dem Desktop doppelklicken. Ziehen greift ins Bild,
+die rechte Maustaste macht Licht, ein Doppelklick füllt den Bildschirm.
+Die Taste H zeigt alle Tasten.
+Ohne Installer: klangrausch.exe --xr-mode off --fenster
 
 STEUERN MIT BLOSSEN HÄNDEN
 - Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
@@ -30,7 +37,8 @@ Controller gehen auch.
 
 WENN ETWAS NICHT GEHT
 - Fehlt in der Bibliothek:  SteamVR einmal beenden und neu starten.
-- Bild nur auf dem Monitor: App schließen, erst die Quest verbinden, dann starten.
+- Bild nur auf dem Monitor: erst die Quest verbinden, dann in Klangrausch unten
+                            auf "Einstellungen" und "In die Brille" klicken.
 - Kein Bild oder Absturz:   in einer Eingabeaufforderung in diesem Ordner
                             klangrausch.exe --rendering-method gl_compatibility
                             (leichtere Fassung mit weniger Visuals)

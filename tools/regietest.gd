@@ -276,7 +276,6 @@ func _remember() -> void:
 	last._found = {"id": "abc", "title": "Geheim"}
 	var other: Array[Dictionary] = [{"id": "x"}]
 	expect("Sonst kommt er vornan", last.find_in(other) == 0 and other.size() == 2)
-	cfg.set_value("zuletzt", "lautstaerke", "laut")
 	cfg.set_value("zuletzt", "stelle", NAN)
 	last.read(cfg)
-	expect("Verdorbene Einträge stören nicht", last.volume == 1.0 and last.place == 0.0)
+	expect("Verdorbene Einträge stören nicht", last.place == 0.0)

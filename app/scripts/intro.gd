@@ -19,11 +19,12 @@ var _done := false
 var _heard := false  # follows the sound
 
 
-## Not while developing. KR_INTRO=1 shows it anyway, KR_INTRO=0 leaves it out.
-static func wanted() -> bool:
+## Not while developing, and not if one has `seen` enough of it. KR_INTRO=1 shows it anyway,
+## KR_INTRO=0 leaves it out.
+static func wanted(seen: bool) -> bool:
 	if OS.has_environment("KR_INTRO"):
 		return OS.get_environment("KR_INTRO") == "1"
-	return OS.has_feature("template_release")
+	return OS.has_feature("template_release") and not seen
 
 
 func _init(rich: bool) -> void:

@@ -339,6 +339,11 @@ func step(by: int) -> void:
 		_anew()
 
 
+## The numbers of the track being played and of those that come after it.
+func coming() -> Array:
+	return _queue.slice(_at).map(func(t: Dictionary) -> String: return t.id)
+
+
 func toggle() -> void:
 	if Audio.net.is_open():
 		Audio.toggle()

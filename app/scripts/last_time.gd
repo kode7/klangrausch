@@ -5,13 +5,11 @@ extends Node
 
 const SECTION := "zuletzt"
 const LONG := 1200.0  # seconds from which on a track counts as a set
-const LEAST := 0.1  # nobody should think the app is broken
 
 var station := ""
 var track := ""
 var genre := ""  # where it came from, and where it goes on
 var place := 0.0
-var volume := 1.0
 var visual := ""
 var asking := false
 
@@ -35,17 +33,16 @@ func read(cfg: ConfigFile) -> void:
 	genre = word.call("genre")
 	visual = word.call("visual")
 	place = maxf(number.call("stelle", 0.0), 0.0)
-	volume = clampf(number.call("lautstaerke", 1.0), LEAST, 1.0)
 
 
 func write(cfg: ConfigFile) -> void:
-	for pair: Array in [["sender", station], ["titel", track], ["genre", genre], ["stelle", place], ["lautstaerke", volume], ["visual", visual]]:
+	for pair: Array in [["sender", station], ["titel", track], ["genre", genre], ["stelle", place], ["visual", visual]]:
 		cfg.set_value(SECTION, pair[0], pair[1])
 
 
 ## Looks at what is on now. True when it is worth saving: something else plays, or a minute has passed.
 func note(radio: Radio, audius: Audius, shown: String, delta: float) -> bool:
-	var before := [station, track, genre, volume]
+	var before := [station, track, genre]
 	if radio.current >= 0:
 		station = Radio.STATIONS[radio.current][0]
 		track = ""
@@ -55,10 +52,9 @@ func note(radio: Radio, audius: Audius, shown: String, delta: float) -> bool:
 		track = audius.current.id
 		var here := snappedf(Audio.where(), 1.0)
 		place = here if audius.current.seconds >= LONG and here < audius.current.seconds - 60.0 else 0.0
-	volume = maxf(Audio.volume, LEAST)
 	visual = shown
 	_clock += delta
-	if before == [station, track, genre, volume] and _clock < 60.0:
+	if before == [station, track, genre] and _clock < 60.0:
 		return false
 	_clock = 0.0
 	return true
