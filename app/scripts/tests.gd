@@ -254,7 +254,7 @@ func _test_modules() -> void:
 		and _line[-1] == count and visuals.shown() == count and shelf.picture_of(probe) != null)
 	while visuals.index != count or visuals.blending():
 		await get_tree().process_frame
-	expect.call("Zu sehen: %s" % visuals._now.folder(), "probe/1.0.0" in visuals._now.folder())
+	expect.call("Zu sehen: %s" % visuals._now.folder(), "probe/%s" % probe.version in visuals._now.folder())
 	_travel(1)
 	expect.call("Danach geht es am Anfang der Linie weiter", visuals.shown() == _line[0])
 	shelf._here["probe"][0].expires = "2020-01-01"

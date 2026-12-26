@@ -147,7 +147,13 @@ func _try(step: Callable, chances: int) -> void:
 
 
 func _opening() -> void:
-	expect("Vorspann verdeckt das Pult", app._intro != null and not app.desk.visible)
+	expect("Erst kommt der Hinweis, mit Mauszeiger und ohne Pult", await until(func() -> bool: return app._notice != null, 10.0)
+		and not app.desk.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	await wait(0.3)
+	await shot("hinweis")
+	await click(middle(app._notice.sheet.find_children("*", "BaseButton", true, false)[0]))
+	await until(func() -> bool: return app._intro != null, 5.0)
+	expect("Vorspann verdeckt das Pult", app._notice == null and app._intro != null and not app.desk.visible)
 	await until(func() -> bool: return app._intro.visible, 60.0)
 	await wait(1.0)
 	await click(Vector2(640, 300))

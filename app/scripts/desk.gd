@@ -52,6 +52,7 @@ func open(m: Menu, saved: Dictionary) -> void:
 	Audio.volume = clampf(saved.get("laut", 1.0), LOUD, 1.0)
 	_can.assign(saved.get("gekonnt", []))
 	_place_window(saved)
+	_fit()
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,7 +72,7 @@ func open(m: Menu, saved: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	if _away == DisplayServer.window_can_draw():
+	if _away == (DisplayServer.window_can_draw() or DisplayServer.get_name() == "headless"):
 		_away = not _away
 		put_away.emit(_away)
 	_fit()
