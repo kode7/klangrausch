@@ -269,7 +269,7 @@ func _shift() -> void:
 	var rate := AudioServer.get_mix_rate()
 	audio._recent.resize(int(rate))
 	for i in audio._recent.size():
-		audio._recent[i] = Vector2.ONE * i / rate / 1.5  # the wave is then the time itself
+		audio._recent[i] = Vector2.ONE * i / rate / 2.6  # the wave is then the time itself
 	audio.offset = -0.2
 	audio._read_wave()
 	var due: float = 1.0 - 0.3 + AudioServer.get_time_since_last_mix()
