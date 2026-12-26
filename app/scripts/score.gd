@@ -29,7 +29,8 @@ var until := 0.0  # up to here it is written down
 var events: Array[Vector3] = []  # time, what, strength 0..1; in order
 var low := PackedFloat32Array()  # power of the lowest octaves for each hop, for the beat clock
 var snap := PackedFloat32Array()  # the same where snares are
-var first := 0  # the hop that low[0] and snap[0] are
+var deep := PackedFloat32Array()  # the same below some 60 Hz
+var first := 0  # the hop that low[0], snap[0] and deep[0] are
 var moods := PackedVector3Array()  # for each block: width 0..1, brightness 0..1, loudness in decibels
 var first_mood := 0
 
@@ -61,13 +62,14 @@ func begin(at := 0.0) -> void:
 	events.clear()
 	low.clear()
 	snap.clear()
+	deep.clear()
 	moods.clear()
 	first = 0
 	first_mood = 0
 	_f = PackedFloat32Array()
-	_f.resize(13)
+	_f.resize(17)
 	_sums = PackedFloat64Array()
-	_sums.resize(5)
+	_sums.resize(6)
 	_n = 0
 	_bands = []
 	for b in 5:
@@ -119,6 +121,7 @@ func finish() -> void:
 func _take() -> void:
 	low.append_array(_out.low)
 	snap.append_array(_out.snap)
+	deep.append_array(_out.deep)
 	moods.append_array(_out.moods)
 	events.append_array(_out.events)
 	events.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
@@ -130,6 +133,7 @@ func _forget(before: float) -> void:
 	if hops > 400:
 		low = low.slice(hops)
 		snap = snap.slice(hops)
+		deep = deep.slice(hops)
 		first += hops
 	var blocks := int((before - start) * HOPS / BLOCK) - first_mood
 	if blocks > 40:
@@ -152,6 +156,18 @@ func coming(what: int, now: float) -> float:
 	return INF
 
 
+## Whether anything deep is heard between two places. Drums and basses are, voices mostly are not.
+func is_deep(from: float, to: float) -> bool:
+	var a := clampi(int((from - start) * HOPS) - first, 0, low.size())
+	var b := clampi(int((to - start) * HOPS) - first, a, low.size())
+	var bottom := 0.0
+	var bass := 0.0
+	for i in range(a, b):
+		bottom = maxf(bottom, deep[i])
+		bass = maxf(bass, low[i])
+	return bottom > 1e-4 or bottom >= bass * 0.0126  # -40 dB, or 19 less than the bass in a quiet track
+
+
 ## Mean width, brightness and loudness between two places. Loudness is FLOOR if nothing is known.
 func mood(from: float, to: float) -> Vector3:
 	var a := clampi(int((from - start) * HOPS / BLOCK) - first_mood, 0, moods.size())
@@ -171,6 +187,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 	# Chains of simple filters: each link that takes the lows or the highs away makes it steeper.
 	var k := func(hz: float) -> float: return 1.0 - exp(-TAU * hz / rate)
 	var k_low: float = k.call(130.0)
+	var k_deep: float = k.call(60.0 * 8.0)  # only every eighth sample goes there
 	var k_body: float = k.call(200.0)
 	var k_top: float = k.call(1300.0)
 	var k_snap: float = k.call(1500.0)
@@ -188,15 +205,21 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 	var d1 := _f[10]
 	var d2 := _f[11]
 	var d3 := _f[12]
+	var g1 := _f[13]
+	var g2 := _f[14]
+	var g3 := _f[15]
+	var g4 := _f[16]
 	var e0 := _sums[0]
 	var e1 := _sums[1]
 	var e2 := _sums[2]
 	var e3 := _sums[3]
 	var e4 := _sums[4]
+	var e5 := _sums[5]
 	var n := _n
 	var hop := int(rate / HOPS)
 	var lows := PackedFloat32Array()
 	var snaps := PackedFloat32Array()
+	var deeps := PackedFloat32Array()
 	for frames in part:
 		for v in frames:
 			var m := (v.x + v.y) * 0.5
@@ -227,10 +250,17 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 			e2 += c4 * c4
 			e3 += x * x
 			e4 += s * s
+			if n & 7 == 0:
+				g1 += (a2 - g1) * k_deep
+				g2 += (g1 - g2) * k_deep
+				g3 += (g2 - g3) * k_deep
+				g4 += (g3 - g4) * k_deep
+				e5 += g4 * g4
 			n += 1
 			if n == hop:
 				lows.append(e0 / hop if is_finite(e0) else 0.0)
 				snaps.append(e2 / hop if is_finite(e2) else 0.0)
+				deeps.append(e5 * 8.0 / hop if is_finite(e5) else 0.0)
 				_bands[0].append(_db(e0 / hop))
 				_bands[1].append(_db(e1 / hop))
 				_bands[2].append(_db(e2 / hop))
@@ -241,15 +271,16 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 				e2 = 0.0
 				e3 = 0.0
 				e4 = 0.0
+				e5 = 0.0
 				n = 0
-	_f = PackedFloat32Array([a1, a2, b1, b2, b3, b4, c1, c2, c3, c4, d1, d2, d3])
+	_f = PackedFloat32Array([a1, a2, b1, b2, b3, b4, c1, c2, c3, c4, d1, d2, d3, g1, g2, g3, g4])
 	for v in _f:
 		if not is_finite(v):  # a broken sample must not stay in the filters
 			_f.fill(0.0)
 			break
-	_sums = PackedFloat64Array([e0, e1, e2, e3, e4])
+	_sums = PackedFloat64Array([e0, e1, e2, e3, e4, e5])
 	_n = n
-	_out = {"low": lows, "snap": snaps}
+	_out = {"low": lows, "snap": snaps, "deep": deeps}
 	_judge(wait, late)
 
 

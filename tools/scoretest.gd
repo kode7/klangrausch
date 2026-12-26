@@ -136,18 +136,14 @@ func _soft() -> void:
 		var x := fmod(t, 1.0)
 		piece[i] = Vector2.ONE * (0.8 * _kick(fmod(t, 0.5)) + 0.16 * sin(TAU * 58.0 * t)
 			+ 0.6 * exp(-x * 18.0) * rng.randf_range(-1, 1) + 0.002 * rng.randf_range(-1, 1))
-	var score := Score.new()
-	score.threaded = false
-	score.begin()
-	for a in range(0, piece.size(), 8192):
-		score.feed(piece.slice(a, a + 8192))
-		score.work(0.0, RATE, 10.0)
+	_write_down(piece)
 	var truth := range(4, 24).map(func(n: int) -> float: return n * 0.5)
 	for sure: float in [1.0, 0.0]:
 		audio.clock.confidence = sure
 		audio.clock.period = 0.5
 		var got: Array[float] = []
-		for e in score.struck(1.8, 12.0):
+		for e: Vector3 in audio.score.struck(1.8, 12.0):
+			audio.clock.time = e.x
 			audio.clock.position = e.x / 0.5
 			audio.kick = 0.0
 			audio._strike(int(e.y), e.z)
@@ -157,9 +153,46 @@ func _soft() -> void:
 			_compare("Bassdrum ohne Snare", truth, got, 0.02)
 		else:
 			expect("ohne Takt nur die deutlichen: %d von %d" % [got.size(), truth.size()], got.size() >= 9 and got.size() < 16)
+	_speak()
 	_trust(true)
 	_trust(false)
 	quit(mini(bad, 1))
+
+
+func _write_down(piece: PackedVector2Array) -> void:
+	var score := Score.new()
+	score.threaded = false
+	score.begin()
+	for a in range(0, piece.size(), 8192):
+		score.feed(piece.slice(a, a + 8192))
+		score.work(0.0, RATE, 10.0)
+	audio.score = score
+
+
+## A voice: syllables of uneven length on a tone of 115 Hz with its overtones. They look like drums, but nothing is deep.
+func _speak() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var piece := PackedVector2Array()
+	while piece.size() < 14.0 * RATE:
+		var long := int(rng.randf_range(0.14, 0.34) * RATE)
+		var loud := rng.randf_range(0.1, 0.25)
+		for i in long:
+			var t := piece.size() / RATE
+			var v := 0.0
+			for n in range(1, 8):
+				v += sin(TAU * 115.0 * n * t) / n
+			piece.append(Vector2.ONE * loud * v * minf(i / 700.0, 1.0) * maxf(1.0 - i / float(long) * 1.2, 0.0))
+	_write_down(piece)
+	audio.clock.confidence = 0.0
+	var hard: Array[float] = []
+	for e: Vector3 in audio.score.struck(1.0, 12.0):
+		audio.clock.time = e.x
+		audio.kick = 0.0
+		audio._strike(int(e.y), e.z)
+		if audio.kick > 0.0:
+			hard.append(audio.kick)
+	expect("Sprache: %d vermeintliche Bassdrums, stärkste %.2f" % [hard.size(), 0.0 if hard.is_empty() else hard.max()], hard.size() > 5 and hard.max() < 0.4)
 
 
 ## A bass that rolls in sixteenths hides the beat, which has to be believed all the same. A pad
@@ -178,6 +211,7 @@ func _trust(rolling: bool) -> void:
 		else:
 			score.low.append(0.02 + 0.015 * sin(TAU * 20.0 * t))
 		score.snap.append(1e-6)
+		score.deep.append(0.01)
 	for i in 1200:
 		clock.advance(1.0 / 60.0, i / 60.0, score)
 	if rolling:

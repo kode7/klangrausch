@@ -44,7 +44,7 @@ func advance(delta: float, heard: float, score: Score) -> void:
 			_next_job = 0.5
 			_start = score.start
 			_drums = score.struck(time - 4.0, time + 4.0).filter(func(e: Vector3) -> bool:
-				return int(e.y) in [Score.KICK, Score.SNARE, Score.THUMP]).size() >= 4
+				return int(e.y) in [Score.KICK, Score.SNARE, Score.THUMP]).size() >= 4 and score.is_deep(time - 4.0, time + 4.0)
 			var job := _analyse.bind(score.low.slice(from - score.first, to - score.first), score.snap.slice(from - score.first, to - score.first),
 				from, clampi(now - from, 0, to - from - 1), period * HOPS if _found else 0.0)
 			if threaded:

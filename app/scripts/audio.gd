@@ -467,6 +467,8 @@ func _turn() -> void:
 func _strike(what: int, hard: float) -> void:
 	# The bass between two beats is easily taken for a drum, and a soft drum on the beat for bass.
 	var on := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period < 0.06
+	if what in [Score.KICK, Score.THUMP] and not score.is_deep(clock.time + offset - 4.0, clock.time + offset + 0.5):
+		hard *= 0.35  # somebody speaks
 	match what:
 		Score.KICK: kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or on else 0.5))
 		Score.THUMP: kick = maxf(kick, hard if clock.confidence >= 0.5 and on else 0.0)
