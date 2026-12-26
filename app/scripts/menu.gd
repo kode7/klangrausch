@@ -18,6 +18,8 @@ signal traced_set(on: bool)
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
+signal pulse_set(i: int)
+signal gentle_set(on: bool)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
 signal list_started(i: int)  # playlists
 signal list_set(key: String, value: Variant)
@@ -60,6 +62,7 @@ var level := 1  # effect strength
 var traced := false
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
+var knock := 1  # see Pulse.NAMES
 
 var section := -1
 var _wanted := -1
@@ -793,6 +796,10 @@ func _settings() -> Control:
 	col.add_child(_setting("Haltung", func() -> String: return "Stehen, 6 DOF – im Raum bewegen" if standing else "Sitzen, 3 DOF – das Bild bleibt bei dir",
 		null, func() -> void: standing_set.emit(not standing)))
 	col.add_child(_setting("Automatisch weiter", _pace_said, null, _change_pace))
+	col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
+		null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
+	col.add_child(_setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
+		null, func() -> void: gentle_set.emit(not Visual.gentle)))
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)
@@ -804,7 +811,7 @@ func _settings() -> Control:
 	col.add_child(by_hand)
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
-	return col
+	return Roll.new(col, LEAF - 52.0, _folds)
 
 
 func _pace_said() -> String:
@@ -830,7 +837,7 @@ func _change_pace() -> void:
 ## What the hands can do while the menu is closed.
 func _help() -> Control:
 	const LINES := [["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
-		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["Beide Griffe eine Sekunde", "Menü"],
+		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 		["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]
 	var sheet := Control.new()
 	sheet.custom_minimum_size = Vector2(200, LINES.size() * 36.0 + 6.0)

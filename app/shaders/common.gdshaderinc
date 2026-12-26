@@ -18,7 +18,7 @@ global uniform float a_bright;  // 0 dark, 1 bright
 global uniform float a_groove;  // the listener moves along with the beat: may open the picture up, never needed
 global uniform float a_mix;  // progress of the blend between two visuals
 global uniform vec3 a_centre;
-global uniform vec4 a_lamp0;  // where a hand with a pulled trigger points, and how strongly
+global uniform vec4 a_lamp0;  // where a hand points and how strongly: up to 1 with the trigger, up to 0.5 when it merely moves
 global uniform vec4 a_lamp1;
 uniform mat3 grab = mat3(1.0);  // how the hands have turned it
 uniform float pull = 0.0;  // drawn nearer (1) or pushed away (-1)

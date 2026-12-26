@@ -31,6 +31,7 @@ const BOTH := {"trigger": "der stärker gedrückte Trigger", "grip": "der stärk
 const VECTORS: Array[String] = ["at", "points", "spin", "middle", "line", "lean", "place", "looks"]  # the others are numbers
 const LEASH := 0.5  # whoever leans farther has taken a step
 const SETTLE := 20.0  # seconds until a new posture is the normal one
+const LINGER := 1.5  # seconds one is still busy after the last movement
 
 static var groove := 0.0  # moves along with the music: 0 stands still, 1 dances
 static var forced := {}  # name -> number; for tests
@@ -42,6 +43,7 @@ static var _centre := Vector3.ZERO
 static var _home := Vector3.INF
 static var _angles := {}  # name -> [frame, angle]
 static var _frame := 0
+static var _idle := 99.0  # seconds since the listener last did something
 
 
 ## Every name there is, with its meaning.
@@ -75,16 +77,31 @@ static func feed(head: Dictionary, hands: Array[Dictionary], centre: Vector3, de
 	if way.length() > 0.1 and (_line.way as Vector3).length() > 0.1:
 		turning = _rate(Quaternion((_line.way as Vector3).normalized(), way.normalized()), delta)
 	_line = {"way": way, "spin": turning}
+	_idle += delta
+	if not _head.is_empty() and _head.pace > 0.35:
+		_idle = 0.0
+	for i in 2:
+		var h := _hands[i]
+		if not h.is_empty() and (h.trigger > 0.5 or h.grip > 0.5 or h.pace > 0.5 or _of_hand(i, "raised", "") > 0.5):
+			_idle = 0.0
+
+
+## Is the listener in the middle of something: grabs, presses, holds a hand up, moves about? Then
+## nobody should take the visual away. Whoever dances is always busy, so do not wait forever.
+static func busy() -> bool:
+	return _idle < LINGER
 
 
 static func _moved(now: Dictionary, before: Dictionary, delta: float) -> Dictionary:
 	if now.is_empty() or not (now.at as Vector3).is_finite() or not (now.basis as Basis).is_finite():
 		return {}
 	now.speed = 0.0
+	now.pace = 0.0  # the same over a longer time, so that a twitch is none
 	now.spin = Vector3.ZERO
 	if not before.is_empty() and delta > 0.0:
 		var pace := minf((now.at as Vector3).distance_to(before.at) / delta, 8.0)
 		now.speed = lerpf(before.speed, pace, 1.0 - exp(-delta * 25.0))
+		now.pace = lerpf(before.pace, pace, 1.0 - exp(-delta * 4.0))
 		now.spin = _rate((now.basis as Basis).get_rotation_quaternion() * (before.basis as Basis).get_rotation_quaternion().inverse(), delta)
 	return now
 

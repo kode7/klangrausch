@@ -1,15 +1,19 @@
 class_name HandGlow
 extends Node3D
-## What bare hands see of themselves. A light sits where the fingers meet as soon as a gesture is
-## understood, and a ring closes around it while the one for the menu is being held. With the
-## menu open a faint one marks the fingertip that can press. And until it has been done once, a
-## line tells how the menu opens.
+## What the hands see of themselves, bare or with a controller: a point of light that breathes with
+## the beat. It lights up while something is pressed or a gesture is understood, and a ring closes
+## around it while one is being held. Until the menu has been opened once, a line at the lower
+## edge of the view tells how.
 
-const HINT := 9.0  # seconds
+const IDLE := 0.3
+const FIRST := 3.0  # seconds before the line appears
+const HINT := 10.0  # that it stays
+const AGAIN := 90.0  # until it comes back
 
-var knows := false  # has opened the menu with a gesture before
+var knows := {"hand": false, "button": false}  # has opened the menu that way
 var _lights: Array[MeshInstance3D] = []
 var _glow: Array[float] = [0.0, 0.0]
+var _off: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # from the tip of the index finger to the light
 var _hint := Label3D.new()
 var _told := 0.0
 
@@ -39,42 +43,48 @@ func _init() -> void:
 	add_child(_hint)
 
 
-func follow(g: Gestures, menu_open: bool, quiet: bool, eye: Transform3D, delta: float) -> void:
+## `held`: for each hand {} or where its controller is, and whether it pulls or grabs.
+func follow(g: Gestures, held: Array[Dictionary], menu_open: bool, quiet: bool, eye: Transform3D, delta: float) -> void:
+	var breath := 1.0 + 0.35 * cos(TAU * Audio.clock.position) * smoothstep(0.25, 0.6, Audio.clock.confidence)
 	for i in 2:
 		var l := _lights[i]
-		var does := g.shape[i] != "" and g.shape[i] in g.uses.values() and not g.ceded(i) and g.bare[i]
-		var goal := 1.0 if does else (0.3 if menu_open and g.bare[i] else 0.0)
-		_glow[i] = lerpf(_glow[i], goal, 1.0 - exp(-delta * 12.0))
+		var bare := g.bare[i]
+		var does: bool = g.shape[i] != "" and g.shape[i] in g.uses.values() and not g.ceded(i) if bare else held[i].get("does", false)
+		var idle := IDLE if bare or (not held[i].is_empty() and not menu_open) else 0.0
+		_glow[i] = lerpf(_glow[i], 0.0 if quiet else (1.0 if does else idle), 1.0 - exp(-delta * 12.0))
 		l.visible = _glow[i] > 0.01
-		if not l.visible:
-			continue
-		if g.bare[i]:
-			l.global_position = g.spots[i] if does else g.tips[i]
+		if bare:
+			_off[i] = _off[i].lerp(g.spots[i] - g.tips[i] if does else Vector3.ZERO, 1.0 - exp(-delta * 18.0))
+			l.global_position = g.tips[i] + _off[i]
+		elif not held[i].is_empty():
+			l.global_position = held[i].at
+		var grabs: bool = g.shape[i] == g.uses.grab if bare else held[i].get("grabs", false)
 		var m := l.material_override as ShaderMaterial
-		m.set_shader_parameter("color", Look.now.lit2 if g.shape[i] == g.uses.grab else Look.now.lit)
-		m.set_shader_parameter("glow", _glow[i])
+		m.set_shader_parameter("color", Look.now.lit2 if grabs else Look.now.lit)
+		m.set_shader_parameter("glow", _glow[i] * breath)
 		m.set_shader_parameter("fill", g.progress(i))
-	_tell(g, not knows and not quiet and not menu_open and (g.bare[0] or g.bare[1]), eye, delta)
+	var way := "hand" if g.bare[0] or g.bare[1] else ("button" if not (held[0].is_empty() and held[1].is_empty()) else "")
+	_tell(g, way if not quiet and not menu_open and not knows.get(way, true) else "", eye, delta)
 
 
-func _tell(g: Gestures, wanted: bool, eye: Transform3D, delta: float) -> void:
-	if wanted and _told < HINT:
+func _tell(g: Gestures, way: String, eye: Transform3D, delta: float) -> void:
+	_told += delta if way != "" else 0.0
+	var due := way != "" and _told > FIRST and fmod(_told - FIRST, AGAIN) < HINT
+	if due:
 		if not _hint.visible:
-			var name: String = Gestures.NAMES[g.uses.menu]
-			_hint.text = "Menü: " + name + ("" if g.uses.menu == "clap" else " halten")
 			_hint.visible = true
 			_hint.modulate.a = 0.0
 			_hint.global_position = _below(eye)
-		_told += delta
+		var name: String = Gestures.NAMES[g.uses.menu]
+		_hint.text = "Menü: B oder Y drücken" if way == "button" else "Menü: " + name + ("" if g.uses.menu == "clap" else " halten")
 	if not _hint.visible:
 		return
-	var goal := 1.0 if wanted and _told < HINT else 0.0
-	_hint.modulate.a = move_toward(_hint.modulate.a, goal, delta * 1.5)
+	_hint.modulate.a = move_toward(_hint.modulate.a, float(due), delta * 1.5)
 	_hint.outline_modulate.a = _hint.modulate.a
 	_hint.global_position = _hint.global_position.lerp(_below(eye), 1.0 - exp(-delta * 2.0))
 	_hint.global_basis = eye.basis.orthonormalized()
-	_hint.visible = _hint.modulate.a > 0.0 or goal > 0.0
+	_hint.visible = _hint.modulate.a > 0.0 or due
 
 
 static func _below(eye: Transform3D) -> Vector3:
-	return eye.origin + eye.basis.orthonormalized() * Vector3(0, -0.38, -1.5)
+	return eye.origin + eye.basis.orthonormalized() * Vector3(0, -0.55, -1.5)

@@ -31,6 +31,8 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_ui.call_deferred()
 	elif "--test-long" in asked:
 		_test_long.call_deferred()
+	elif "--test-notice" in asked:
+		_test_notice.call_deferred()
 	elif "--test-menu" in asked:
 		_test_menu.call_deferred()
 	elif "--flash" in asked:
@@ -497,6 +499,68 @@ func _test_pointer() -> void:
 	get_tree().quit()
 
 
+## The question before the very first picture, answered with the mouse, a ray and a fingertip.
+func _test_notice() -> void:
+	_frozen = true
+	_place_ui()
+	var key := func(n: int) -> Control: return _notice.sheet.find_children("*", "BaseButton", true, false)[n]
+	var spot := func(n: int) -> Vector3:
+		var at: Vector2 = (key.call(n) as Control).get_global_rect().get_center()
+		return _notice.pane.global_transform * (Vector3(at.x - Notice.AREA.x * 0.5, Notice.AREA.y - at.y, 0) * Panel3D.METRES)
+	var tell := func(what: String, good: bool) -> void: print("HINWEISTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	var shoot := func(name: String) -> void:
+		if OS.has_environment("SHOT_DIR"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join(name + ".png"))
+	_forewarn(false)
+	await get_tree().create_timer(0.8).timeout
+	await shoot.call("fenster")
+	_on_button("by_button")
+	tell.call("kein Menü, auch nicht auf Knopfdruck", _notice != null and not menu.visible and not ui_open)
+	var there: Vector2 = key.call(1).get_global_transform_with_canvas() * (key.call(1).size * 0.5)
+	for step in 3:  # there, down, up
+		var e: InputEventMouse = InputEventMouseButton.new() if step > 0 else InputEventMouseMotion.new()
+		if step > 0:
+			(e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+			(e as InputEventMouseButton).pressed = step == 1
+		e.position = there
+		Input.parse_input_event(e)
+		await get_tree().create_timer(0.1).timeout
+	tell.call("Maus auf „Lieber ruhig“", _notice == null and Visual.gentle and _cfg.get_value("fahrt", "ruhig") and _cfg.get_value("hinweis", "gelesen"))
+	set_process(false)  # from here on the hands are made up
+	_forewarn(true)
+	await get_tree().create_timer(0.3).timeout
+	await shoot.call("brille")
+	var eye := camera.global_position
+	var at: Vector3 = spot.call(0)
+	for frame in 20:
+		if _notice:
+			_point_with([{"active": false, "pressed": false}, {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": frame > 5 and frame < 12}] as Array[Dictionary])
+		await get_tree().process_frame
+	tell.call("Strahl auf „Los“", _notice == null and not dots[1].visible and not Visual.gentle)
+	_forewarn(true)
+	await get_tree().create_timer(0.3).timeout
+	at = spot.call(1)
+	var out := _notice.global_basis.z.normalized()
+	var was := 0
+	for frame in 30:  # a finger comes from the front, touches and leaves again
+		if _notice:
+			var tip := at + out * absf(frame - 15.0) * 0.004
+			was = _notice.pane.poke(tip, was)
+			_point_with([{"active": false, "pressed": false}, {"active": was > 0, "from": tip + out * 0.1, "dir": -out, "pressed": was == 2, "touch": true}] as Array[Dictionary])
+		await get_tree().process_frame
+	tell.call("Fingerspitze auf „Lieber ruhig“", _notice == null and Visual.gentle)
+	_forewarn(true)
+	await get_tree().process_frame
+	var here := camera.global_transform
+	var turned := here.rotated_local(Vector3.UP, 1.5)
+	var still := _notice.lost(here, false, 5.0)
+	var glance := _notice.lost(turned, false, 0.5)
+	tell.call("kommt nach, wenn man wegsieht oder die Hände wechselt", not still and not glance and _notice.lost(turned, false, 0.6)
+		and not _notice.lost(here, false, 0.1) and _notice.lost(here, true, 0.1))
+	get_tree().quit()
+
+
 func _test_menu() -> void:
 	set_process(false)
 	var walk := func(leash: float, head: Vector3) -> Vector3:
@@ -509,17 +573,18 @@ func _test_menu() -> void:
 		and (walk.call(0.0, near) as Vector3).distance_to(near) < 0.01 else "FEHLER"])
 	var far := (walk.call(2.0, Vector3(5, 1.6, 0)) as Vector3).distance_to(Vector3(5, 1.6, 0))
 	print("MENUTEST %s: weit weggegangen: Mitte %.2f m entfernt" % ["ok" if absf(far - 2.0) < 0.05 else "FEHLER", far])
-	var play := func(down: int, seconds: float) -> void:
+	var play := func(down: int, seconds: float, low := true, calm := true) -> void:
 		for i in int(seconds * 90.0):
 			if not ui_open:
-				_menu_gesture(1.0 / 90.0, down)
+				_menu_gesture(1.0 / 90.0, down, low, calm)
 	ui_open = true
 	_place_ui()
 	_toggle_menu()
 	for step: Array in [["Geste schon beim Schließen gehalten", 2, 3.0, false], ["losgelassen", 0, 0.5, false],
 			["ein Griff 5 s", 1, 5.0, false], ["beide nur 0,6 s", 2, 0.6, false],
-			["losgelassen", 0, 0.2, false], ["beide 1,2 s", 2, 1.2, true]]:
-		play.call(step[1], step[2])
+			["losgelassen", 0, 0.2, false], ["beide 3 s mit erhobenen Händen", 2, 3.0, false, false], ["sinken gelassen, ohne loszulassen", 2, 3.0, false],
+			["losgelassen", 0, 0.2, false], ["beide 3 s, Hände in Bewegung", 2, 3.0, false, true, false], ["dann ruhig, 1,2 s", 2, 1.2, true]]:
+		play.call(step[1], step[2], step[4] if step.size() > 4 else true, step[5] if step.size() > 5 else true)
 		print("MENUTEST %s: %s, %s" % ["ok" if ui_open == step[3] else "FEHLER",
 			step[0], "offen" if ui_open else "zu"])
 	for step: Array in [["ein kurzer Druck", [[1.0, 0.0, 6], [0.0, 0.0, 40]], 1], ["lange gehalten (greift)", [[0.0, 1.0, 300], [0.0, 0.0, 40]], 0],
@@ -586,10 +651,15 @@ func _test_opening() -> void:
 			await get_tree().process_frame
 		var took := (Time.get_ticks_msec() - shown) / 1000.0
 		await get_tree().create_timer(0.5).timeout
-		var good: bool = closed and playing and ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
+		var good: bool = closed and playing and not ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
 			and visuals.index == maxi(visuals.ids.find("supernova"), 0) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
 		print("INTROTEST %s: %s, %.1f s, gewartet %.1f s, Titel %d, Visual %d, Menü %s" % ["ok" if good else "FEHLER",
 			"übersprungen" if skipped else "ganz", took, (shown - began) / 1000.0, Audio.current, visuals.index, "offen" if ui_open else "zu"])
+	await _offer_menu(0.3)
+	var left_alone := not ui_open
+	Audio.player.stop()
+	await _offer_menu(0.3)
+	print("INTROTEST %s: mit Musik bleibt das Menü zu, ohne geht es auf" % ("ok" if left_alone and ui_open else "FEHLER"))
 	get_tree().quit()
 
 
@@ -801,13 +871,16 @@ func _test_hands() -> void:
 	expect.call("losgelassen läuft es von selbst weiter", v.spin.length() > pace * 0.95 and pace > 0.3, "%.2f rad/s" % pace)
 	visuals._now = kept
 	v.free()
+	await _test_knocks(expect)
+	await _test_glow(expect)
 	if not DisplayServer.get_name() == "headless":
 		for i in 2:
 			gestures.bare[i] = true
 			gestures.tips[i] = camera.global_position + Vector3(0.12 * (i * 2 - 1), -0.05, -0.45)
 			gestures.spots[i] = gestures.tips[i]
 		gestures.shape = ["fist", "middle"]
-		_glows.knows = false
+		_glows.knows.hand = false
+		_glows._told = HandGlow.FIRST
 		for n in 50:
 			gestures._age[1] = 0.33
 			await get_tree().process_frame
@@ -815,6 +888,100 @@ func _test_hands() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/haende.png")
 	get_tree().quit()
+
+
+## The bass drum in the hands, with strokes written down by hand.
+func _test_knocks(expect: Callable) -> void:
+	Audio.play_index(0)
+	await get_tree().process_frame
+	Audio.set_process(false)
+	var strokes := func(share: float, tension: float) -> Array:  # what is felt within four seconds
+		var p := Pulse.new()
+		p.level = _pulse.level
+		Audio.calm = 0.6
+		Audio.tension = tension
+		Audio.clock.confidence = 0.9
+		Audio.score.until = 1000.0
+		Audio.score.events.assign([Vector3(10.5, Score.KICK, 0.35), Vector3(11.0, Score.SNARE, 1.0), Vector3(11.5, Score.KICK, 1.0),
+			Vector3(12.0, Score.DROP, 0.8), Vector3(12.02, Score.KICK, 1.0), Vector3(12.5, Score.KICK, 1.0)])
+		var out := []
+		for n in 360:
+			Audio.clock.time = 10.0 + n / 90.0
+			var now := p.beat(1.0 / 90.0)
+			Audio.calm = 0.6 * share
+			if now.x > 0.0:
+				out.append([snappedf(Audio.clock.time, 0.01), snappedf(now.x, 0.01), now.y])
+		return out
+	var felt: Array = strokes.call(1.0, 0.0)
+	expect.call("Bassdrum kurz vor dem Schlag, der Drop lang, Snare gar nicht", felt.map(func(f: Array) -> bool: return f[2] > 0.1) == [false, false, true, false]
+		and absf(felt[0][0] - 10.46) < 0.02 and is_equal_approx(felt[0][1], 0.12) and is_equal_approx(felt[1][1], 0.4), felt)
+	expect.call("in der Pause der Musik still, nur der Drop kommt", strokes.call(0.3, 0.0).size() == 1, strokes.call(0.3, 0.0))
+	expect.call("kurz vor dem Drop fast still", strokes.call(1.0, 0.8).size() == 1, strokes.call(1.0, 0.8))
+	_pulse.level = 2
+	felt = strokes.call(1.0, 0.0)
+	expect.call("kräftig ist stärker", is_equal_approx(felt[1][1], 0.68), felt[1][1])
+	_pulse.level = 0
+	expect.call("aus ist aus", strokes.call(1.0, 0.0).is_empty(), "nichts")
+	_pulse.level = 1
+	Audio.player.stream_paused = true
+	expect.call("angehalten: still", strokes.call(1.0, 0.0).is_empty(), "nichts")
+	var p := Pulse.new()
+	var rests := [0.0, 0.0]
+	for n in 1800:  # one lies on the table, the other in a calm hand
+		rests[0] += float(p.held(0, Vector3(1, 0.7, 0), 1.0 / 90.0)) / 90.0
+		rests[1] += float(p.held(1, Vector3(0, 0.6 + 0.004 * sin(n / 90.0), 0), 1.0 / 90.0)) / 90.0
+	expect.call("ein weggelegter Controller verstummt, ein ruhig gehaltener nicht", absf(rests[0] - Pulse.PATIENCE) < 0.1 and rests[1] > 19.9, rests)
+	Audio.set_process(true)
+	Audio.play_index(0)
+
+
+var _given: Array[Dictionary] = []
+
+
+func _held_things() -> Array[Dictionary]:
+	return super() if _given.is_empty() else _given
+
+
+## The light at the hands, and the line that tells how the menu opens.
+func _test_glow(expect: Callable) -> void:
+	set_process(false)
+	Audio.source = Audio.Source.SYNTH
+	var eye := camera.global_transform
+	_given = [{"at": eye * Vector3(-0.2, -0.15, -0.5), "does": false, "grabs": false}, {"at": eye * Vector3(0.2, -0.15, -0.5), "does": true, "grabs": true}]
+	var glow := func(i: int) -> float: return (_glows._lights[i].material_override as ShaderMaterial).get_shader_parameter("glow")
+	var follow := func(seconds: float, menu_open := false) -> Array:
+		var seen := []
+		for n in int(seconds * 90.0):
+			Audio.clock.position = n / 45.0
+			Audio.clock.confidence = 1.0
+			_glows.follow(gestures, _given, menu_open, false, eye, 1.0 / 90.0)
+			seen.append(glow.call(0))
+		return seen
+	_glows.knows = {"hand": false, "button": false}
+	follow.call(1.0)
+	var idle: Array = follow.call(1.0)
+	expect.call("Controller tragen einen Lichtpunkt, der im Takt atmet", idle.min() > 0.15 and idle.max() < 0.45 and idle.max() - idle.min() > 0.15, "%.2f bis %.2f" % [idle.min(), idle.max()])
+	expect.call("beim Drücken leuchtet er auf", glow.call(1) > 0.6, glow.call(1))
+	expect.call("noch keine Zeile", not _glows._hint.visible, _glows._told)
+	follow.call(3.0)
+	expect.call("dann sagt eine, wie das Menü aufgeht", _glows._hint.visible and _glows._hint.modulate.a > 0.9, _glows._hint.text)
+	if not DisplayServer.get_name() == "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/controller.png")
+	follow.call(10.0)
+	var gone := not _glows._hint.visible
+	follow.call(80.0)
+	expect.call("sie geht nach zehn Sekunden und kommt später wieder", gone and _glows._hint.visible, _glows._told)
+	_learned("button", "taste gekonnt")
+	follow.call(2.0)
+	expect.call("wer die Taste gedrückt hat, liest es nie wieder", not _glows._hint.visible, _glows.knows)
+	expect.call("bei offenem Menü reicht der Strahl", follow.call(1.0, true)[-1] < 0.01, glow.call(0))
+	gestures.bare = [true, true]
+	follow.call(4.0)
+	expect.call("die Handgeste muss man eigens lernen", _glows._hint.visible, _glows._hint.text)
+	gestures.bare = [false, false]
+	_given = []
+	set_process(true)
 
 
 ## Works through the whole menu with a controller ray, the other hand idling on the dock.
@@ -1032,6 +1199,12 @@ func _test_clicks() -> void:
 	expect.call("Automatisch weiter: %s" % [paces], paces == (["etwa alle 2 Minuten", "etwa alle 4 Minuten", "Aus", "etwa alle 30 Sekunden", "etwa jede Minute", "etwa alle 2 Minuten"] as Array[String])
 		and _auto and director.pace == 120.0)
 	await click.call(menu.leaf, middle.call(ruler[7]))
+	expect.call("Puls in den Händen: kräftig", _pulse.level == 2 and menu.knock == 2)
+	await click.call(menu.leaf, middle.call(ruler[8]))
+	expect.call("Ruhige Fahrt an", Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[8]))
+	expect.call("Ruhige Fahrt aus", not Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[9]))
 	await wait.call()
 	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	ruler = keys.call()
@@ -1039,11 +1212,13 @@ func _test_clicks() -> void:
 	await wait.call()
 	expect.call("Handgesten passen aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	ruler = keys.call()
-	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap"}
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap", "back": "pinky"}
+	await click.call(menu.leaf, middle.call(ruler[-3]))
 	expect.call("Geste abgeschaltet, dann die nächste freie", gestures.uses.next == "")
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	await click.call(menu.leaf, middle.call(ruler[-3]))
 	expect.call("Ringfinger", gestures.uses.next == "ring")
+	await click.call(menu.leaf, middle.call(ruler[-2]))
+	expect.call("Zurück nimmt das Klatschen, das jetzt frei ist", gestures.uses.back == "clap")
 	await click.call(menu.leaf, middle.call(ruler[-1]))
 	expect.call("Beenden", done[-1] == "beenden")
 	dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:

@@ -5,6 +5,7 @@ const DT := 1.0 / 90.0
 const HEAD := Vector3(0, 1.6, 0)
 var g := Gestures.new()
 var bad := 0
+var beat := 0.5  # of the music
 
 
 ## A hand before the chest. `turn` rolls it about its length: 0 palm down, PI palm up.
@@ -37,11 +38,11 @@ func told(thumb: Array, palm: Array, size: float, before := "", pinch := false) 
 
 
 func play(left: Variant, right: Variant, seconds: float) -> Dictionary:
-	var got := {"menu": 0, "next": 0}
+	var got := {"menu": 0, "next": 0, "back": 0}
 	for n in ceili(seconds / DT):
 		g.feed(0, left if left is Dictionary else {}, HEAD, DT)
 		g.feed(1, right if right is Dictionary else {}, HEAD, DT)
-		g.settle(DT)
+		g.settle(DT, beat)
 		for a: String in got:
 			got[a] += int(g.fired(a))
 	return got
@@ -58,6 +59,24 @@ func clap(speed: float, lost := false, wide := 0.40) -> int:
 			var gone := lost and half < 0.09
 			count += play(null if gone else hand(0, "", Vector3(-half, 1.3, -0.4), up), null if gone else hand(1, "", Vector3(half, 1.3, -0.4), up.inverse()), DT).next
 	return count
+
+
+## Claps, one every `gap` seconds, and then silence. How often that meant "next".
+func row(gap: float, times: int, missed := -1) -> int:
+	var apart := func(seconds: float) -> int:
+		return play(hand(0, "", Vector3(-0.13, 1.3, -0.4)), hand(1, "", Vector3(0.13, 1.3, -0.4)), seconds).next
+	var count: int = apart.call(3.0)
+	for n in times:
+		if n == missed:  # the cameras did not see it
+			count += apart.call(gap)
+			continue
+		var before := g.claps
+		count += clap(1.7, false, 0.26)
+		if g.claps != before + 1:
+			print("GESTENTEST FEHLER: Klatscher nicht erkannt")
+			bad += 1
+		count += apart.call(gap - 2.0 * ceili(0.22 / 1.7 / DT) * DT)
+	return count + apart.call(3.0)
 
 
 func expect(what: String, good: bool) -> void:
@@ -102,22 +121,34 @@ func _init() -> void:
 		play(mine.call("")[0], mine.call("")[1], 0.2)
 		got.menu += play(mine.call("middle")[0], mine.call("middle")[1], 0.8).menu
 		expect("%s zum Gesicht (%.2f): Daumen und Zeigefinger gehören der Brille, die Menügeste geht" % [["links", "rechts"][i], turned], turned > 0.8 and not pinched and got.menu == 1)
+	var little := func(hold: float) -> Dictionary: return play(null, hand(1, "pinky", at), hold)
+	play(null, open, 0.2)
+	expect("kleiner Finger: kurz berührt tut nichts", little.call(0.3).back == 0)
+	play(null, open, 0.2)
+	var was: Dictionary = little.call(2.0)
+	expect("gehalten heißt zurück, einmal, und sonst nichts", was.back == 1 and was.menu == 0 and was.next == 0 and not g.on("trigger", 1) and not g.on("grab", 1))
 	play(null, null, 1.5)
-	expect("einmal klatschen reicht nicht", clap(1.6) == 0)
-	play(null, null, 1.5)
-	expect("zweimal klatschen", clap(1.6) + clap(1.6) == 1)
-	play(null, null, 1.5)
-	expect("auch wenn die Kameras die Hände dabei verlieren", clap(1.6, true) + clap(1.6, true) == 1)
-	play(null, null, 1.5)
-	expect("schnell hintereinander, nur 12 cm auseinander", clap(1.6) + clap(1.2, false, 0.12) == 1)
+	var rest := func(count: int) -> int: return count + play(null, null, 3.0).next
+	expect("einmal klatschen reicht nicht", rest.call(clap(1.6)) == 0)
+	expect("zweimal klatschen, erst nach kurzer Ruhe", clap(1.6) + clap(1.6) == 0 and rest.call(0) == 1)
+	expect("auch wenn die Kameras die Hände dabei verlieren", rest.call(clap(1.6, true) + clap(1.6, true)) == 1)
+	expect("schnell hintereinander, nur 12 cm auseinander", rest.call(clap(1.6) + clap(1.2, false, 0.12)) == 1)
+	for bpm: float in [90.0, 105.0, 120.0, 128.0, 140.0, 174.0]:
+		beat = 60.0 / bpm
+		var pair := row(0.33, 2)
+		var along := [row(beat, 16), row(beat * 2.0, 8), row(beat, 3), row(beat, 16, 7)]
+		expect("%d Schläge je Minute: zweimal schnell schaltet %d mal, Mitklatschen %s (jeder Schlag, jeder zweite, nur drei, einer übersehen)" % [bpm, pair, along], pair == 1 and along == [0, 0, 0, 0])
+	beat = 0.5
+	expect("dreimal schnell ist kein Zeichen", row(0.33, 3) == 0)
+	expect("erst mitklatschen, dann zweimal: schaltet einmal", row(0.5, 8) + row(0.33, 2) == 1)
 	play(null, null, 1.5)
 	var beside := func(half: float) -> int: return play(hand(0, "", Vector3(-half, 1.3, -0.4)), hand(1, "", Vector3(half, 1.3, -0.4)), DT).next
 	var leaps := 0
 	for half: float in [0.6, 0.2, 0.2, 0.055, 0.055, 0.2, 0.2, 0.055]:
 		leaps += beside.call(half)
-	expect("Sprünge der Kameras sind kein Klatschen", leaps == 0)
+	expect("Sprünge der Kameras sind kein Klatschen", rest.call(leaps) == 0)
 	play(null, null, 1.5)
-	expect("Hände langsam zusammenführen ist kein Klatschen", clap(0.3) + clap(0.3) == 0)
+	expect("Hände langsam zusammenführen ist kein Klatschen", rest.call(clap(0.3) + clap(0.3)) == 0)
 	expect("gemessen: Zeigefinger", told([2.1, 6.8, 7.1, 7.6], [9.4, 11.8, 10.7, 9.2], 10.3) == "index")
 	expect("gemessen: Mittelfinger", told([6.2, 2.5, 3.3, 6.6], [11.1, 9.5, 8.8, 8.8], 10.4) == "middle")
 	expect("gemessen: Ringfinger", told([7.6, 7.3, 1.9, 3.1], [11.2, 11.4, 6.8, 5.8], 10.4) == "ring")
@@ -139,5 +170,5 @@ func _init() -> void:
 	for n in 12:
 		g.change("menu")
 		met[g.uses.menu] = true
-	expect("Auswahl überspringt Vergebenes: %s" % ", ".join(met.keys().map(func(k: String) -> String: return Gestures.NAMES[k])), met.size() == 4 and not met.has("fist") and not met.has("clap") and not met.has(""))
+	expect("Auswahl überspringt Vergebenes: %s" % ", ".join(met.keys().map(func(k: String) -> String: return Gestures.NAMES[k])), met.size() == 3 and not met.has("fist") and not met.has("clap") and not met.has("pinky") and not met.has(""))
 	quit(mini(bad, 1))

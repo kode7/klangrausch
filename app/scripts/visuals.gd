@@ -349,16 +349,19 @@ func _light() -> void:
 
 # --- Hands --------------------------------------------------------------------------------
 
-## Where hands with a pulled trigger point (seen from the listener) and how strongly.
+## Where hands that pull a trigger or move point (seen from the listener) and how strongly.
 var lamps: Array[Vector4] = [Vector4(0, 0, -1, 0), Vector4(0, 0, -1, 0)]
 
 
-## Slow on and off, so that hammering the trigger cannot turn into flashes.
+## Slow on and off, so that hammering the trigger cannot turn into flashes. The faint light of a
+## hand that merely moves (`on` up to 0.5) is pulled along as if on a leash: a sweep takes it
+## with it, but a hand that swings in time does not make everything near it swing and flicker.
 func shine(i: int, dir: Vector3, on: float, delta: float) -> void:
 	if not dir.is_finite() or dir.length_squared() < 0.01:
 		return
 	var old := Vector3(lamps[i].x, lamps[i].y, lamps[i].z)
-	var now := dir.normalized() if lamps[i].w < 0.02 else old.lerp(dir.normalized(), 1.0 - exp(-delta * 18.0)).normalized()
+	var pace := maxf(lerpf(0.8, 18.0, smoothstep(0.5, 1.0, on)), 8.0 * smoothstep(0.4, 0.9, old.angle_to(dir)))
+	var now := dir.normalized() if lamps[i].w < 0.02 else old.lerp(dir.normalized(), 1.0 - exp(-delta * pace)).normalized()
 	if not now.is_finite() or now == Vector3.ZERO:
 		now = dir.normalized()
 	lamps[i] = Vector4(now.x, now.y, now.z, lerpf(lamps[i].w, on, 1.0 - exp(-delta / 0.28)))
@@ -386,6 +389,10 @@ func middle() -> Vector3:
 
 func feels_grip() -> bool:
 	return _now != null and _now.feels_grip
+
+
+func hand_light() -> float:
+	return _now.hand_light if _now else 0.0
 
 
 func claims(what: String, hand: int) -> bool:

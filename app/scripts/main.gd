@@ -50,6 +50,8 @@ var _placed := false
 var gestures := Gestures.new()
 var _hand_log: HandLog
 var _glows := HandGlow.new()
+var _pulse := Pulse.new()
+var _groove := Groove.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
@@ -73,6 +75,7 @@ var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
 var _mouse_down := false
 var _mouse_press := 0  # frames a quick click still lasts
 var _wheel := 0  # frames of scrolling left, negative downwards
+var _notice: Notice  # before the very first picture
 var _intro: Intro  # while the opening runs
 var _intro_held := true  # a button held since before does not skip it
 
@@ -117,7 +120,10 @@ func _ready() -> void:
 	_genre = maxi(Playlists.genre(last.genre if last.track != "" and last.genre != "" else _cfg.get_value("musik", "genre", "")), 0)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
-	_glows.knows = _cfg.get_value("gesten", "gekonnt", false) == true
+	_glows.knows = {"hand": _cfg.get_value("gesten", "gekonnt", false) == true, "button": _cfg.get_value("gesten", "taste gekonnt", false) == true}
+	_pulse.level = clampi(_cfg.get_value("haende", "puls", 1), 0, 2)
+	menu.knock = _pulse.level
+	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
 	add_child(_glows)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
@@ -171,6 +177,9 @@ func _ready() -> void:
 		OnWindows.register()
 		if not xr and OS.get_name() != "Android":
 			_miss_headset()
+	var warned: bool = Intro.wanted() and shots.is_empty() and not _cfg.get_value("hinweis", "gelesen", false)
+	if warned:
+		await _forewarn()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
 		if shots.is_empty():
 			_last_visual()
@@ -180,9 +189,12 @@ func _ready() -> void:
 		pass
 	elif opening:
 		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
-		_open()
+		_open(warned)
 	elif shots.is_empty():
 		_first_music()
+		if xr:
+			_put_menu_away()
+			_offer_menu()
 	else:
 		Audio.play_index(0)
 
@@ -266,18 +278,34 @@ func _note_genre() -> void:
 		_keep("musik", "genre", Audius.SHELVES[_genre][0])
 
 
+func _forewarn(worn := xr != null) -> void:
+	_put_menu_away()
+	_notice = Notice.new(worn)
+	_notice.touched.connect(menu.touched.emit)
+	ui_root.add_child(_notice)
+	var calm: bool = await _notice.answered
+	await get_tree().process_frame  # until the pointer is done with it
+	menu.gentle_set.emit(calm)
+	_keep("hinweis", "gelesen", true)
+	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
+	_notice.queue_free()
+	_notice = null
+	for i in 2:
+		rays[i].visible = false
+		dots[i].visible = false
+
+
 ## The opening, once everything is loaded and the headset is on somebody's head. SteamVR
-## covers the first seconds with its own loading picture, so it has to be in front for a while.
-func _open() -> void:
-	ui_open = false
-	menu.appear(false)
-	menu.visible = false
+## covers the first seconds with its own loading picture, so it has to be in front for a while,
+## unless somebody is known to be `there`.
+func _open(there := false) -> void:
+	_put_menu_away()
 	_intro = Intro.new(visuals.rich)
 	_intro.visible = false
 	_intro.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(_intro)
 	var patience := Time.get_ticks_msec() + 20000
-	var since := Time.get_ticks_msec()
+	var since := Time.get_ticks_msec() - (4000 if there else 0)
 	while not visuals.warmed_up() or (xr and Time.get_ticks_msec() - since < 4000):
 		if xr and not (_placed and _watched()) and (Time.get_ticks_msec() < patience or _taken_off()):
 			since = Time.get_ticks_msec()
@@ -289,12 +317,28 @@ func _open() -> void:
 		_intro.queue_free()
 		_intro = null
 		_auto_clock = 0.0
-		if not ui_open:
-			_toggle_menu())
+		_offer_menu())
 	_intro.global_transform = Transform3D(_intro_facing(), camera.global_position)
 	_intro.visible = true
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
 	_intro.begin(true)
+
+
+func _put_menu_away() -> void:
+	ui_open = false
+	menu.appear(false)
+	menu.visible = false
+
+
+## Nothing gets between the listener and the first pictures. Only if no music comes, the menu offers some.
+func _offer_menu(patience := 20.0) -> void:
+	while patience > 0.0:
+		await get_tree().process_frame
+		patience -= get_process_delta_time()
+		if ui_open or Audio.where() > 0.0:
+			return
+	_log_event("Menü geöffnet, weil keine Musik kommt")
+	_toggle_menu()
 
 
 func _watched() -> bool:
@@ -428,6 +472,13 @@ func _wire_menu() -> void:
 		menu.standing = on
 		_steady = 0.0
 		_keep("raum", "stehen", on))
+	menu.pulse_set.connect(func(i: int) -> void:
+		_pulse.level = i
+		menu.knock = i
+		_keep("haende", "puls", i))
+	menu.gentle_set.connect(func(on: bool) -> void:
+		Visual.gentle = on
+		_keep("fahrt", "ruhig", on))
 	menu.gesture_changed.connect(func(action: String) -> void:
 		gestures.change(action)
 		_keep("gesten", action, gestures.uses[action]))
@@ -675,11 +726,12 @@ func _place_ui() -> void:
 func _on_button(action: String, hand := 0) -> void:
 	if gestures.bare[hand]:
 		return
-	if _intro:
-		return  # there every button skips, see _during_intro
+	if _intro or _notice:
+		return  # there every button skips, see _during_intro; here one of two is asked for
 	match action:
 		"by_button", "menu_button":
 			_log_event("Menü umgeschaltet durch " + action)
+			_learned("button", "taste gekonnt")
 			_toggle_menu()
 		"ax_button": _toggle_play()
 
@@ -737,7 +789,7 @@ func _process(delta: float) -> void:
 	_check_quit()
 	if xr:
 		_sense(delta)
-	_glows.follow(gestures, ui_open, _intro != null, camera.global_transform, delta)
+	_glows.follow(gestures, _held_things(), ui_open or _notice != null, _intro != null, camera.global_transform, delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()
@@ -750,6 +802,12 @@ func _process(delta: float) -> void:
 			else _centre(visuals.global_position, camera.global_position, visuals.roam() if _standing and _steady > 1.5 else 0.0, delta)
 	elif not xr:
 		visuals.position.y = HEIGHT
+	if _notice:
+		if xr and _notice.lost(camera.global_transform, gestures.bare[0] or gestures.bare[1], delta):
+			_place_ui()
+		_pointers()
+		_govern(delta)
+		return
 	if _intro:
 		_during_intro(delta)
 		_reach_in(delta)
@@ -757,23 +815,53 @@ func _process(delta: float) -> void:
 		return
 	if gestures.fired("menu"):
 		_log_event("Menü umgeschaltet durch Handgeste")
-		if not _glows.knows:
-			_glows.knows = true
-			_keep("gesten", "gekonnt", true)
+		_learned("hand", "gekonnt")
 		_toggle_menu()
-	if gestures.fired("next") and not ui_open and _held < 0:
-		_log_event("Weiter durch Handgeste")
-		_travel(1)
+	for way: Array in [["next", 1, "Weiter"], ["back", -1, "Zurück"]]:
+		if gestures.fired(way[0]) and not ui_open and _held < 0:
+			_log_event(way[2] + " durch Handgeste")
+			_travel(way[1])
 	_pointers()
 	_auto_hide(delta)
 	_sticks(delta)
 	_grips(delta)
 	_reach_in(delta)
+	if xr:
+		_knock(delta)
 	_govern(delta)
 	_direct(delta)
 	_inform()
 	if last.note(radio, audius, visuals.ids[maxi(visuals.shown(), 0)], delta):
 		_keep_last()
+
+
+## Somebody has found the way to the menu and needs no line that tells it any more.
+func _learned(way: String, key: String) -> void:
+	if not _glows.knows[way]:
+		_glows.knows[way] = true
+		_keep("gesten", key, true)
+
+
+## The controllers as HandGlow wants to know them.
+func _held_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{}, {}]
+	for i in 2:
+		var c := hands[i]
+		if xr and c.get_is_active() and not gestures.bare[i]:
+			var grabs := _grip_pull(i) > 0.7
+			out[i] = {"at": c.global_position - c.global_basis.z.normalized() * 0.03, "does": grabs or _trigger(i), "grabs": grabs}
+	return out
+
+
+## The bass drum, felt. Not by hands that hold nothing, nor by a controller that lies about.
+func _knock(delta: float) -> void:
+	var now := _pulse.beat(delta)
+	for i in 2:
+		if not hands[i].get_is_active() or gestures.bare[i]:
+			continue
+		var held := _pulse.held(i, hands[i].global_position, delta)
+		if held and now.x > 0.0 and not _taken_off():
+			hands[i].trigger_haptic_pulse("haptic", 0.0, now.x, now.y, 0.0)
 
 
 ## Where the visuals have their middle. They never follow the turning of the head. Standing
@@ -817,7 +905,7 @@ func _sense(delta: float) -> void:
 			if ahead.cross(thumb).length() > 0.0001:
 				_joints[i] = Basis.looking_at(ahead, thumb)
 		sources[i] = "%d %s" % [source, profile.get_file()]
-	gestures.settle(delta)
+	gestures.settle(delta, Audio.clock.period if Audio.clock.confidence > 0.3 else 0.5)
 	if _hand_log:
 		_hand_log.note(gestures, seen, sources, delta)
 
@@ -831,17 +919,18 @@ func _grip_pull(i: int) -> float:
 
 
 func _pointers() -> void:
+	var open := ui_open or (_notice and _notice.pane)
 	var states: Array[Dictionary] = []
 	for i in 2:
 		var c := hands[i]
-		states.append({"active": xr != null and ui_open and c.get_is_active(),
+		states.append({"active": xr != null and open and c.get_is_active(),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
 			"pressed": _trigger(i), "touch": false})
 		var was := _poke[i]
 		_poke[i] = 0
 		if not states[i].active or not gestures.bare[i]:
 			continue
-		for target: Panel3D in menu.targets():
+		for target: Panel3D in _panes():
 			var near := target.poke(gestures.tips[i], was)
 			if near > 0:
 				_poke[i] = near
@@ -893,12 +982,16 @@ func _point_with(states: Array[Dictionary]) -> void:
 		if not h.active or i != _lead:
 			continue
 		var hit := -1.0
-		for target: Node3D in menu.targets():
+		for target: Node3D in _panes():
 			if hit > 0.0:
 				target.leave()
 				continue
 			hit = target.point(h.from, h.dir, h.pressed)
 		_draw_ray(i, h, hit)
+
+
+func _panes() -> Array:
+	return [_notice.pane] if _notice and _notice.pane else menu.targets()
 
 
 func _draw_ray(i: int, h: Dictionary, hit: float) -> void:
@@ -921,19 +1014,27 @@ func _auto_hide(delta: float) -> void:
 			_toggle_menu()
 		return
 	var down := 0
+	var low := true
+	var calm := true
 	for c in hands:
 		if visuals.holding(hands.find(c)) or gestures.bare[hands.find(c)]:
 			continue  # a ball in each hand is no gesture, and two fists only hold
 		if c.get_is_active() and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
+			var side: String = ["left", "right"][hands.find(c)]
 			down += 1
-	_menu_gesture(delta, down)
+			low = low and Body.read(side + ".raised") < 0.2
+			calm = calm and Body.read(side + ".speed") < 0.15
+	_menu_gesture(delta, down, low, calm)
 
 
-## Both grips held for a second open the menu. A single one changes the visual.
-func _menu_gesture(delta: float, down: int) -> void:
+## Both grips held for a second open the menu, but only with the hands at rest in the lap or at
+## one's sides: raised, they hold on to the visual. A single grip changes the visual.
+func _menu_gesture(delta: float, down: int, low := true, calm := true) -> void:
 	if down == 0:
 		_hold_armed = true  # a squeeze that began with the menu open does not count
-	_hold = _hold + delta if down == 2 and _hold_armed else 0.0
+	elif not low:
+		_hold_armed = false  # nor one that began with raised hands
+	_hold = _hold + delta if down == 2 and _hold_armed and calm else 0.0
 	if _hold >= 1.0:
 		_hold = 0.0
 		_log_event("Menü geöffnet durch Geste (beide Griffe)")
@@ -945,9 +1046,13 @@ func _reach_in(delta: float) -> void:
 	if _reach.is_empty():
 		for i in 2:
 			_reach.append({"from": Vector3.ZERO, "to": Vector3.ZERO, "v_from": Vector3.ZERO,
-				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0})
+				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0, "stir": 0.0})
 		GpuSim.hands = _reach
 	var body: Array[Dictionary] = [{}, {}]
+	var head := {"at": camera.global_position, "basis": camera.global_basis.orthonormalized()}
+	var robot := xr == null and OS.has_environment("KR_BODY")
+	if robot:
+		_play_robot(body, head, delta)
 	for i in 2:
 		var h := _reach[i]
 		var live := xr != null and hands[i].get_is_active() and not ui_open
@@ -977,10 +1082,16 @@ func _reach_in(delta: float) -> void:
 			if grip and not visuals.grips[1]:
 				print("WURF gefangen=", visuals.catch(1))
 			visuals.grips[1] = grip
-		if live and not gestures.ceded(i):
+		if robot:
+			live = true
+			from = body[i].at
+			to = from - (body[i].basis as Basis).z * 4.5
+			grab = body[i].trigger
+		elif live and not gestures.ceded(i):
 			body[i] = {"at": from, "basis": _joints[i] if gestures.bare[i] else hands[i].global_basis.orthonormalized(),
 				"trigger": grab, "grip": _grip_pull(i)}
-		if visuals.claims("trigger", i):
+		var taken := visuals.claims("trigger", i)
+		if taken:
 			grab = 0.0  # the visual has its own use for it
 		if live and h.on > 0.0 and delta > 0.0:
 			var k := 1.0 - exp(-delta * 30.0)
@@ -993,20 +1104,35 @@ func _reach_in(delta: float) -> void:
 		h.to = to
 		h.on = (2.0 if _held == i and visuals.feels_grip() else 1.0) if live else 0.0
 		h.grab = grab if live else 0.0
-		visuals.shine(i, to - visuals.global_position, h.grab, delta)
-	var head := {"at": camera.global_position, "basis": camera.global_basis.orthonormalized()}
-	if xr == null and OS.has_environment("KR_BODY"):
-		_play_robot(body, head, delta)
-	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
+		# A hand that merely moves already leaves some light, without any button. It lingers, so that
+		# it does not flicker with a hand that swings to and fro.
+		h.stir = 0.0 if taken or not live else maxf(h.stir - delta * 0.6, smoothstep(0.25, 1.4, (h.v_from as Vector3).length() + 0.15 * (h.v_to as Vector3).length()))
+		visuals.shine(i, to - visuals.global_position, maxf(h.grab, visuals.hand_light() * h.stir), delta)
+	if ui_open or (xr != null and _taken_off()):
+		head = {}
+	Body.feed(head, body, visuals.global_position, delta)
+	Body.groove = _groove.follow(head, body, Audio.clock.position, Audio.clock.period, Audio.clock.confidence, delta)
+	RenderingServer.global_shader_parameter_set("a_groove", Body.groove)
 
 
 ## A made-up body for tests that never stops moving and hammers on trigger and grip, both hands in
-## turn, and every other two seconds both at once.
+## turn, and every other two seconds both at once. With KR_BODY=2 it dances in time instead, with
+## nothing pressed.
 func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> void:
 	if _robot == 0.0:
 		_robot_from = camera.position
 	_robot += delta
 	var t := _robot
+	if OS.get_environment("KR_BODY") == "2":
+		var x := Audio.clock.position * PI
+		camera.position = _robot_from + Vector3(0.05 * sin(x), 0.025 * cos(x * 2.0), 0)
+		head.at = camera.global_position
+		head.basis = Basis(Vector3.RIGHT, 0.08 * cos(x * 2.0))
+		for i in 2:
+			var swing := sin(x + i * PI * 0.5)
+			body[i] = {"at": _robot_from + Vector3(0.6 * i - 0.3 + 0.12 * swing, -0.2 + 0.18 * swing, -0.45),
+				"basis": Basis.from_euler(Vector3(0.4 * swing, 0.3 * swing, 0)), "trigger": 0.0, "grip": 0.0}
+		return
 	camera.position = _robot_from + Vector3(0.30 * sin(t * 1.3), 0.16 * sin(t * 1.7), 0.15 * sin(t * 1.1))
 	head.at = camera.global_position
 	head.basis = Basis.from_euler(Vector3(0.3 * sin(t * 1.2), 0.5 * sin(t * 0.8), 0.25 * sin(t * 1.5)))
@@ -1191,7 +1317,7 @@ func _govern_desktop(delta: float) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.is_pressed():
+	if not e.is_pressed() or _notice:
 		return
 	if _intro:
 		_intro.skip()

@@ -26,6 +26,7 @@ func build() -> void:
 	whole = true
 	lasting = ["_clock", "_angle", "_loose", "_span", "_usual"]
 	var threads := 1536 if rich else 768
+	hand_light = 0.25  # more of it, and thin threads flicker past a head that sways
 	mesh(ball(40.0), "threads_ground", -10)
 	mesh(once("ribbons", ribbons.bind(threads + threads / 8, 10)), "threads").get_surface_override_material(0) \
 		.set_shader_parameter("N", float(threads))

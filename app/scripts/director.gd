@@ -12,7 +12,8 @@ const RINGS := 7.0  # seconds it takes to die away
 const PATIENCE := 6.0  # without a beat there is no phrase to wait for
 const PHRASE := 32.0  # beats
 const STEADY := 0.35  # below that the beat is only a guess
-const HANDS := 90.0  # seconds that hands can put it off
+const HANDS := 90.0  # seconds that hands can put it off by holding something
+const DANCE := 20.0  # and by merely moving; who dances never stops
 const ENOUGH := 40.0  # where one drop follows the other, not even a visual made for them stays longer
 const BUSY := 4.5  # strokes per second from which music drives; measured with 30 tracks from nine genres
 
@@ -44,7 +45,7 @@ func due(visuals: Visuals, want: Wish, delta: float) -> bool:
 		_held = 0.0
 	if want == Wish.NONE:
 		return false
-	if _held < HANDS and visuals.gripped():
+	if _held < (HANDS if visuals.gripped() else DANCE if Body.busy() else 0.0):
 		_held += delta
 		return false
 	if want == Wish.NOW:

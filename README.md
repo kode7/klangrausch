@@ -52,13 +52,16 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Stick links/rechts | Visual wechseln |
 | Eine Griff-Taste kurz drücken | Nächstes Visual |
 | Eine Griff-Taste halten und die Hand bewegen | Visual greifen, drehen, heranholen; Attractor und Metaballs drehen sich dabei um ihre eigene Mitte; im Lichtrenner die nächste Abzweigung wählen; in der Supernova Teilchen einsammeln; eine Metaball-Kugel nehmen und werfen |
+| Die Hände bewegen, ohne zu drücken | Ein schwächeres Handlicht: Fäden, Quallen und Muster folgen der Hand |
 | Trigger halten | Etwas hinzufügen: Teilchen, Fäden, Licht in den Spiegeln, eine neue Metaball-Kugel an der Hand; im Funkenflug den Funken locken |
 | Stick hoch/runter | Scrollen |
 | A / X | Play / Pause |
 | Auf Supernova oder Galaxie zeigen, schwenken | Wind, Partikel wegwischen |
 | Dabei Trigger halten | Partikel ausstoßen |
 | B / Y | Menü ein-/ausblenden |
-| Beide Griff-Tasten 1 Sekunde halten | Verborgenes Menü öffnen |
+| Beide Griff-Tasten 1 Sekunde halten, Hände unten und ruhig | Verborgenes Menü öffnen |
+
+Die Bassdrum ist in den Controllern zu spüren, kurz und leise, beim Drop einmal lang, in Pausen der Musik gar nicht. *Einstellungen → Puls in den Händen*: aus, sanft oder kräftig.
 
 ### Bloße Hände
 
@@ -69,11 +72,12 @@ Alles geht auch ganz ohne Controller:
 | Daumen und Zeigefinger kneifen | wie der Trigger |
 | Faust | greifen und drehen |
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
-| Zweimal klatschen | Nächstes Visual |
+| Zweimal schnell klatschen, dann kurz still | Nächstes Visual. Wer im Takt mitklatscht, schaltet nichts |
+| Daumen und kleinen Finger eine halbe Sekunde kneifen | Voriges Visual |
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
 | Im Menü kneifen und ziehen, oder mit dem Finger wischen | Listen bewegen (oder mit den Pfeilen daneben) |
 
-Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Ein Lichtpunkt an der Hand zeigt, dass eine Geste erkannt ist, beim Menü schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
+Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Jede Hand trägt einen Lichtpunkt, der im Takt atmet, auch mit Controller. Er leuchtet auf, sobald eine Geste erkannt ist, und bei denen zum Halten schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
 
 Was man greift, hängt wie an einem Gummiband: Es kommt in Schwung, holt nach, schwingt etwas über und legt den halben Weg der Hand zurück. Losgelassen läuft es von selbst aus.
 
@@ -84,7 +88,9 @@ Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wir
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
+
+Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. Dasselbe steht unter *Einstellungen → Ruhige Fahrt* und gilt sofort: sanftere Kurven, nichts rast vorbei.
 
 ## Menü
 
