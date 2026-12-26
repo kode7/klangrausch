@@ -85,6 +85,10 @@ func prepare(url: String, seconds: float) -> void:
 		next.open(url, seconds, 0.0, true)
 
 
+func is_refused(url: String) -> bool:
+	return refused.has(url)
+
+
 func toggle() -> void:
 	if _meet:
 		_arrive()

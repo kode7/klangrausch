@@ -231,6 +231,10 @@ func _own() -> void:
 	await until(func() -> bool: return names.size() > 3, 34.0)
 	await wait(1.0)
 	expect("Alle nacheinander und von vorn: %s, längste Stille %.2f s" % [names, hole(from, heard.size())], names == ["1", "2", "10", "1"] and hole(from, heard.size()) < 0.1)
+	names.clear()
+	audio.play_own(2)
+	await until(func() -> bool: return names.size() > 2 and not audio.seeking(), 6.0)
+	expect("Was keine Musik ist, wird genannt und übergangen: %s" % [names], names == ["9", "Nicht lesbar: 9", "10"] and audio.net.url.ends_with("10.opus"))
 
 
 func _ear() -> void:

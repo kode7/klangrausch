@@ -381,7 +381,7 @@ func _after() -> int:
 	var i := _at
 	for n in _queue.size():
 		i = posmod(i + 1, _queue.size())
-		if not Audio.deck.refused.has(_address(_queue[i])):
+		if not Audio.deck.is_refused(_address(_queue[i])):
 			break
 	return i
 

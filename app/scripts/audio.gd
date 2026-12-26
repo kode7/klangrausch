@@ -150,7 +150,7 @@ func _ready() -> void:
 			return
 		if how != NetPlayer.WHOLE:
 			track_changed.emit("Nicht lesbar: " + title_of(own[_own]))
-		if not own.all(deck.refused.has):
+		if not own.all(deck.is_refused):
 			next(1))
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
@@ -347,9 +347,12 @@ func add_own(paths: PackedStringArray) -> int:
 func play_own(i: int) -> bool:
 	if i < 0 or i >= own.size():
 		return false
-	if NetPlayer.program() == "":
-		return _play_file(own[i], -1)
+	if NetPlayer.program() == "" and _play_file(own[i], -1):
+		return true
 	_own = i
+	if NetPlayer.program() == "":
+		deck.refused[own[i]] = true
+		return not own.all(deck.is_refused) and play_own(_after(1))
 	_fetch(own[i], 0.0)
 	track_changed.emit(title_of(own[i]))
 	return true
@@ -360,7 +363,7 @@ func _after(step: int) -> int:
 	var i := _own
 	for n in own.size():
 		i = posmod(i + step, own.size())
-		if not deck.refused.has(own[i]):
+		if not deck.is_refused(own[i]):
 			break
 	return i
 

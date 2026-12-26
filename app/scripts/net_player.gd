@@ -322,7 +322,7 @@ func _judge(code: int) -> void:
 		_end = WHOLE if _any else REFUSED
 		_length = place
 		_leave_out_silence()
-	elif _refused:
+	elif _refused and _since == 0:  # single bad frames are called invalid as well
 		_end = BROKEN if _any else REFUSED
 
 
