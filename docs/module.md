@@ -123,7 +123,9 @@ Diese Bausteine helfen:
 | `Audio.surge` | Tempofaktor um 1: schnell auf dem Schlag, ruhig davor |
 | `Audio.clock.period` | Sekunden je Schlag |
 | `Audio.kick`, `snare`, `hat`, `pad`, `tension`, `drop`, `wide`, `bright` | wie im Shader, siehe „Vorausschau und Stimmung“ |
-| `Audio.score.coming(Score.DROP, Audio.clock.time)` | Sekunden bis zum nächsten Drop, `INF`, wenn keiner in Sicht ist. Ebenso `Score.KICK`, `SNARE`, `HAT` und `PAD` |
+| `Audio.part` | Nummer des Abschnitts. Geht hoch, wenn ein Drop fällt, eine Fläche einsetzt oder eine Phrase von 32 Schlägen beginnt, im Mittel drei- bis viermal je Minute. Der richtige Moment für neue Formen und Farben |
+| `Audio.phrase()` | Schläge bis zum nächsten Abschnitt, also bis zur nächsten Phrase oder zum Drop davor. `INF` ohne sicheren Takt |
+| `Audio.score.coming(Score.DROP, Audio.clock.time + Audio.offset)` | Sekunden bis zum nächsten Drop, `INF`, wenn keiner in Sicht ist. Ebenso `Score.KICK`, `SNARE`, `HAT` und `PAD` |
 
 ### Hände in GDScript
 

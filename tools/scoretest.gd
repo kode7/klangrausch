@@ -260,7 +260,7 @@ func _heard(from_net: bool) -> void:
 		for t: float in [7.0, 12.0, 15.8, 16.4, 23.0]:
 			if now >= t and not said.has(t):
 				said[t] = {"wide": audio.wide, "bright": audio.bright, "tension": audio.tension, "drop": audio.drop,
-					"pad": audio.pad, "beat": 60.0 / audio.clock.period, "sure": audio.clock.confidence}
+					"pad": audio.pad, "beat": 60.0 / audio.clock.period, "sure": audio.clock.confidence, "part": audio.part, "phrase": audio.phrase()}
 	for list: Array[float] in got:
 		for i in list.size():
 			list[i] = _place(places, list[i])
@@ -281,6 +281,10 @@ func _heard(from_net: bool) -> void:
 	if from_net:
 		expect("Spannung mitten in der Pause %.2f, kurz vor dem Drop %.2f, danach %.2f; Drop %.2f; Fläche %.2f" % [b.tension, said[15.8].tension, said[16.4].tension, said[16.4].drop, b.pad],
 			b.tension > 0.05 and said[15.8].tension > 0.7 and said[16.4].tension < 0.25 and said[16.4].drop > 0.5 and b.pad > 0.1)
+		# The pad sets in after 16 beats, the drop after 32. That is where the phrase ends too, but it is one section.
+		var parts := [a, b, said[15.8], said[16.4], c].map(func(at: Dictionary) -> int: return at.part)
+		expect("Abschnitte %s, Schläge bis zum nächsten bei 7, 12, 15.8 und 23 s: %.1f %.1f %.1f %.1f" % [parts, a.phrase, b.phrase, said[15.8].phrase, c.phrase],
+			parts == [0, 1, 1, 2, 2] and absf(a.phrase - 18.0) < 0.6 and absf(b.phrase - 8.0) < 0.6 and absf(said[15.8].phrase - 0.4) < 0.4 and absf(c.phrase - 18.0) < 0.6)
 	audio.player.stop()
 	audio.net.close()
 	await process_frame

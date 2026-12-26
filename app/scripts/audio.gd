@@ -10,6 +10,7 @@ signal opening_over  # time for the first music
 enum Source { LOCAL, SYNTH }
 const BANDS := 64
 const WAVE := 128
+const PHRASE := 32  # beats; dance music builds everything from blocks of that length
 const MIN_HZ := 35.0
 const MAX_HZ := 14000.0
 const EXTENSIONS := ["mp3", "ogg", "wav"]
@@ -78,6 +79,9 @@ var _seen := 0.0  # strokes up to here have been shown
 var _pad_goal := 0.0
 var _usual := Vector3(0.5, 0.5, -20.0)  # width, brightness and loudness of this track so far
 var _judged := 0.0  # seconds it was listened to for that
+var _page := NAN  # the beat that phrases are counted from
+var _phrases := 0  # since then
+var _turned := 0.0  # seconds since `part` went up
 var _groups := [[0, 7, 0.05, 0.0, 0.02, 0.0], [30, 46, 0.03, 0.0, 0.02, 0.0], [54, 64, 0.02, 0.0, 0.02, 0.0]]  # bands, least rise, slow, usual rise, rest
 
 
@@ -272,6 +276,7 @@ func _begin(at := 0.0) -> void:
 	_fed = at
 	_seen = at
 	_judged = 0.0
+	_page = NAN
 
 
 ## Sums that run on forever would keep a single broken number (NaN) forever, and everything
@@ -322,6 +327,7 @@ func _process(delta: float) -> void:
 	_cooldown -= delta
 	_count(delta)
 	_look_ahead(delta, target)
+	_turn_pages(delta)
 	var due := rise > maxf(0.05, _rise_avg * 1.6)
 	if clock.confidence > 0.35:  # counting along beats waiting for the kick
 		due = floori(clock.position) != _ticks
@@ -404,6 +410,41 @@ func _look_ahead(delta: float, target: PackedFloat32Array) -> void:
 	bright = sane(lerpf(bright, clampf(mood.y, 0.0, 1.0), 1.0 - exp(-delta / 2.4)), 0.5, "bright")
 
 
+## Beats until the next section begins: where a phrase ends, or at the drop if one is due by then.
+## INF without a steady beat.
+func phrase() -> float:
+	if clock.confidence <= 0.35 or is_nan(_page):
+		return INF
+	var rest := PHRASE - fposmod(clock.position - _page, PHRASE)
+	var fall := _till_drop()
+	return fall if fall < rest + 8.0 else rest
+
+
+func _till_drop() -> float:
+	return score.coming(Score.DROP, clock.time + offset) / clock.period
+
+
+## Counts phrases from the last drop on, and until there is one from the beginning of the track.
+func _turn_pages(delta: float) -> void:
+	_turned += delta
+	if clock.confidence <= 0.35:
+		return
+	if is_nan(_page):
+		_page = roundf(clock.position - clock.time / clock.period)
+		_phrases = floori((clock.position - _page) / PHRASE)
+	var n := floori((clock.position - _page) / PHRASE)
+	if n > _phrases:
+		_phrases = n
+		if _turned > 4.0:
+			_turn()
+
+
+func _turn() -> void:
+	if _till_drop() >= 8.0:  # or else the drop turns the page
+		part += 1
+		_turned = 0.0
+
+
 func _strike(what: int, hard: float) -> void:
 	# The bass between two beats is easily taken for a drum, and a soft drum on the beat for bass.
 	var on := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period < 0.06
@@ -412,7 +453,16 @@ func _strike(what: int, hard: float) -> void:
 		Score.THUMP: kick = maxf(kick, hard if clock.confidence >= 0.5 and on else 0.0)
 		Score.SNARE: snare = maxf(snare, hard)
 		Score.HAT: hat = maxf(hat, hard)
-		Score.DROP: drop = maxf(drop, hard)
+		Score.PAD:  # mostly it begins with a phrase, which counts already
+			var rest := phrase()
+			if hard > 0.3 and _turned > 8.0 and (rest == INF or rest > 8.0 and rest < PHRASE - 8.0):
+				_turn()
+		Score.DROP:
+			drop = maxf(drop, hard)
+			_page = roundf(clock.position)
+			_phrases = 0
+			part += 1
+			_turned = 0.0
 
 
 ## Nothing is known ahead: a stroke is then a sudden rise in its own bands, seen when it is there.
@@ -433,6 +483,7 @@ func _strike_live(delta: float, target: PackedFloat32Array) -> void:
 
 ## For pictures and measurements: a plain beat, and a mood from outside.
 func _act() -> void:
+	var fell := drop > 0.0
 	var x := _synth_t / _synth_gap
 	kick = exp(-fposmod(x, 1.0) * _synth_gap * 7.0)
 	snare = exp(-fposmod(x - 1.0, 2.0) * _synth_gap * 9.0)
@@ -447,6 +498,8 @@ func _act() -> void:
 	if OS.has_environment("KR_SHOW"):  # a drop every six seconds, and the mood from one end to the other
 		var t := fposmod(_synth_t, 6.0)
 		tension = pow(t / 3.0, 2.0) if t < 3.0 else exp(-(t - 3.0) * 6.7)
+		if t >= 3.0 and not fell:
+			part += 1
 		drop = exp(-(t - 3.0) / 2.5) if t >= 3.0 else 0.0
 		wide = 0.5 - 0.5 * cos(t / 6.0 * TAU)
 		bright = wide
