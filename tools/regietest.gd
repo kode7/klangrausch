@@ -216,6 +216,14 @@ func _soft() -> void:
 	await _wait(1.0)
 	expect("Aber höchstens 90 s", stays and m._auto_clock < 1.0)
 	OS.unset_environment("KR_GRAB")
+	while m.visuals.blending():
+		await process_frame
+	m._auto_clock = m.director.pace
+	await _wait(0.5)
+	stays = m._auto_clock > 1.0
+	m.director._part = -1  # as if the music had just turned a page
+	await _wait(0.2)
+	expect("Beginnt ein Abschnitt, geht es gleich weiter", stays and m._auto_clock < 1.0)
 	audio.net.toggle()
 	m._auto_clock = m.director.pace
 	await _wait(7.0)

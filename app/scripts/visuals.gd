@@ -28,7 +28,7 @@ var worst_ms := 0.0  # longest frame of the last blend
 var _next := -1
 var _anew := false  # the one that is shown gives way to its own new version
 var _mix := 1.0
-var _lands := 0.0  # seconds until the new one has to stand, 0 if that does not matter
+var _lands := 0.0  # place in the music where the new one has to stand, 0 if that does not matter
 var _warm := 0  # visuals prepared so far
 var _warm_goal := 0
 var _warm_frames := 0
@@ -64,7 +64,7 @@ func _exit_tree() -> void:
 ## `lands`: the blend is over after exactly so many seconds, because a drop falls then.
 func show_visual(i: int, lands := 0.0) -> void:
 	_next = posmod(i, count())
-	_lands = lands
+	_lands = Audio.clock.time + lands if lands > 0.0 else 0.0
 
 
 func count() -> int:
@@ -241,13 +241,14 @@ func _process(delta: float) -> void:
 	elif blending():
 		worst_ms = maxf(worst_ms, delta * 1000.0)
 		if _lands > 0.0 and _next < 0:
-			_mix = minf(_mix + (1.0 - _mix) * delta / _lands, 1.0)
+			# By the music, not by the frames. Should it stop or jump, the blend still comes to an end.
+			var left := maxf(_lands - Audio.clock.time, delta)
+			_mix = minf(_mix + delta * maxf((1.0 - _mix) / left, 0.2), 1.0)
 		else:  # pushed on by each beat; hurried when the next is waiting
 			var time := blend_time() / (3.0 if _next >= 0 else 1.0)
 			_mix = minf(_mix + minf(delta, 0.05) / time * lerpf(1.0, Audio.surge, 0.6), 1.0)
 		if not blending():
 			_finish()
-	_lands = maxf(_lands - delta, 0.0)
 	var rs := RenderingServer
 	rs.global_shader_parameter_set("a_mix", _mix)
 	rs.global_shader_parameter_set("a_centre", global_position)
