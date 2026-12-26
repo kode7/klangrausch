@@ -541,7 +541,7 @@ class LoopMap:
 		var row := UI.row(8)
 		row.size = Vector2(AREA.x, 48)
 		var all := menu.playlists.all
-		var last := "" if all.size() > 1 else "Neue Playlist"
+		var last := "" if all.size() > 2 else "Neue Playlist"
 		var need := 60.0 + look.wide(last, 20)
 		for p in all:
 			need += look.wide(p.name, 20) + 78.0

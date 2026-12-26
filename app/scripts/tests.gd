@@ -992,7 +992,7 @@ func _test_clicks() -> void:
 	await click.call(menu.leaf, middle.call(many[few]))
 	expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
 	await click.call(menu.leaf, middle.call(many[few + 1]))
-	expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": 6 }')
+	expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": %d }' % ceili(Radio.STATIONS.size() / 2.0))
 	menu.picked.connect(_pick)
 	await click.call(menu.leaf, middle.call(many[0]))
 	await wait.call()
@@ -1258,13 +1258,31 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	var lists := Playlists.new()
 	lists.read(file, visuals.ids, visuals.names)
 	var old := lists.line(visuals.ids)
-	expect.call("Alte Linie übernommen: %s" % [old], lists.all.size() == 1 and old.slice(0, 2) == ([3, 1] as Array[int])
+	expect.call("Alte Linie übernommen: %s" % [old], lists.all.size() == 2 and old.slice(0, 2) == ([3, 1] as Array[int])
 		and 0 not in old and 5 not in old and old.size() == visuals.count() - 2)
 	file.set_value("playlists", "alle", [{"name": 7, "line": "x", "music": "Polka"}, 3, {"line": [visuals.ids[2], "gibt.es.nicht", 4]}])
 	file.set_value("playlists", "jetzt", 99)
 	lists.read(file, visuals.ids, visuals.names)
-	expect.call("Verdorbene Einträge stören nicht", lists.all.size() == 2 and lists.at == 1 and lists.line(visuals.ids) == ([2] as Array[int])
+	expect.call("Verdorbene Einträge stören nicht", lists.all.size() == 3 and lists.at == 1 and lists.line(visuals.ids) == ([2] as Array[int])
 		and lists.all[0].music == Playlists.FREE and lists.all[0].name == "7")
+	var places: Array[int] = [1, 0]
+	lists.now.off = ["fort"] as Array[String]
+	lists.lay(places, visuals.ids)
+	expect.call("Fehlende Module behalten ihren Platz: %s" % [lists.now.line], lists.now.line == ([visuals.ids[1], "gibt.es.nicht", visuals.ids[0]] as Array[String])
+		and lists.line(visuals.ids) == places and "fort" in lists.now.off and lists.now.off.size() == visuals.count() - 1)
+	lists.write(file)
+	lists.at = lists.all.size() - 1
+	lists.remove()
+	lists.write(file)
+	lists.read(file, visuals.ids, visuals.names)
+	expect.call("Ruhe wird nur einmal angeboten", lists.all.size() == 2)
+	playlists.read(ConfigFile.new(), visuals.ids, visuals.names)
+	expect.call("Ruhe steht bereit: %s" % [playlists.all[-1].line], playlists.all.size() == 2 and playlists.at == 0 and playlists.all[1].name == "Ruhe" and playlists.all[1].music == "Ambient")
+	playlists.at = 1
+	menu.list_removed.emit()
+	menu.show_page(Menu.LINE)
+	expect.call("Ruhe lässt sich löschen", playlists.all.size() == 1 and playlists.at == 0)
+	await wait.call()
 	_lay_line([4, 2, 6, 1] as Array[int])
 	visuals.show_visual(2)
 	await wait.call()
@@ -1422,7 +1440,7 @@ func _test_ui() -> void:
 			for name: String in ["Kopfkino", "Ruhig ausklingen", "Nur Kugeln"]:
 				playlists.add(visuals.ids)
 				playlists.now.name = name
-			playlists.at = 1
+			playlists.at = playlists.all.size() - 1
 			menu.show_page(Menu.LINE)
 			await get_tree().create_timer(1.2).timeout
 			await snap.call("listen")
