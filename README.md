@@ -104,6 +104,8 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
+- `tools/ridetest.sh` misst, wie schnell und wie weich der Lichtrenner seinen Fahrer dreht
+- `tools/formtest.sh` spielt Trance, Fadenspiel und Funkenflug laute, leise und neue Teile vor und prüft, was sie daraus machen
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
 - Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL
 
@@ -151,9 +153,9 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
 - `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 14 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: elf)
-- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, Abbiegen am Taktanfang
-- `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, abwechselnd hell auf dunkel und dunkel auf hell
-- `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und 32 Sekunden nach Art der 64K-Demos
+- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung
+- `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, in leiser Musik hell auf dunkel, in lauter dunkel auf hell
+- `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und einer halben Minute nach Art der 64K-Demos
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
 - Einstellungen "Effektstärke" (Auflösung, Rechenschritte, Teilchenzahl) und "Raytracing": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
