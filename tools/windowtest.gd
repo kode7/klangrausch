@@ -122,8 +122,9 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _window, _sizes]:
-		await _try(step, 3)
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _files, _window, _sizes]:
+		if OS.get_environment("ONLY") == "" or step.get_method().trim_prefix("_") in OS.get_environment("ONLY").split(" "):
+			await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
 	audio.net.close()
 	quit(bad)
@@ -349,6 +350,95 @@ func _catalogue() -> void:
 	await shot("katalog")
 	await key(KEY_ESCAPE)
 	await wait(0.6)
+
+
+## Files of one's own: dropped, listed, played, taken out, and there again after a restart.
+func _files() -> void:
+	var own: Node = app.own
+	var menu: Node = app.menu
+	var music := OS.get_environment("MUSIC")
+	var lost := music + "/Ordner/3 ohne Namen.m4a"
+	own.note = music + "/liste.json"
+	own.clear()
+	audio.deck.refused.clear()
+	app.radio.leave()
+	app.audius.leave()
+	audio.deck.close()
+	if menu.section != 0:
+		await key(KEY_1)
+	await wait(0.6)
+	menu._swing(menu._folds[2])
+	await wait(0.8)
+	var shelf: Node = menu._folds[2].inside.get_child(0)
+	expect("Eigene Musik liegt neben Radio und Audius, noch leer: %s" % shelf.table._instead(), menu._folds.size() == 3 and "ins Fenster" in shelf.table._instead())
+	await shot("eigene_leer")
+	root.files_dropped.emit(PackedStringArray([music + "/zettel.txt", music + "/Ordner", music + "/1 eins.mp3"]))
+	expect("Abgelegt: %s" % own.word, audio.own.size() == 4 and "4 Stücke" in own.word and "zettel.txt" in own.word)
+	await until(func() -> bool: return menu.playing and audio.energy > 0.05 and "Die Probe" in menu.heard(), 6.0)
+	expect("Das erste spielt sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
+	var about := func() -> Array: return audio.own.map(func(p: String) -> String: return "%s|%s|%.0f|%s" % [own.about(p).title, own.about(p).artist, own.about(p).seconds, own.about(p).trouble])
+	await until(func() -> bool: return "Nicht abspielbar" in about.call()[3], 4.0)
+	expect("Namen und Längen: %s" % [about.call()], about.call() == ["Über den Dächern|Die Probe|30|", "Zweites Stück|Björk & Söhne|45|", "3 ohne Namen||40|", "kaputt||0|Nicht abspielbar"])
+	await shot("eigene")
+	var line := func(i: int, part: int) -> Vector2: return middle(shelf.table._lines[shelf.table._shows.find(i)].get_child(part))
+	await click(line.call(1, 0))
+	expect("Klick spielt das zweite", await until(func() -> bool: return "Zweites" in menu.title and menu.playing and not audio.seeking(), 4.0) and audio.own_current == 1)
+	await wait(0.5)
+	await key(KEY_RIGHT, KEY_MASK_SHIFT)
+	expect("Umschalt Rechts springt: %.1f s" % audio.where(), await until(func() -> bool: return audio.where() > 10.0 and not audio.seeking(), 4.0))
+	await key(KEY_N)
+	await until(func() -> bool: return not audio.seeking(), 4.0)
+	expect("N: das nächste ohne Namen heißt wie die Datei: %s" % menu.title, menu.title == "3 ohne Namen")
+	await key(KEY_N)
+	await until(func() -> bool: return audio.own_current == 0 and not audio.seeking(), 5.0)
+	expect("N: %s, danach das erste" % own.word, audio.own_current == 0 and own.word == "Nicht abspielbar: kaputt")
+	await key(KEY_P)
+	await until(func() -> bool: return audio.own_current == 2 and not audio.seeking(), 5.0)
+	expect("P: zurück, am kaputten vorbei", audio.own_current == 2 and audio.energy > 0.05)
+	own.tell("")
+	await click(line.call(0, 1))
+	await wait(0.3)
+	expect("Eins davor entfernt, die Musik läuft weiter", audio.own.size() == 3 and audio.own_current == 1 and menu.title == "3 ohne Namen" and menu.playing)
+	await click(line.call(1, 1))
+	await until(func() -> bool: return menu.title == "Zweites Stück" and not audio.seeking(), 5.0)
+	expect("Das laufende entfernt, das nächste, das geht, folgt: %s" % menu.title, menu.title == "Zweites Stück" and audio.own.size() == 2 and own.word == "")
+	# The next start. What is gone meanwhile is shown and passed over.
+	root.files_dropped.emit(PackedStringArray([lost, music + "/set.mp3"]))
+	expect("Dazu kommen zwei, das erste davon spielt", audio.own.size() == 4 and audio.own[audio.own_current] == lost)
+	app._pick({"own": 3})
+	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
+	audio.seek(700.0)
+	await until(func() -> bool: return not audio.seeking() and audio.where() > 700.5, 6.0)
+	var cfg := ConfigFile.new()
+	app.last.note(app.radio, app.audius, "tunnel", 100.0)
+	app.last.write(cfg)
+	DirAccess.remove_absolute(lost)
+	audio.deck.close()
+	audio.own.clear()
+	audio._own = -1
+	own.read()
+	own._known.clear()
+	app.last.read(cfg)
+	expect("Neustart: %d Stücke, gespeichert sind nur Pfade" % audio.own.size(), audio.own.size() == 4 and JSON.parse_string(FileAccess.get_file_as_string(own.note)) == Array(audio.own))
+	app._first_music()
+	expect("Es geht weiter bei %.0f s im Set" % audio.where(), await until(func() -> bool: return audio.net.has_begun() and menu.title == "Langes Set", 6.0) and absf(audio.where() - 700.0) < 4.0)
+	await until(func() -> bool: return "fehlt" in about.call()[2], 4.0)
+	await wait(0.3)
+	await shot("eigene_fehlt")
+	expect("Was fehlt, steht da: %s" % [about.call()[2]], about.call()[2] == "3 ohne Namen||0|Datei fehlt")
+	own.tell("")
+	await click(line.call(2, 0))
+	await until(func() -> bool: return audio.own_current != 2 and not audio.seeking(), 4.0)
+	expect("und wird übergangen, ohne ein Wort: %s" % menu.title, audio.own_current == 3 and own.word == "")
+	await click(middle(shelf._clear))
+	await wait(0.3)
+	expect("Alles leeren fragt erst", audio.own.size() == 4 and shelf._sure > 0.0)
+	await click(middle(shelf._clear))
+	await wait(0.3)
+	expect("Dann ist die Liste leer, das Stück spielt aus", audio.own.is_empty() and audio.sounding() and JSON.parse_string(FileAccess.get_file_as_string(own.note)) == [])
+	own.note = ""
+	await key(KEY_ESCAPE)
+	await wait(0.5)
 
 
 func _window() -> void:

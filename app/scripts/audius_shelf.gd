@@ -171,7 +171,7 @@ func _list() -> Control:
 	all.add_child(head)
 	head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	head.offset_right = -TrackTable.KEEP - TrackTable.BAR
-	table = TrackTable.new(self)
+	table = TrackTable.new(menu)
 	all.add_child(table)
 	table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	table.offset_top = HEAD

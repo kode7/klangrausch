@@ -5,7 +5,7 @@ extends Node3D
 ## presses leave as signals, and main.gd keeps the state below up to date.
 ## In the window the leaf lies flat and the bar of desk.gd takes the place of the dock.
 
-signal picked(what: Dictionary)  # {"radio": i}, {"audius": i} or {"track": i}
+signal picked(what: Dictionary)  # {"radio": i}, {"audius": i}, {"own": i} or {"track": i}
 signal skipped(by: int)
 signal play_pressed
 signal hide_pressed
@@ -28,6 +28,7 @@ signal list_set(key: String, value: Variant)
 signal list_added
 signal list_removed
 signal track_kept(id: String)  # into the playlist or out of it
+signal files_wanted(folder: bool)  # to be chosen in the system's own dialog
 signal touched  # the pointer reached something new
 
 const W := 1180
@@ -41,9 +42,9 @@ const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten u
 	["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 	["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]]
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
-	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"]],
+	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["Dateien ablegen", "eigene Musik spielen"]],
 	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
-	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
+	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg O", "eigene Musik öffnen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
 
 var flat := false  # in the window
 var dock: Panel3D
@@ -65,6 +66,7 @@ var auto := true
 var pace := 60.0
 var radio := -1
 var audius: Audius
+var own: OwnMusic  # only in the window
 var playlists: Playlists
 var track := -1
 var quit_asked := false
@@ -377,10 +379,13 @@ func _music() -> Control:
 		var chip := _chip("wave", "Audius", "Charts, Suche", net, func() -> bool: return not audius.current.is_empty())
 		chip.pressed.connect(audius.wake)
 		chips.add_child(chip)
+	if own:
+		var mine := _fold(UI.inset(OwnShelf.new(self), 0, 14), Audio.own_current >= 0)
+		chips.add_child(_chip("disc", "Eigene Musik", "Dateien, Ordner", mine, func() -> bool: return Audio.own_current >= 0))
 	if _folds.is_empty():  # the headset alone has no ffmpeg, there it is files
-		var own := _fold(_track_list(), track >= 0 and Audio.tracks.size() > 1)
+		var there := _fold(_track_list(), track >= 0 and Audio.tracks.size() > 1)
 		var n := Audio.tracks.size()
-		chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, own, func() -> bool: return track >= 0))
+		chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, there, func() -> bool: return track >= 0))
 	for f in _folds:
 		col.add_child(f)
 	return col

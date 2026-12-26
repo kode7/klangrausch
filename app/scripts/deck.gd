@@ -89,6 +89,15 @@ func is_refused(url: String) -> bool:
 	return refused.has(url)
 
 
+## The order has changed: what was prepared may no longer be the next one. If it is coming in already, it is here.
+func settle() -> void:
+	if _meet:
+		_arrive()
+	elif not asked:
+		_drop()
+	_patience = 0.0
+
+
 func toggle() -> void:
 	if _meet:
 		_arrive()

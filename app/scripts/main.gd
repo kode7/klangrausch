@@ -30,6 +30,7 @@ var _line: Array[int] = []  # the visuals that take turns, in their order
 var tour := Tour.new()
 var director := Director.new()
 var last := LastTime.new()
+var own: OwnMusic  # in the window
 var playlists := Playlists.new()
 var _picks := 0  # how often somebody chose music
 var _heard := ""  # what plays, to notice the next track
@@ -251,10 +252,39 @@ func _sit_down() -> void:
 	desk.open(menu, saved)
 	desk.kept.connect(func(key: String, value: Variant) -> void: _keep("fenster", key, value))
 	desk.travelled.connect(_travel)
+	own = OwnMusic.new()
+	if _frozen:
+		own.note = ""
+	add_child(own)
+	own.read()
+	menu.own = own
+	desk.brought.connect(_bring)
+	Audio.own_failed.connect(func(path: String) -> void: _say("Nicht abspielbar: " + own.about(path).title))
 	desk.put_away.connect(func(on: bool) -> void:  # the music goes on, and nobody sees the rest
 		visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		RenderingServer.render_loop_enabled = not on
 		Engine.max_fps = 30 if on else 0)
+
+
+func _say(what: String) -> void:
+	own.tell(what)
+	desk.tell(what)
+
+
+## Files and folders for the window: the first one is heard at once. During the notice and before the
+## opening they only become what is heard after it.
+func _bring(paths: PackedStringArray) -> void:
+	var first := own.take(paths)
+	desk.tell(own.word)
+	if first < 0:
+		return
+	if _notice or _intro and not _intro.visible:
+		last.file = Audio.own[first]
+		last.place = 0.0
+		return
+	if _intro:
+		_intro.skip()
+	_pick({"own": first})
 
 
 ## Into the headset, with the same music and the same visual.
@@ -278,7 +308,7 @@ func _go_on(brought: Dictionary) -> void:
 	var until := Time.get_ticks_msec() + 8000
 	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
-	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
+	if _has_music():
 		return  # somebody was quicker
 	if brought.has("titel") and not audius.list.is_empty():
 		audius.play(0)
@@ -326,16 +356,22 @@ func _play_asked(again := false) -> bool:
 	radio.leave()
 	audius.play(known if known >= 0 else randi() % audius.list.size() if mixed else 0, mixed)
 	last.genre = Audius.SHELVES[shelf][0] if shelf >= 0 else ""
-	if known >= 0 and last.place > 0.0:
+	if known >= 0 and last.place > 0.0 and last.file == "":
 		Audio.seek(last.place)
 	_heard = audius.current.id  # this one belongs to the visual that is on
 	return true
 
 
-## What was on last time. Without the net or ffmpeg the built-in track.
+## Whether somebody has chosen some.
+func _has_music() -> bool:
+	return radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0 or Audio.own_current >= 0
+
+
+## What was on last time. Without the net or ffmpeg the built-in track. While the opening runs it
+## only loads.
 func _first_music() -> void:
-	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
-		return  # somebody was quicker
+	if _has_music() or own and Audio.play_own(Audio.own.find(last.file), last.place):
+		return
 	var station := Radio.STATIONS.find_custom(func(s: Array) -> bool: return s[0] == last.station)
 	if station >= 0 and Radio.available():
 		_pick({"radio": station})
@@ -710,6 +746,8 @@ func _listen_for_next() -> void:
 		what = "%d %s" % [radio.current, radio.song] if radio.song != "" and radio.playing() else ""
 	elif Audio.current >= 0:
 		what = Audio.tracks[Audio.current]
+	elif Audio.own_current >= 0:
+		what = Audio.own[Audio.own_current]
 	if what != _heard:
 		_next_track = _heard != "" and what != ""
 		_heard = what
@@ -731,6 +769,11 @@ func _inform() -> void:
 		menu.playing = radio.playing()
 		menu.over = (Radio.STATIONS[radio.current][0] as String).get_slice(" · ", 0) + ("" if menu.playing else "  ·  Pause")
 		menu.title = radio.song if radio.song != "" else "Livestream"
+	elif Audio.own_current >= 0 and own:
+		var about := own.about(Audio.own[Audio.own_current])
+		menu.playing = Audio.sounding()
+		menu.over = about.artist
+		menu.title = about.title
 	else:
 		menu.playing = Audio.sounding()
 		menu.over = ""
@@ -750,6 +793,10 @@ func _pick(what: Dictionary) -> void:
 		audius.leave()
 		radio.leave()
 		Audio.play_index(what.track)
+	elif what.has("own"):
+		audius.leave()
+		radio.leave()
+		Audio.play_own(what.own)
 
 
 func _skip(by: int) -> void:

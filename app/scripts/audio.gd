@@ -6,6 +6,7 @@ extends Node
 
 signal track_changed(title: String)
 signal opening_over  # time for the first music
+signal own_failed(path: String)  # is no music after all, the next one follows
 
 enum Source { LOCAL, SYNTH }
 const BANDS := 64
@@ -57,6 +58,8 @@ var offset := 0.0  # seconds the listener wants the visuals earlier
 var latency := 0.0  # seconds from the mixer to the ear, as far as the system knows
 var part := 0  # counts the sections of the track: goes up where the music turns a page
 var own: Array[String] = []  # files the listener has chosen
+var own_current: int:  # which of them is playing, or -1
+	get: return _own
 # What is heard. It is measured before that, so the visuals dance on when it is quiet or silent.
 var volume := 1.0:
 	set(v):
@@ -154,14 +157,15 @@ func _ready() -> void:
 			prepare(own[_after(1)], 0.0))
 	deck.moved_on.connect(func() -> void:
 		if _own >= 0:
-			_own = _after(1)
+			_own = own.find(net.url)
 			track_changed.emit(title_of(own[_own])))
 	deck.ended.connect(func(how: int) -> void:
 		if _own < 0:
 			return
-		if how != NetPlayer.WHOLE:
+		if how != NetPlayer.WHOLE and FileAccess.file_exists(own[_own]):
 			track_changed.emit("Nicht lesbar: " + title_of(own[_own]))
-		if not own.all(deck.is_refused):
+			own_failed.emit(own[_own])
+		if own.any(_playable):
 			next(1))
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
@@ -341,6 +345,8 @@ func seek(to: float) -> void:
 func add_own(paths: PackedStringArray) -> int:
 	var found: Array[String] = []
 	for p in paths:
+		if OS.get_name() == "Windows":  # so that the same file is known by the same name
+			p = p.replace("\\", "/")
 		if DirAccess.dir_exists_absolute(p):
 			_scan_dir(p, 1, found)
 		elif _plays(p):
@@ -352,21 +358,63 @@ func add_own(paths: PackedStringArray) -> int:
 		if not known.has(p):
 			known[p] = true
 			own.append(p)
+	deck.settle()
 	return own.find(found[0]) if not found.is_empty() else -1
 
 
-func play_own(i: int) -> bool:
+## Takes one out of the list. If it was playing the next one follows, and the very last plays to its end.
+func drop_own(i: int) -> void:
+	deck.settle()
+	own.remove_at(i)
+	if i < _own:
+		_own -= 1
+	elif own.is_empty():
+		_own = -1
+	elif i == _own:
+		_own = posmod(i - 1, own.size())
+		_own = _after(1)
+		if sounding():
+			play_own(_own)
+		else:  # in a pause it stays quiet
+			deck.close()
+			player.stop()
+			player.stream_paused = false
+
+
+## What is playing still plays to its end.
+func clear_own() -> void:
+	deck.settle()
+	own.clear()
+	_own = -1
+
+
+## False if none can be played. One that is no longer there is passed over without a word.
+func play_own(i: int, at := 0.0) -> bool:
 	if i < 0 or i >= own.size():
 		return false
-	if NetPlayer.program() == "" and _play_file(own[i], -1):
-		return true
 	_own = i
-	if NetPlayer.program() == "":
-		deck.refused[own[i]] = true
-		return not own.all(deck.is_refused) and play_own(_after(1))
-	_fetch(own[i], 0.0)
-	track_changed.emit(title_of(own[i]))
-	return true
+	if not FileAccess.file_exists(own[i]):
+		_own = _after(1)
+		at = 0.0
+		if not _playable(own[_own]):
+			_own = -1
+			return false
+	var path := own[_own]
+	if NetPlayer.program() != "":
+		_fetch(path, 0.0, at)
+		track_changed.emit(title_of(path))
+		return true
+	if _play_file(path, -1):
+		if at > 0.0:
+			seek(at)
+		return true
+	deck.refused[path] = true
+	own_failed.emit(path)
+	return own.any(_playable) and play_own(_after(1))
+
+
+func _playable(path: String) -> bool:
+	return not deck.is_refused(path) and FileAccess.file_exists(path)
 
 
 ## The next one of our own files that can be played, or the one before.
@@ -374,7 +422,7 @@ func _after(step: int) -> int:
 	var i := _own
 	for n in own.size():
 		i = posmod(i + step, own.size())
-		if not deck.is_refused(own[i]):
+		if _playable(own[i]):
 			break
 	return i
 
@@ -398,7 +446,7 @@ func toggle() -> void:
 		deck.toggle()
 	elif player.playing or player.stream_paused:
 		player.stream_paused = not player.stream_paused
-	else:
+	elif not play_own(_own):
 		play_index(maxi(current, 0))
 
 
