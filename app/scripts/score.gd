@@ -28,7 +28,8 @@ var start := 0.0  # where in the track the first sample came from
 var until := 0.0  # up to here it is written down
 var events: Array[Vector3] = []  # time, what, strength 0..1; in order
 var low := PackedFloat32Array()  # power of the lowest octaves for each hop, for the beat clock
-var first := 0  # the hop that low[0] is
+var snap := PackedFloat32Array()  # the same where snares are
+var first := 0  # the hop that low[0] and snap[0] are
 var moods := PackedVector3Array()  # for each block: width 0..1, brightness 0..1, loudness in decibels
 var first_mood := 0
 
@@ -59,6 +60,7 @@ func begin(at := 0.0) -> void:
 	until = at
 	events.clear()
 	low.clear()
+	snap.clear()
 	moods.clear()
 	first = 0
 	first_mood = 0
@@ -116,6 +118,7 @@ func finish() -> void:
 
 func _take() -> void:
 	low.append_array(_out.low)
+	snap.append_array(_out.snap)
 	moods.append_array(_out.moods)
 	events.append_array(_out.events)
 	events.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
@@ -126,6 +129,7 @@ func _forget(before: float) -> void:
 	var hops := int((before - start) * HOPS) - first
 	if hops > 400:
 		low = low.slice(hops)
+		snap = snap.slice(hops)
 		first += hops
 	var blocks := int((before - start) * HOPS / BLOCK) - first_mood
 	if blocks > 40:
@@ -192,6 +196,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 	var n := _n
 	var hop := int(rate / HOPS)
 	var lows := PackedFloat32Array()
+	var snaps := PackedFloat32Array()
 	for frames in part:
 		for v in frames:
 			var m := (v.x + v.y) * 0.5
@@ -225,6 +230,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 			n += 1
 			if n == hop:
 				lows.append(e0 / hop if is_finite(e0) else 0.0)
+				snaps.append(e2 / hop if is_finite(e2) else 0.0)
 				_bands[0].append(_db(e0 / hop))
 				_bands[1].append(_db(e1 / hop))
 				_bands[2].append(_db(e2 / hop))
@@ -243,10 +249,11 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 			break
 	_sums = PackedFloat64Array([e0, e1, e2, e3, e4])
 	_n = n
-	_judge(lows, wait, late)
+	_out = {"low": lows, "snap": snaps}
+	_judge(wait, late)
 
 
-func _judge(lows: PackedFloat32Array, wait: int, late: int) -> void:
+func _judge(wait: int, late: int) -> void:
 	var found: Array[Vector3] = []
 	var edge := _base + _bands[0].size()
 	_strokes(_judged, edge - wait, found)
@@ -254,7 +261,8 @@ func _judge(lows: PackedFloat32Array, wait: int, late: int) -> void:
 	if wait >= 50:  # with less in sight, nobody can tell a turn from a pause
 		_turns(_judged_far, edge - late, late, found)
 	_judged_far = maxi(_judged_far, edge - late)
-	_out = {"low": lows, "moods": _measure(edge), "events": found}
+	_out.moods = _measure(edge)
+	_out.events = found
 	var old := _judged_far - 800 - _base
 	if old > 400:
 		for b in 5:

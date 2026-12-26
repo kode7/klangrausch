@@ -7,6 +7,7 @@ extends RefCounted
 const HOPS := 100.0  # envelope values per second
 const KEEP := 800
 const ATTACK := 0.007  # the envelope shows a kick this much after it starts
+const STEADY := 6  # that many results in a row that agree are worth as much as a clear beat
 
 var position := 0.0  # beats so far; whole numbers are beats
 var confidence := 0.0  # 0 no clear beat, 1 steady
@@ -22,6 +23,9 @@ var _start := 0.0  # where the score begins that is being worked on
 var _origin := 0.0  # place of one beat in the track
 var _found := false
 var _misses := 0
+var _last := {}
+var _agreed := 0
+var _drums := false
 
 
 ## `heard` is the place in the track that is being heard; it may move in steps.
@@ -39,8 +43,10 @@ func advance(delta: float, heard: float, score: Score) -> void:
 		if to - from >= 300:
 			_next_job = 0.5
 			_start = score.start
-			var job := _analyse.bind(score.low.slice(from - score.first, to - score.first), from,
-				clampi(now - from, 0, to - from - 1), period * HOPS if _found else 0.0)
+			_drums = score.struck(time - 4.0, time + 4.0).filter(func(e: Vector3) -> bool:
+				return int(e.y) in [Score.KICK, Score.SNARE, Score.THUMP]).size() >= 4
+			var job := _analyse.bind(score.low.slice(from - score.first, to - score.first), score.snap.slice(from - score.first, to - score.first),
+				from, clampi(now - from, 0, to - from - 1), period * HOPS if _found else 0.0)
 			if threaded:
 				_task = WorkerThreadPool.add_task(job)
 			else:
@@ -65,12 +71,21 @@ func finish() -> void:
 func reset() -> void:
 	finish()
 	_found = false
+	_last = {}
+	_agreed = 0
 	_next_job = 0.0
 	confidence = 0.0
 
 
 func _apply() -> void:
-	var sure: float = _result.sure
+	# A rolling bass hides the beat among its strokes. But whoever finds the same tempo at the
+	# same place again and again is right, unless nothing is being struck at all.
+	var apart := 1.0
+	if _last:
+		apart = maxf(absf(_result.period / _last.period - 1.0) * 5.0, absf(wrapf((_result.beat - _last.beat) / _result.period, -0.5, 0.5)))
+	_agreed = mini(_agreed + 1, STEADY) if _drums and apart < 0.1 else 0
+	_last = _result
+	var sure := maxf(_result.sure, 0.6 * smoothstep(2.0, STEADY, _agreed))
 	confidence = lerpf(confidence, sure, 0.45)
 	if sure < 0.2:
 		return  # a breakdown: keep counting at the old tempo
@@ -102,9 +117,12 @@ static func attacks(power: PackedFloat32Array) -> PackedFloat32Array:
 
 ## Runs on a worker thread; touches nothing but its arguments and _result. `begin` is the hop
 ## of the first value, `now` the one that is being heard: there the grid has to fit best.
-func _analyse(power: PackedFloat32Array, begin: int, now: int, old: float) -> void:
+func _analyse(power: PackedFloat32Array, snap: PackedFloat32Array, begin: int, now: int, old: float) -> void:
 	var env := attacks(power)
+	var snares := attacks(snap)
 	var n := env.size()
+	for i in n:
+		env[i] += maxf(snares[i] - 0.7, 0.0) * 0.5
 	var x := PackedFloat32Array()
 	x.resize(n)
 	var mean := 0.0

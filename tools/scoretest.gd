@@ -157,7 +157,33 @@ func _soft() -> void:
 			_compare("Bassdrum ohne Snare", truth, got, 0.02)
 		else:
 			expect("ohne Takt nur die deutlichen: %d von %d" % [got.size(), truth.size()], got.size() >= 9 and got.size() < 16)
+	_trust(true)
+	_trust(false)
 	quit(mini(bad, 1))
+
+
+## A bass that rolls in sixteenths hides the beat, which has to be believed all the same. A pad
+## that merely quivers has none.
+func _trust(rolling: bool) -> void:
+	var score := Score.new()
+	score.begin()
+	var clock := BeatClock.new()
+	clock.threaded = false
+	for i in 3000:
+		var t := i / 100.0
+		if rolling:
+			score.low.append(0.02 + 0.5 * exp(-fmod(t, 0.12) * 25.0) + 0.3 * exp(-fmod(t, 0.48) * 25.0))
+			if i % 48 == 0:
+				score.events.append(Vector3(t, Score.KICK, 1.0))
+		else:
+			score.low.append(0.02 + 0.015 * sin(TAU * 20.0 * t))
+		score.snap.append(1e-6)
+	for i in 1200:
+		clock.advance(1.0 / 60.0, i / 60.0, score)
+	if rolling:
+		expect("rollender Bass: Takt %.0f/min (%.2f)" % [60.0 / clock.period, clock.confidence], absf(clock.period - 0.48) < 0.01 and clock.confidence > 0.5)
+	else:
+		expect("Fläche ohne Schlag: kein Takt (%.2f)" % clock.confidence, clock.confidence < 0.35)
 
 
 func _compare(what: String, truth: Array, got: Array[float], tolerance: float) -> void:
