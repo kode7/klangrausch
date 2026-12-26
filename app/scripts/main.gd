@@ -75,6 +75,7 @@ var _notice: Notice  # before the very first picture
 var desk: Desk  # in the window
 var mouse: MouseHand  # there too
 var _intro: Intro  # while the opening runs
+var twin: SideBySide  # a picture for each eye, in the window
 var _intro_held := true  # a button held since before does not skip it
 
 
@@ -163,6 +164,7 @@ func _ready() -> void:
 	else:
 		camera.position.y = HEIGHT
 		_place_ui()
+		_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "sbs", false) == true)
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(
 			func(_p: String, _g: bool) -> void: Audio.scan())
@@ -207,6 +209,25 @@ func _ready() -> void:
 ## Without a headset. Tests of the menu in space say no.
 func _at_desk() -> bool:
 	return xr == null and OS.get_name() != "Android"
+
+
+## For display glasses and 3D televisions, see side_by_side.gd.
+func _show_twin(on: bool) -> void:
+	if on == (twin != null):
+		return
+	if on:
+		twin = SideBySide.new(camera)
+		twin.depth = _cfg.get_value("fenster", "tiefe", 1.0)
+		add_child(twin)
+	else:
+		twin.queue_free()
+		twin = null
+	_last_look = -1.0
+
+
+## Whatever draws the visual at the moment.
+func _views() -> Array[Viewport]:
+	return [twin.eyes[0], twin.eyes[1]] if twin else [get_viewport()]
 
 
 ## Sound and picture are apart by another time in the headset than on a screen with loudspeakers.
@@ -1337,10 +1358,11 @@ func _refresh_rate() -> float:
 ## Fills the GPU: adds a million particles at a time while the frame budget allows.
 func _govern_desktop(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("a_quality", [1.6, 2.0, 2.4][visuals.level])
-	var vp := get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var sim := visuals.sim
-	var draw := RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	var draw := 0.0
+	for view in _views():
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+		draw += RenderingServer.viewport_get_measured_render_time_gpu(view.get_viewport_rid())
 	_gpu_ms = lerpf(_gpu_ms, draw + (sim.gpu_ms if sim else 0.0), 0.08)
 	_frame_ms = lerpf(_frame_ms, delta * 1000.0, 0.08)
 	# Gas has no edges to smooth: spend those milliseconds on particles instead.
@@ -1348,14 +1370,19 @@ func _govern_desktop(delta: float) -> void:
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
 	# What is meant for the many pixels of a headset looks jagged in a small window.
-	var few := maxf(sqrt(2560.0 * 1440.0 / (get_viewport().size.x * get_viewport().size.y + 1.0)), 1.0) if desk else 1.0
+	var pixels := 1.0
+	for view in _views():
+		pixels += view.get_visible_rect().size.x * view.get_visible_rect().size.y if view is SubViewport else float(get_window().size.x * get_window().size.y)
+	var few := maxf(sqrt(2560.0 * 1440.0 / pixels), 1.0) if desk else 1.0
 	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0)
 	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
-	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 or filter else Viewport.MSAA_4X
+	for view in _views():
+		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
+		view.msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 or filter else Viewport.MSAA_4X
 	if look != _last_look:
 		_last_look = look
-		get_viewport().scaling_3d_scale = look * (float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
+		for view in _views():
+			view.scaling_3d_scale = look * (float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta
 	if _govern_clock < 0.7:
