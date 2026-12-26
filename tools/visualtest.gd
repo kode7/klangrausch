@@ -51,6 +51,7 @@ func go() -> void:
 	light()
 	squeeze()
 	outlines()
+	sand()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
@@ -138,6 +139,48 @@ func outlines() -> void:
 		expect("Kantenglättung: %s" % id, host.edges() == wanted[id], host.edges())
 		v.free()
 	host._now = null
+
+
+## A drop as Audio tells it: the tension rises for so many seconds, then it falls, or it does not.
+func drop(seconds: float, falls: bool, frame: Callable) -> void:
+	for n in int(seconds / DT):
+		audio.tension = lerpf(audio.tension, pow(1.0 - (seconds - n * DT) / 8.0, 2.0), 1.0 - exp(-DT / 0.4))
+		audio.drop *= exp(-DT / 2.5)
+		frame.call()
+	audio.drop = 1.0 if falls else audio.drop
+	for n in int(1.0 / DT):
+		frame.call()
+		audio.tension *= exp(-DT / 0.15)
+		audio.drop *= exp(-DT / 2.5)
+	audio.tension = 0.0
+
+
+## Before a drop the sand lies still on a few lines, then it flies up and falls into another figure.
+func sand() -> void:
+	var sim: Node = load("res://modules/chladni-figuren/sim.gd").new()
+	var seen := {"air": 0.0, "leap": 0.0, "plain": -1}
+	var frame := func() -> void:
+		var hush: float = sim._hush
+		var air: float = sim._air
+		sim._follow_drop(DT)
+		sim._choose(true, DT)
+		sim._change = minf(sim._change + DT / sim._takes, 1.0)
+		if audio.tension > 0.5 and audio.drop < 0.5:
+			seen.plain = sim.figure
+		seen.air = maxf(seen.air, sim._air)
+		seen.leap = maxf(seen.leap, maxf(absf(sim._hush - hush), absf(sim._air - air)))
+	drop(8.0, false, frame)
+	expect("Chladni: ein abgesagter Drop wirbelt nichts auf und löst sich langsam", seen.air == 0.0 and sim._hush > 0.3, sim._hush)
+	drop(8.0, true, frame)
+	expect("Chladni: vor dem Drop eine Figur aus wenigen Linien", seen.plain in range(sim.PLAIN), seen.plain)
+	expect("Chladni: der Drop wirbelt den Sand in eine andere", seen.air > 0.9 and sim.figure != seen.plain, sim.figure)
+	drop(3.0, true, frame)
+	for n in int(3.0 / DT):
+		frame.call()
+	expect("Chladni: nach dem zweiten liegt er wieder", sim._air < 0.01, sim._air)
+	expect("Chladni: nichts davon springt", seen.leap < 0.15, seen.leap)
+	audio.drop = 0.0
+	sim.free()
 
 
 ## They close in soon, and come and go where the music turns a page.

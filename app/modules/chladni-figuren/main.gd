@@ -3,6 +3,7 @@ extends Visual
 
 
 func build() -> void:
+	peaks = true
 	whole = true
 	settles = 2.6
 	simulate(preload("sim.gd").new())
