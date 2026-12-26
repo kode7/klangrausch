@@ -497,37 +497,42 @@ func _test_pointer() -> void:
 func _test_notice() -> void:
 	_frozen = true
 	_place_ui()
-	var key := func(n: int) -> BaseButton: return _notice.find_children("*", "BaseButton", true, false)[n]
+	var key := func(n: int) -> Control: return _notice.sheet.find_children("*", "BaseButton", true, false)[n]
 	var spot := func(n: int) -> Vector3:
 		var at: Vector2 = (key.call(n) as Control).get_global_rect().get_center()
-		return _notice.global_transform * (Vector3(at.x - Notice.AREA.x * 0.5, Notice.AREA.y - at.y, 0) * Panel3D.METRES)
+		return _notice.pane.global_transform * (Vector3(at.x - Notice.AREA.x * 0.5, Notice.AREA.y - at.y, 0) * Panel3D.METRES)
 	var tell := func(what: String, good: bool) -> void: print("HINWEISTEST %s: %s" % ["ok" if good else "FEHLER", what])
-	_forewarn()
+	var shoot := func(name: String) -> void:
+		if OS.has_environment("SHOT_DIR"):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join(name + ".png"))
+	_forewarn(false)
 	await get_tree().create_timer(0.8).timeout
-	if OS.has_environment("SHOT_DIR"):
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("hinweis.png"))
+	await shoot.call("fenster")
 	_on_button("by_button")
 	tell.call("kein Menü, auch nicht auf Knopfdruck", _notice != null and not menu.visible and not ui_open)
-	for down: bool in [true, false]:
-		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_LEFT
-		e.pressed = down
-		e.position = camera.unproject_position(spot.call(1))
+	var there: Vector2 = key.call(1).get_global_transform_with_canvas() * (key.call(1).size * 0.5)
+	for step in 3:  # there, down, up
+		var e: InputEventMouse = InputEventMouseButton.new() if step > 0 else InputEventMouseMotion.new()
+		if step > 0:
+			(e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+			(e as InputEventMouseButton).pressed = step == 1
+		e.position = there
 		Input.parse_input_event(e)
-	await get_tree().create_timer(0.5).timeout
-	tell.call("Maus auf „Lieber ruhig“", _notice == null and not dots[1].visible and Visual.gentle and _cfg.get_value("fahrt", "ruhig") and _cfg.get_value("hinweis", "gelesen"))
+		await get_tree().create_timer(0.1).timeout
+	tell.call("Maus auf „Lieber ruhig“", _notice == null and Visual.gentle and _cfg.get_value("fahrt", "ruhig") and _cfg.get_value("hinweis", "gelesen"))
 	set_process(false)  # from here on the hands are made up
-	_forewarn()
+	_forewarn(true)
 	await get_tree().create_timer(0.3).timeout
+	await shoot.call("brille")
 	var eye := camera.global_position
 	var at: Vector3 = spot.call(0)
 	for frame in 20:
 		if _notice:
 			_point_with([{"active": false, "pressed": false}, {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": frame > 5 and frame < 12}] as Array[Dictionary])
 		await get_tree().process_frame
-	tell.call("Strahl auf „Los“", _notice == null and not Visual.gentle)
-	_forewarn()
+	tell.call("Strahl auf „Los“", _notice == null and not dots[1].visible and not Visual.gentle)
+	_forewarn(true)
 	await get_tree().create_timer(0.3).timeout
 	at = spot.call(1)
 	var out := _notice.global_basis.z.normalized()
@@ -535,18 +540,18 @@ func _test_notice() -> void:
 	for frame in 30:  # a finger comes from the front, touches and leaves again
 		if _notice:
 			var tip := at + out * absf(frame - 15.0) * 0.004
-			was = _notice.poke(tip, was)
+			was = _notice.pane.poke(tip, was)
 			_point_with([{"active": false, "pressed": false}, {"active": was > 0, "from": tip + out * 0.1, "dir": -out, "pressed": was == 2, "touch": true}] as Array[Dictionary])
 		await get_tree().process_frame
 	tell.call("Fingerspitze auf „Lieber ruhig“", _notice == null and Visual.gentle)
-	_forewarn()
+	_forewarn(true)
 	await get_tree().process_frame
-	var there := camera.global_transform
-	var turned := there.rotated_local(Vector3.UP, 1.5)
-	var still := _notice.lost(there, false, 5.0)
+	var here := camera.global_transform
+	var turned := here.rotated_local(Vector3.UP, 1.5)
+	var still := _notice.lost(here, false, 5.0)
 	var glance := _notice.lost(turned, false, 0.5)
 	tell.call("kommt nach, wenn man wegsieht oder die Hände wechselt", not still and not glance and _notice.lost(turned, false, 0.6)
-		and not _notice.lost(there, false, 0.1) and _notice.lost(there, true, 0.1))
+		and not _notice.lost(here, false, 0.1) and _notice.lost(here, true, 0.1))
 	get_tree().quit()
 
 

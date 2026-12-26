@@ -254,12 +254,13 @@ func _note_genre() -> void:
 		_keep("musik", "genre", Audius.SHELVES[_genre][0])
 
 
-func _forewarn() -> void:
+func _forewarn(worn := xr != null) -> void:
 	_put_menu_away()
-	_notice = Notice.new(xr != null)
+	_notice = Notice.new(worn)
 	_notice.touched.connect(menu.touched.emit)
 	ui_root.add_child(_notice)
 	var calm: bool = await _notice.answered
+	await get_tree().process_frame  # until the pointer is done with it
 	menu.gentle_set.emit(calm)
 	_keep("hinweis", "gelesen", true)
 	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
@@ -889,7 +890,7 @@ func _grip_pull(i: int) -> float:
 
 
 func _pointers() -> void:
-	var open := ui_open or _notice != null
+	var open := ui_open or (_notice and _notice.pane)
 	var states: Array[Dictionary] = []
 	for i in 2:
 		var c := hands[i]
@@ -909,11 +910,11 @@ func _pointers() -> void:
 				if _poke[1 - i] < 2:
 					_lead = i
 				break
-	if xr == null and open and _mouse.x >= 0.0:
+	if xr == null and ui_open and _mouse.x >= 0.0:
 		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
 			"pressed": _mouse_down or _mouse_press > 0, "touch": false}
 		_mouse_press = maxi(_mouse_press - 1, 0)
-		if _wheel != 0 and not _notice:
+		if _wheel != 0:
 			menu.leaf.wheel(-24.0 * signi(_wheel))
 			_wheel -= signi(_wheel)
 	_point_with(states)
@@ -961,7 +962,7 @@ func _point_with(states: Array[Dictionary]) -> void:
 
 
 func _panes() -> Array:
-	return [_notice] if _notice else menu.targets()
+	return [_notice.pane] if _notice and _notice.pane else menu.targets()
 
 
 func _draw_ray(i: int, h: Dictionary, hit: float) -> void:
