@@ -17,6 +17,7 @@ var _wave := 0.0
 var _shocks := [9.0, 9.0, 9.0, 9.0]
 var _powers := [0.0, 0.0, 0.0, 0.0]
 var fills := 1.0  # the more of the view it fills, the weaker its waves and the slower its light, or it would flash
+var groove := 0.0  # how far the arms have unwound for a dancer
 var _turn := [0, 0]
 var _last := [0.0, 0.0]
 var _fallen := 0.0
@@ -48,6 +49,7 @@ func _pack(dt: float) -> PackedByteArray:
 	# Music sets the pace of the whole system.
 	var step := dt * (0.55 + 1.1 * Audio.energy + 0.5 * Audio.tension) * lerpf(1.0, Audio.surge, 0.5)
 	_wave += step * PATTERN
+	_mat.set_shader_parameter("groove", groove)
 	var r2 := _b_pos.length_squared()
 	_b_vel -= _b_pos * step * (GM_A * pow(r2 + SOFT, -1.5) + V_A * V_A / (r2 + 0.16))
 	_b_pos += _b_vel * step
@@ -64,11 +66,12 @@ func _pack(dt: float) -> PackedByteArray:
 		_last[kind] = now
 	_fallen = Audio.drop
 	var f := PackedFloat32Array([step, _time, Audio.beat, Audio.energy,
-		Audio.bass, Audio.mid, Audio.treb, _frame, _wave, 0.8 * pow(fills, -2.0), pow(fills, -3.0), 0,
+		Audio.bass, Audio.mid, Audio.treb, _frame, _wave, 0.8 * pow(fills, -2.0), pow(fills, -3.0), groove,
 		_b_pos.x, _b_pos.y, _b_pos.z, 0, _b_vel.x, _b_vel.y, _b_vel.z, 0])
 	for i in 4:
 		_shocks[i] += dt
 		f.append_array([_shocks[i] * 2.4, _powers[i] * 0.85 * pow(fills, -2.5) * exp(-_shocks[i] * 1.5), i / 2, 0])
 	f.append_array(Audio.bands)
-	f.append_array(_pack_hands(1.8, 0.9, 1.6))
+	# Hands that dance only stroke the stars, or there would soon be no arms left.
+	f.append_array(_pack_hands(lerpf(1.8, 0.4, groove), lerpf(0.9, 0.2, groove), 1.6))
 	return f.to_byte_array()

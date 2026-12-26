@@ -14,10 +14,10 @@ func expect(what: String, good: bool, seen: Variant = null) -> void:
 	bad += int(not good)
 
 
-func made(id: String) -> Node3D:
+func made(id: String, rich := true) -> Node3D:
 	var v: Node3D = load("res://modules/%s/main.gd" % id).new()
 	v.host = host
-	v.rich = true
+	v.rich = rich
 	host._now = v
 	root.add_child(v)
 	v.build()
@@ -53,6 +53,7 @@ func go() -> void:
 	outlines()
 	sand()
 	jellies()
+	arms()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
@@ -242,6 +243,23 @@ func jellies() -> void:
 			strokes in range(4, 9) if dances else strokes == 0, "%d mal in 10 s" % strokes)
 	Body.groove = 0.0
 	audio.energy = 0.0
+	v.free()
+
+
+## The galaxy opens its arms for a dancer, over seconds, and closes them as slowly.
+func arms() -> void:
+	var v := made("partikelgalaxie", false)
+	play(v, 5.0)
+	var still := uniform(v, "groove")
+	Body.groove = 1.0
+	play(v, 1.0)
+	var soon := uniform(v, "groove")
+	play(v, 9.0)
+	var open := uniform(v, "groove")
+	Body.groove = 0.0
+	play(v, 1.0)
+	expect("Partikelgalaxie: die Arme öffnen sich langsam und nur für Tänzer",
+		still == 0.0 and soon < 0.35 and open > 0.9 and uniform(v, "groove") > 0.6, "%.2f, %.2f" % [soon, open])
 	v.free()
 
 

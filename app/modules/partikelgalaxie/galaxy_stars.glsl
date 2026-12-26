@@ -4,7 +4,7 @@ layout(local_size_x = 64, local_size_y = 4) in;
 layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 a;      // dt, time, beat, energy
 	vec4 b;      // bass, mid, treble, frame
-	vec4 c;      // spiral wave angle, light of the shocks, how quickly stars change their light
+	vec4 c;      // spiral wave angle, light of the shocks, how quickly stars change their light, dancing
 	vec4 bp;     // companion position
 	vec4 bv;     // companion velocity
 	vec4 sh[4];  // shock radius, strength, 1 if it comes from the companion
@@ -38,7 +38,7 @@ vec3 pull(vec3 d, float gm, float v2, float reach) {
 	return -d * (gm * pow(r2 + 0.05, -1.5) + v2 / (r2 + 0.16) * exp(-r2 / reach));
 }
 vec3 field(vec3 p) { return pull(p, GMA, VA2, 400.0) + pull(p - u.bp.xyz, GMB, VB2, 6.0); }
-float swirl(vec3 p) { return 2.0 * (atan(p.z, p.x) + 3.0 * log(max(length(p.xz), 0.08)) - u.c.x); }
+float swirl(vec3 p) { return 2.0 * (atan(p.z, p.x) + mix(3.0, 1.6, u.c.w) * log(max(length(p.xz), 0.08)) - u.c.x); }
 float band(float x) { int i = clamp(int(x * 60.0), 0, 63); return u.band[i / 4][i % 4]; }
 
 void main() {
