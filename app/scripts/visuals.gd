@@ -242,12 +242,12 @@ func _process(delta: float) -> void:
 		worst_ms = maxf(worst_ms, delta * 1000.0)
 		if _lands > 0.0 and _next < 0:
 			_mix = minf(_mix + (1.0 - _mix) * delta / _lands, 1.0)
-			_lands -= delta
 		else:  # pushed on by each beat; hurried when the next is waiting
 			var time := blend_time() / (3.0 if _next >= 0 else 1.0)
 			_mix = minf(_mix + minf(delta, 0.05) / time * lerpf(1.0, Audio.surge, 0.6), 1.0)
 		if not blending():
 			_finish()
+	_lands = maxf(_lands - delta, 0.0)
 	var rs := RenderingServer
 	rs.global_shader_parameter_set("a_mix", _mix)
 	rs.global_shader_parameter_set("a_centre", global_position)
