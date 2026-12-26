@@ -264,6 +264,8 @@ func _heard(from_net: bool) -> void:
 	var before := [0.0, 0.0, 0.0]
 	var got: Array = [[] as Array[float], [] as Array[float], [] as Array[float]]
 	var said := {}
+	var tops: Array[float] = []  # how high the beat jumps
+	var beat := 0.0
 	var began := -1.0
 	var known := INF
 	var slowest := 0.0
@@ -285,6 +287,9 @@ func _heard(from_net: bool) -> void:
 			if values[k] > before[k] + 0.2:
 				got[k].append(wall)
 			before[k] = values[k]
+		if audio.beat > beat:
+			tops.append(audio.beat)
+		beat = audio.beat
 		if now > 2.0 and now < 3.0:
 			known = minf(known, audio.score.until - now)
 		for t: float in [7.0, 12.0, 15.8, 16.4, 23.0]:
@@ -296,6 +301,7 @@ func _heard(from_net: bool) -> void:
 			list[i] = _place(places, list[i])
 	var name := "Netz" if from_net else "Datei"
 	expect("%s: Ton nach %.2f s, %.1f s vorausgehört, längstes Bild %.0f ms" % [name, began, known, slowest], began < 1.5 and (known > 10.0 or not from_net))
+	expect("%d Schläge, im Bild des Schlags genau %.2f" % [tops.size(), tops.min()], tops.size() > 20 and tops.min() == 1.0)
 	var kinds := [["Bassdrum", kicks], ["Snare", snares], ["Hi-Hat", hats]]
 	for k in 3:
 		if from_net:

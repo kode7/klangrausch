@@ -25,9 +25,9 @@ void vertex() {
 	float wave = smoothstep(0.1, 1.0, one) * 0.75 + smoothstep(0.35, 1.0, two) * 0.6;
 	// Single plates answer to their own part of the spectrum.
 	float note = spec(0.05 + own * 0.85);
-	lift = wave * (0.55 + 0.9 * a_calm) + note * note * 0.55 + a_beat * 0.14 * (0.4 + wave);
+	lift = wave * (0.55 + 0.9 * a_calm) + note * note * 0.55 + a_beat * 0.13 * (0.4 + wave);
 	hand = lit_by_hand(normalize(middle), 14.0);
-	lift += five * (0.25 * a_calm + 0.25 * a_beat);  // the pentagons move with the kick
+	lift += five * (0.25 * a_calm + 0.23 * a_beat);  // the pentagons move with the kick
 	lift += hand * 0.9;  // a plate comes towards the hand that points at it
 	vec3 p = grab * VERTEX * (part > 2.5 ? 1.0 : 1.0 - lift * 1.15 / 9.0);
 	at = p;

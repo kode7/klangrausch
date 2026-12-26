@@ -347,6 +347,7 @@ func _process(delta: float) -> void:
 	_count(delta)
 	_look_ahead(delta, target)
 	_turn_pages(delta)
+	beat *= exp(-delta * 4.5)
 	var due := rise > maxf(0.05, _rise_avg * 1.6)
 	if clock.confidence > 0.35:  # counting along beats waiting for the kick
 		due = floori(clock.position) != _ticks
@@ -357,7 +358,6 @@ func _process(delta: float) -> void:
 		_cooldown = 0.26
 	_low_slow = lerpf(_low_slow, low, 1.0 - exp(-delta * 10.0))
 	_rise_avg = lerpf(_rise_avg, rise, 1.0 - exp(-delta * 1.5))
-	beat *= exp(-delta * 4.5)
 	# Integrated speed: louder music runs faster without ever jumping.
 	phase = fmod(phase + delta * (0.25 + energy * 1.6) * surge, 3600.0)
 	_publish(delta)

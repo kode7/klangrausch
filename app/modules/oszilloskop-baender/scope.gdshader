@@ -22,7 +22,7 @@ void vertex() {
 	float w = (swing(a, k) + 0.10 * wav(abs(g.x * 2.0 - 1.0))) * (1.0 - k * 0.5);
 	float s = mix(spec(k * 0.9), spec_calm(k * 0.9), 0.65);
 	// A torus knot swollen by the waveform, one shell per band.
-	float r = 2.4 + k * 1.5 + 0.55 * cos(a * 3.0 + a_phase * 0.5 + k * 2.5) + w * 0.7 + 0.07 * a_beat;
+	float r = 2.4 + k * 1.5 + 0.55 * cos(a * 3.0 + a_phase * 0.5 + k * 2.5) + w * 0.7 + 0.065 * a_beat;
 	VERTEX = vec3(cos(a * 2.0) * r, sin(a * 3.0 + a_phase * 0.4 + k * 2.0) * (1.0 + s * 1.3) + w * 0.5, sin(a * 2.0) * r);
 	VERTEX.y += side * (0.010 + 0.045 * s) * 28.0 / N;
 	VERTEX.xz = rot(a_phase * 0.10 + k * 0.5) * VERTEX.xz;
