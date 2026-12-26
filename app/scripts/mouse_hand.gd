@@ -14,7 +14,7 @@ signal did(what: String)  # one of the words in Desk.HINTS
 const FAR := 0.9  # metres to the hand
 const FAR_BOTH := 0.55
 const NOTCH := 0.12  # metres to one step of the wheel
-const LEAN := Vector2(0.22, 0.14)
+const LEAN := Vector2(0.12, 0.08)  # metres. More, or faster, and the threads of Fadenspiel flash
 const STILL := 3.0  # seconds without moving until the hand is taken down
 const SLIP := 8.0  # pixels: a press that moves farther is no click
 
@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 		pulled.emit(part)
 	var room := get_viewport().get_visible_rect().size
 	var side := ((_at / room - Vector2.ONE * 0.5) * 2.0).clampf(-1.0, 1.0) if _here or busy() else Vector2.ZERO
-	camera.position = camera.position.lerp(Vector3(side.x * LEAN.x, height - side.y * LEAN.y, 0), 1.0 - exp(-delta * (2.5 if _here else 0.8)))
+	camera.position = camera.position.lerp(Vector3(side.x * LEAN.x, height - side.y * LEAN.y, 0), 1.0 - exp(-delta))
 	camera.rotation = Vector3(_turn.y, _turn.x, 0)
 	for i in 2:
 		hands[i].global_transform = _pose(i, room)
