@@ -9,6 +9,7 @@ var _thrown: Array[Dictionary] = []  # balls from the hands
 var _dent := PackedVector3Array()  # how far each ball of the cluster is knocked away
 var _dent_v := PackedVector3Array()
 var _swell := 0.0
+var _wide := 0.84  # from the middle to each ball; louder music drives them apart
 
 
 func build() -> void:
@@ -28,15 +29,20 @@ func step(delta: float) -> void:
 	_dent_v.resize(8)
 	var dt := minf(delta, 0.03)
 	_swell *= exp(-dt * 3.0)
+	_wide = lerpf(_wide, 0.84 + 0.22 * Audio.energy, 1.0 - exp(-dt / 0.8))
 	var t := Audio.phase * 0.6
+	var turn := Basis.from_euler(Vector3(t * 0.23, t * 0.35, 0))
 	for i in 8:
 		var f := float(i)
 		_dent_v[i] = (_dent_v[i] - _dent[i] * 32.0 * dt) * exp(-dt * 2.4)
 		_dent[i] += _dent_v[i] * dt
-		var p := Vector3(sin(t * (0.7 + f * 0.09) + f * 2.4), sin(t * (0.9 - f * 0.05) + f * 1.7),
-			cos(t * (0.6 + f * 0.07) + f * 3.1)) * 0.68 + _dent[i]
+		# Each has a corner of a turning cube to itself and strays from it just far enough to
+		# touch a neighbour now and then.
+		var home := Vector3(1 - 2 * (i & 1), 1 - (i & 2), 1 - (i & 4) / 2) / sqrt(3.0) * _wide
+		var p := turn * home + Vector3(sin(t * (0.7 + f * 0.09) + f * 2.4), sin(t * (0.9 - f * 0.05) + f * 1.7),
+			cos(t * (0.6 + f * 0.07) + f * 3.1)) * 0.33 + _dent[i]
 		var s := Audio.bands[4 + i * 6]
-		_balls[i] = Vector4(p.x, p.y, p.z, 0.20 + 0.20 * s + 0.07 * Audio.beat + 0.07 * _swell)
+		_balls[i] = Vector4(p.x, p.y, p.z, 0.21 + 0.13 * s + 0.07 * Audio.beat + 0.07 * _swell)
 	_hand_balls(dt)
 	for i in _thrown.size():
 		var at: Vector3 = (_thrown[i].at as Vector3) * grab

@@ -34,6 +34,12 @@ vec3 studio(vec3 d) {
 	}
 	return c;
 }
+// A pulled trigger holds a soft lamp between the listener and the cluster. `p` as seen from the listener.
+float lamp_light(vec3 p, vec3 n, vec4 lamp) {
+	vec3 l = lamp.xyz * 1.3 - p;
+	float d = dot(l, l);
+	return lamp.w * max(0.35 + 0.65 * dot(n, l) / sqrt(d), 0.0) / (1.0 + 2.0 * d);
+}
 void fragment() {
 	if (gone(WHERE)) discard;
 	vec3 rd = normalize(vp - ro);
@@ -43,11 +49,11 @@ void fragment() {
 		vec2 s = sphere_hit(ro - balls[i].xyz, rd, max(balls[i].w, 0.0) + 0.5);
 		if (s.y > 0.0) h = vec2(min(h.x, s.x), max(h.y, s.y));
 	}
-	if (h.y < 0.0) discard;
+	bool near = h.y >= 0.0;
 	float t = h.x, d = 1.0, glow = 0.0;
 	bool hit = false;
 	int steps = int(a_quality > 1.5 ? 80.0 * fineness() : mix(16.0, 36.0, a_quality));
-	for (int i = 0; i < steps; i++) {
+	for (int i = 0; near && i < steps; i++) {
 		d = map(ro + rd * t);
 		glow += exp(-max(d, 0.0) * 9.0);
 		if (d < 0.004) { hit = true; break; }
@@ -55,23 +61,23 @@ void fragment() {
 		if (t > h.y) break;
 	}
 	vec3 c = pal(a_phase * 0.05 + 0.6) * glow * 0.012 * (0.3 + a_bass);
+	mat3 turn = mat3(MODEL_MATRIX);  // the studio stays where it is when the cluster is turned
+	vec3 p = ro + rd * t, n = vec3(0.0);
 	if (hit) {
-		vec3 p = ro + rd * t;
 		vec2 e = vec2(0.012, -0.012);
-		vec3 n = normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx)
+		n = normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx)
 			+ e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
 		vec3 rf = reflect(rd, n);
 		float fr = pow(max(1.0 - max(dot(-rd, n), 0.0), 0.0), 3.0);
-		float bandv = sin(rf.y * 7.0 + a_phase) * sin(rf.x * 5.0 - a_phase * 0.7);
 		c = pal(n.y * 0.25 + p.x * 0.18 + a_phase * 0.05) * (0.14 + 0.35 * max(n.y * 0.6 + 0.4, 0.0));
-		c += pal(rf.x * 0.3 + a_phase * 0.07 + 0.3) * smoothstep(0.25, 0.9, bandv) * (0.35 + 0.4 * a_mid);
+		if (!rays) c += studio(turn * rf) * mix(0.55, 1.6, fr) * (0.75 + 0.4 * a_mid);
 		c += pal(a_phase * 0.06 + 0.55) * fr * (0.6 + 0.5 * a_treb);
 		c += vec3(pow(max(dot(rf, normalize(vec3(0.4, 0.8, 0.45))), 0.0), 40.0)) * 0.7;
 	}
 	if (hit && rays) {
 		// Real mirror images: the ray bounces between the balls until it finds the open.
 		c *= 0.22;
-		vec3 o = ro + rd * t, dir = rd, left = vec3(1.0);
+		vec3 o = p, dir = rd, left = vec3(1.0);
 		for (int b = 0; b < bounces; b++) {
 			vec3 n = slope(o);
 			float edge = pow(1.0 - clamp(-dot(dir, n), 0.0, 1.0), 4.0);
@@ -86,10 +92,24 @@ void fragment() {
 				far += gap;
 				if (far > 3.4) break;
 			}
-			if (!again) { c += left * studio(dir); left = vec3(0.0); break; }
+			if (!again) { c += left * studio(turn * dir); left = vec3(0.0); break; }
 			o += dir * far;
 		}
 		c += left * vec3(0.03, 0.02, 0.06);
+	}
+	if (!hit) {
+		// The same room behind them, very dark: a floor below and lamps above.
+		vec3 from = (MODEL_MATRIX * vec4(ro, 1.0)).xyz - MODEL_MATRIX[3].xyz, way = turn * rd;
+		float high = way.y < 0.0 ? 1.7 : 3.0;
+		vec2 spot = from.xz + way.xz * max(high - sign(way.y) * from.y, 0.1) / max(abs(way.y), 0.001);
+		vec3 room = studio(normalize(vec3(spot.x, sign(way.y) * high, spot.y)));
+		c += room / (1.0 + 2.0 * room) * 0.6;
+	}
+	if (hit) {
+		p = (MODEL_MATRIX * vec4(p, 1.0)).xyz - a_centre;
+		n = turn * n;
+		c += (c * 0.7 + pal(a_phase * 0.07 + 0.3) * 0.4) * lamp_light(p, n, a_lamp0);
+		c += (c * 0.7 + pal(a_phase * 0.07 + 0.75) * 0.4) * lamp_light(p, n, a_lamp1);
 	}
 	ALBEDO = display(c * share_of(WHERE, glowing(c)));
 }
