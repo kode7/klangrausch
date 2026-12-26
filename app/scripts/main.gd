@@ -3,7 +3,6 @@ extends Node3D
 ## Wires headset, controllers, menu and visuals together.
 ## Desktop: arrows switch visuals, M toggles the menu, space pauses.
 
-const AUTO_SECONDS := 45.0
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
 const CONFIG := "user://klangrausch.cfg"
@@ -27,8 +26,9 @@ var _frozen := false  # tests leave the settings alone
 var _auto := true
 var _auto_clock := 0.0
 var _line: Array[int] = []  # the visuals that take turns, in their order
-var _line_at := 0  # where in the order the current one is, or was
-var _order: Array[int] = []  # the line as it is travelled: as it lies, or mixed
+var tour := Tour.new()
+var director := Director.new()
+var last := LastTime.new()
 var playlists := Playlists.new()
 var _picks := 0  # how often somebody chose music
 var _heard := ""  # what plays, to notice the next track
@@ -67,6 +67,7 @@ var _held_last := Transform3D()
 var _steered := 0
 var _since_grab := 9.0  # seconds since a grip last held something
 var _quit_asked := 0
+var _curtain: Curtain  # while it falls
 var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
 var _mouse_down := false
 var _mouse_press := 0  # frames a quick click still lasts
@@ -76,10 +77,6 @@ var _intro_held := true  # a button held since before does not skip it
 
 
 func _ready() -> void:
-	if OnWindows.restarted():
-		set_process(false)
-		get_tree().quit()
-		return
 	add_child(origin)
 	origin.add_child(camera)
 	camera.near = 0.05
@@ -102,13 +99,21 @@ func _ready() -> void:
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
 	add_child(radio)
 	add_child(audius)
-	_cfg.load(CONFIG)
+	add_child(last)
+	if _cfg.load(CONFIG) != OK:
+		_cfg.set_value("musik", "genre", "Trance")  # for somebody new rather this than the charts
+	last.read(_cfg)
+	Audio.volume = last.volume
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
 	playlists.read(_cfg, visuals.ids, visuals.names)
+	director.pace = _cfg.get_value("visuals", "dauer", director.pace)
+	menu.pace = director.pace
+	tour.mood = func(i: int) -> String: return str(visuals.modules.info(visuals.ids[i]).get("mood", ""))
+	tour.gone = func(i: int) -> bool: return Modules.expired(visuals.modules.info(visuals.ids[i]))
 	_line = playlists.line(visuals.ids)
-	_mix()
-	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
+	tour.lay(_line, playlists.now.shuffle)
+	_genre = maxi(Playlists.genre(last.genre if last.track != "" and last.genre != "" else _cfg.get_value("musik", "genre", "")), 0)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
 	_glows.knows = _cfg.get_value("gesten", "gekonnt", false) == true
@@ -144,8 +149,8 @@ func _ready() -> void:
 		if OS.has_environment("KR_STATS"):
 			_hand_log = HandLog.new()
 		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
-			if xr.has_signal(event):
-				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
+			if xr.has_signal(event):  # the first one also comes when the headset is taken off
+				xr.connect(event, (_log_event if event == "session_stopping" else _quit.bind(true)).bind("SteamVR meldet " + event))
 	else:
 		xr = null
 		camera.position.y = HEIGHT
@@ -156,15 +161,20 @@ func _ready() -> void:
 		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
+	get_tree().auto_accept_quit = not shots.is_empty()  # see _notification
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
+		last.look_up()
 	if shots.is_empty():
 		OnWindows.register()
 		if not xr and OS.get_name() != "Android":
 			_miss_headset()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
-		_first_visual()
+		if shots.is_empty():
+			_last_visual()
+		else:
+			_first_visual()
 	if _run_test(shots):
 		pass
 	elif opening:
@@ -193,8 +203,14 @@ func _miss_headset() -> void:
 	get_tree().create_timer(20.0).timeout.connect(layer.queue_free)
 
 
+## The opening hands over to this one, whatever was on before.
 func _first_visual() -> void:
 	visuals.show_visual(maxi(visuals.ids.find("supernova"), 0))
+
+
+func _last_visual() -> void:
+	var i := visuals.ids.find(last.visual)
+	visuals.show_visual(i if i >= 0 and not tour.gone.call(i) else tour.first())
 
 
 ## What the playlist wants to hear. Without a wish, or without a track, it is the genre chosen last.
@@ -209,30 +225,37 @@ func _ask_music() -> void:
 
 
 ## Plays what _ask_music asked for, once it is here. False if nothing came, true too if somebody
-## was quicker and chose or looked for something else.
-func _play_asked() -> bool:
+## was quicker and chose or looked for something else. `again`: first the track of last time.
+func _play_asked(again := false) -> bool:
 	var p := playlists.now
 	var picks := _picks
 	var shelf := audius.shelf
 	var until := Time.get_ticks_msec() + 8000
-	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+	while (audius.note == "Lädt …" or (again and last.asking)) and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 	if _picks != picks or audius.shelf != shelf or not is_same(p, playlists.now):
 		return true
+	var known := last.find_in(audius.list) if again else -1
 	if audius.list.is_empty():
 		return false
 	var mixed: bool = p.shuffle or shelf != Audius.KEPT
 	radio.leave()
-	audius.play(randi() % audius.list.size() if mixed else 0, mixed)
+	audius.play(known if known >= 0 else randi() % audius.list.size() if mixed else 0, mixed)
+	last.genre = Audius.SHELVES[shelf][0] if shelf >= 0 else ""
+	if known >= 0 and last.place > 0.0:
+		Audio.seek(last.place)
 	_heard = audius.current.id  # this one belongs to the visual that is on
 	return true
 
 
-## Without the net or ffmpeg the built-in track.
+## What was on last time. Without the net or ffmpeg the built-in track.
 func _first_music() -> void:
 	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
 		return  # somebody was quicker
-	if not Audius.available() or not await _play_asked():
+	var station := Radio.STATIONS.find_custom(func(s: Array) -> bool: return s[0] == last.station)
+	if station >= 0 and Radio.available():
+		_pick({"radio": station})
+	elif not Audius.available() or not await _play_asked(true):
 		Audio.play_index(0)
 
 
@@ -386,6 +409,10 @@ func _wire_menu() -> void:
 		_auto = on
 		_auto_clock = 0.0
 		_keep("visuals", "auto", on))
+	menu.pace_set.connect(func(seconds: float) -> void:
+		director.pace = seconds
+		menu.pace = seconds
+		_keep("visuals", "dauer", seconds))
 	# The headset's sound arrives later or earlier than its picture, and only the listener can tell.
 	menu.level_set.connect(func(i: int) -> void:
 		visuals.level = i
@@ -417,10 +444,16 @@ func _keep(section: String, key: String, value: Variant) -> void:
 		_cfg.save(CONFIG)
 
 
+func _keep_last() -> void:
+	last.write(_cfg)
+	if not _frozen:
+		_cfg.save(CONFIG)
+
+
 func _lay_line(line: Array[int]) -> void:
 	_line = line
 	playlists.lay(line, visuals.ids)
-	_mix()
+	tour.lay(_line, playlists.now.shuffle)
 	_keep_lists()
 
 
@@ -430,20 +463,10 @@ func _keep_lists() -> void:
 		_cfg.save(CONFIG)
 
 
-## The order for the next round. The one that is on comes first, so that nothing is seen twice in a row.
-func _mix() -> void:
-	_order = _line.duplicate()
-	if playlists.now.shuffle:
-		_order.shuffle()
-		if visuals.shown() in _order:
-			_order.erase(visuals.shown())
-			_order.push_front(visuals.shown())
-
-
 ## The playlist is another one, but nothing on stage changes yet.
 func _take_list() -> void:
 	_line = playlists.line(visuals.ids)
-	_mix()
+	tour.lay(_line, playlists.now.shuffle)
 	_keep_lists()
 	_inform()
 
@@ -452,12 +475,7 @@ func _take_list() -> void:
 func _start_list(i: int) -> void:
 	playlists.at = i
 	_take_list()
-	if playlists.now.shuffle:
-		_order.shuffle()
-	for goal in _order:
-		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
-			_show_now(goal)
-			break
+	_show_now(tour.first())
 	_start_music()
 
 
@@ -475,7 +493,7 @@ func _set_list(key: String, value: Variant) -> void:
 	playlists.now[key] = value
 	_keep_lists()
 	if key == "shuffle":
-		_mix()
+		tour.lay(_line, value)
 	elif key == "music" and not same:
 		_start_music()
 
@@ -489,8 +507,6 @@ func _keep_track(id: String) -> void:
 func _show_now(i: int) -> void:
 	_auto_clock = 0.0
 	_next_track = false
-	if i not in _order and visuals.shown() in _order:
-		_line_at += 1  # a detour: afterwards it goes on with the next station
 	visuals.show_visual(i)
 
 
@@ -518,33 +534,35 @@ func _view(m: Dictionary) -> void:
 		menu.fold_up()
 
 
-## On to the next visual of the line, or back. Modules that ran out are left out.
-func _travel(by: int) -> void:
-	var at := _order.find(visuals.shown())
-	if at < 0:
-		at = _line_at - (1 if by > 0 else 0)
-	if playlists.now.shuffle and at + by >= _order.size():
-		_mix()  # another round, in another order
-		at = _order.find(visuals.shown())
-	var goal := _order[posmod(at + by, _order.size())]
-	for more in _order.size():
-		if not Modules.expired(visuals.modules.info(visuals.ids[goal])):
-			break
-		goal = _order[posmod(at + by * (more + 2), _order.size())]
+## On to the next visual of the line, or back. `lands`: see Visuals.show_visual.
+func _travel(by: int, lands := 0.0) -> void:
+	tour.arrive(visuals.shown())
+	var goal := tour.step(by, Director.sound())
 	_auto_clock = 0.0
 	_next_track = false
 	if goal != visuals.shown():
-		visuals.show_visual(goal)
+		visuals.show_visual(goal, lands)
 
 
-## Whether it is time for the next visual. A story is told to its end, and only once.
-func _time_is_up() -> bool:
+## Whether the next visual is wanted. A story is told to its end, and only once.
+func _wish() -> Director.Wish:
 	var ended: Variant = visuals.ended()
 	if ended != null:
-		return ended
+		return Director.Wish.SOON if ended else Director.Wish.NONE
 	if playlists.now.by_track and _heard != "":  # a station without titles goes by the clock
-		return _next_track
-	return _auto_clock > AUTO_SECONDS
+		return Director.Wish.NOW if _next_track else Director.Wish.NONE
+	return director.wish(_auto_clock)
+
+
+## The visuals rest while the music does.
+func _direct(delta: float) -> void:
+	_listen_for_next()
+	if not Audio.sounding() and Audio.source != Audio.Source.SYNTH:
+		return
+	_auto_clock += delta
+	if director.due(visuals, _wish(), delta) and _auto:
+		_log_event("Weiter: " + director.why)
+		_travel(1, director.lands)
 
 
 ## Notices when another track begins.
@@ -565,7 +583,7 @@ func _listen_for_next() -> void:
 func _inform() -> void:
 	menu.shown = visuals.shown()
 	menu.line = _line
-	_line_at = _order.find(menu.shown) if menu.shown in _order else _line_at
+	tour.arrive(menu.shown)
 	menu.auto = _auto
 	menu.radio = radio.current
 	menu.track = Audio.current
@@ -588,6 +606,7 @@ func _pick(what: Dictionary) -> void:
 	if what.has("audius"):
 		radio.leave()
 		audius.play(what.audius)
+		last.genre = Audius.SHELVES[audius.shelf][0] if audius.shelf >= 0 else last.genre
 	elif what.has("radio"):
 		audius.leave()
 		radio.play(what.radio)
@@ -664,8 +683,12 @@ func _on_button(action: String, hand := 0) -> void:
 		"ax_button": _toggle_play()
 
 
-## The first press only arms the button; a double click does not count as two.
+## The first press only arms the button; a double click does not count as two. While the curtain
+## falls, one more does not wait for it.
 func _ask_quit() -> void:
+	if _curtain:
+		_quit("nochmal gedrückt")
+		return
 	var now := Time.get_ticks_msec()
 	var age := now - _quit_asked
 	if _quit_asked > 0 and age < 5000:
@@ -679,9 +702,15 @@ func _ask_quit() -> void:
 	menu.quit_asked = false
 
 
-func _quit(why: String) -> void:
+func _quit(why: String, at_once := false) -> void:
 	_log_event("BEENDET durch: " + why)
-	get_tree().quit()
+	_keep_last()
+	if at_once or _curtain:
+		get_tree().quit()
+		return
+	_curtain = Curtain.new()
+	_curtain.down.connect(get_tree().quit)
+	camera.add_child(_curtain)
 
 
 func _log_event(text: String) -> void:
@@ -690,7 +719,7 @@ func _log_event(text: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_log_event("Fenster soll schließen")
+		_quit("Fenster geschlossen", xr != null)
 	elif what == NOTIFICATION_EXIT_TREE:
 		_log_event("Programmende")
 
@@ -700,7 +729,7 @@ func _notification(what: int) -> void:
 func _check_quit() -> void:
 	if Engine.get_process_frames() % 30 == 0 and OS.has_environment("KR_QUIT_FILE") \
 			and FileAccess.file_exists(OS.get_environment("KR_QUIT_FILE")):
-		_quit("Startskript (Signal oder Neustart)")
+		_quit("Startskript (Signal oder Neustart)", true)
 
 
 func _process(delta: float) -> void:
@@ -740,11 +769,10 @@ func _process(delta: float) -> void:
 	_grips(delta)
 	_reach_in(delta)
 	_govern(delta)
-	_auto_clock += delta
-	_listen_for_next()
-	if _auto and _time_is_up() and Audio.beat > 0.9:
-		_travel(1)
+	_direct(delta)
 	_inform()
+	if last.note(radio, audius, visuals.ids[maxi(visuals.shown(), 0)], delta):
+		_keep_last()
 
 
 ## Where the visuals have their middle. They never follow the turning of the head. Standing

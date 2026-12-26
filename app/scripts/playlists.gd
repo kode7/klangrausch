@@ -7,6 +7,8 @@ extends RefCounted
 const FREE := "frei"  # whatever one listens to
 const TRACKS := "titel"  # the tracks in the list; any other word is a genre, see Audius.SHELVES
 const MOST := 6
+# Offered once, and then a playlist like any other: whoever deletes it is not offered it again.
+const REST := {"name": "Ruhe", "line": ["quallen", "supernova", "partikelgalaxie", "metaballs", "trance"], "music": "Ambient"}
 const LONGEST := 18  # letters of a name
 const MOST_TRACKS := 100  # as many as Audius tells about in one answer
 
@@ -31,11 +33,14 @@ func read(cfg: ConfigFile, ids: Array[String], names: Array[String]) -> void:
 		all.append(_sound({"name": "Meine Linie", "grows": true,
 			"line": cfg.get_value("visuals", "strecke", []).map(id), "off": cfg.get_value("visuals", "aus", []).map(id)}))
 	at = clampi(int(cfg.get_value("playlists", "jetzt", 0)), 0, all.size() - 1)
+	if cfg.get_value("playlists", "ruhe", false) != true and all.size() < MOST:
+		all.append(_sound(REST))
 
 
 func write(cfg: ConfigFile) -> void:
-	cfg.set_value("playlists", "alle", all)
+	cfg.set_value("playlists", "alle", all.duplicate())
 	cfg.set_value("playlists", "jetzt", at)
+	cfg.set_value("playlists", "ruhe", true)
 
 
 ## With every entry there and of the right kind, whatever the file says.
@@ -75,12 +80,18 @@ func line(ids: Array[String]) -> Array[int]:
 	return out
 
 
+## Modules that are not there today keep their places: they may be back tomorrow.
 func lay(places: Array[int], ids: Array[String]) -> void:
 	var on: Array[String] = []
 	for i in places:
 		on.append(ids[i])
+	for i in now.line.size():
+		if now.line[i] not in ids:
+			on.insert(mini(i, on.size()), now.line[i])
+	var off: Array[String] = []
+	off.assign(now.off.filter(func(id: String) -> bool: return id not in ids) + ids.filter(func(id: String) -> bool: return id not in on))
 	now.line = on
-	now.off = ids.filter(func(id: String) -> bool: return id not in on)
+	now.off = off
 
 
 ## A new one starts out as a copy, with music and name of its own.

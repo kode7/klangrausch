@@ -24,6 +24,7 @@ var roam := 2.0  # metres one can walk away from the middle; farther out it come
 var settles := 0.7  # how fast a push of the hands dies down, per second
 var feels_grip := false  # the simulation wants to know about a held grip (hands[i].on is 2 then)
 var tells := false  # it has an end of its own, see ended()
+var peaks := false  # it answers a drop by itself: then nobody leaves it right before one
 
 # --- Filled by the helpers below
 var mats: Array[ShaderMaterial] = []  # all of these hear the music and feel the hands

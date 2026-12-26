@@ -12,7 +12,8 @@ const PAGE := 100  # tracks in one answer
 const PAGES := 3  # Audius tells no more of its charts
 const SHELVES: Array[Array] = [["Charts", ""], ["Techno", "Techno"], ["Trance", "Trance"],
 	["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
-	["Downtempo", "Downtempo"], ["Ambient", "Ambient"]]  # name, genre
+	["Downtempo", "Downtempo"], ["Ambient", "Ambient"],
+	["Klassik", "Classical"], ["Jazz", "Jazz"]]  # name, genre
 
 const WAITS: Array[float] = [4.0, 8.0, 15.0, 30.0]  # seconds until a lost connection is tried again
 const KEPT := -2  # the shelf with the tracks of the playlist

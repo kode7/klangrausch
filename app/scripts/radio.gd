@@ -15,6 +15,10 @@ const STATIONS: Array[Array] = [
 	["SomaFM Groove Salad · Downtempo", "https://ice2.somafm.com/groovesalad-256-mp3"],
 	["SomaFM Deep Space One · Ambient", "https://ice2.somafm.com/deepspaceone-128-mp3"],
 	["Radio Paradise · Rock, Mix", "http://stream-uk1.radioparadise.com/aac-320"],
+	["Radio Swiss Classic · Klassik", "https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128"],
+	["BR-Klassik", "https://dispatcher.rndfnk.com/br/brklassik/live/mp3/high"],
+	["Radio Swiss Jazz", "https://stream.srg-ssr.ch/srgssr/rsj/mp3/128"],
+	["FIP Jazz", "https://icecast.radiofrance.fr/fipjazz-hifi.aac"],
 ]
 const AGAIN := 4.0  # seconds before a lost station is tried again
 

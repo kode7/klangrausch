@@ -18,6 +18,7 @@ var _snare := 0.0
 
 
 func build() -> void:
+	peaks = true
 	lasting = ["_travel", "_pace", "_calm_pace", "_now_loud", "_usual_loud", "_clock", "_room"]
 	if rich:
 		sharpness = 0.7

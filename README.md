@@ -21,7 +21,7 @@ Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmp
 
 1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/Klangrausch`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
 2. Quest per Steam Link verbinden, SteamVR starten, dann Klangrausch aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
-3. Musik kommt aus dem Menü: **Radio** (zwölf Sender) und **Audius** (Charts nach Genre, Suche und ganze Titel aus dem offenen Netzwerk [Audius](https://audius.co), ohne Anmeldung). Beides braucht `ffmpeg`, das auf SteamOS schon da ist.
+3. Musik kommt aus dem Menü: **Radio** (sechzehn Sender) und **Audius** (Charts nach Genre, Suche und ganze Titel aus dem offenen Netzwerk [Audius](https://audius.co), ohne Anmeldung). Beides braucht `ffmpeg`, das auf SteamOS schon da ist.
 
 Am PC läuft Vulkan mit GPU-Simulation (Visuals "Supernova" und "Chladni-Figuren") und feineren Details.
 Startet kein Bild in der Brille: `./klangrausch.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
@@ -93,15 +93,20 @@ Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge 
 
 Über der Linie stehen die **Playlists**, bis zu sechs. Jede hat eine eigene Linie. Antippen startet eine, noch einmal antippen öffnet ihre Seite:
 
-- *Reihenfolge*: wie auf der Linie oder zufällig, dann kommt jedes Visual einmal je Runde
-- *Nächstes Visual*: von Hand, nach 45 Sekunden oder mit jedem neuen Titel. Sender ohne Titelanzeige wechseln nach der Zeit.
+- *Reihenfolge*: wie auf der Linie oder zufällig. Zufällig heißt passend zu den nächsten Sekunden der Musik, höchstens zwei treibende Visuals hintereinander und keins unter den letzten fünf
+- *Nächstes Visual*: von Hand, nach Zeit oder mit jedem neuen Titel. Sender ohne Titelanzeige wechseln nach der Zeit. Die steht unter *Einstellungen → Automatisch weiter*: 30 Sekunden, 1, 2 oder 4 Minuten
 - *Musik*: frei gewählt, zufällig aus einem Genre von Audius oder feste Titel. Einen Titel legt das Plus daneben in die laufende Playlist, das Fach „Playlist“ zeigt sie alle (höchstens 100).
 
-Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
+„Ruhe“ liegt schon bereit und lässt sich löschen wie jede andere. Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
+
+Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild steht genau mit dem nächsten Drop oder kommt am Anfang einer Phrase, ohne Takt sanft ein paar Sekunden später. Tunnel, Partikelgalaxie und Strange Attractor antworten selbst auf den Drop und bleiben, bis er vorbei ist. Solange eine Hand etwas hält, wartet der Wechsel.
+
+Beim Start geht es weiter, wo man aufgehört hat: gleicher Sender oder Titel, gleiche Lautstärke, Sets ab 20 Minuten an derselben Stelle. Beim Beenden blenden Bild und Ton aus, noch ein Druck beendet sofort. Läuft Klangrausch schon, sagt ein zweites es und beendet sich.
 
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
+- `app/scripts/director.gd`: wann das nächste Visual kommt, `tour.gd`: welches, `last_time.gd`: was beim letzten Mal lief. `tools/regietest.sh` prüft alles mit gemachten Stücken, in unter einer Minute
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
 - `tools/ridetest.sh` misst, wie schnell und wie weich der Lichtrenner seinen Fahrer dreht
@@ -131,7 +136,7 @@ Je Genre bis zu 300 Titel, eine Zeile je Titel. Ein Druck auf eine Spalte sortie
 
 - `app/scripts/audius.gd`: Listen, Suche, Sortieren und Filtern, `audius_shelf.gd`: das Feld im Menü, `track_table.gd`: die Tabelle darin
 - `tools/audiustest.sh` prüft Listen, Ton, Pause, Verbindungsabbruch und Titelwechsel gegen das echte Netzwerk
-- Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher. Auf der Platte stehen nur die Nummern der Titel in den Playlists.
+- Gesendet werden nur Genre, Suchwort oder Titelnummer und der App-Name „Klangrausch“. Listen und Musik bleiben im Arbeitsspeicher. Auf der Platte stehen nur Nummern: die der Titel in den Playlists und die des zuletzt gehörten.
 - Wer Audius darüber nutzt, für den gelten dessen [API-Bedingungen](https://audius.co/legal/api-terms) und [Datenschutzhinweise](https://audius.co/legal/privacy-policy).
 
 ## Module
