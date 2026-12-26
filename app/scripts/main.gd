@@ -78,6 +78,8 @@ var mouse: MouseHand  # there too
 var _intro: Intro  # while the opening runs
 var twin: SideBySide  # a picture for each eye, in the window
 var _intro_held := true  # a button held since before does not skip it
+var _off_head := OffHead.new()
+var _low := false  # the music was turned down for that, and comes up again once it is heard
 
 
 func _ready() -> void:
@@ -467,7 +469,34 @@ func _watched() -> bool:
 
 
 func _taken_off() -> bool:
-	return xr.is_user_presence_supported() and not xr.is_user_present()
+	return xr != null and xr.is_user_presence_supported() and not xr.is_user_present()
+
+
+## Off the head the music leaves and waits, and nothing else moves on either.
+func _rest(what: int) -> void:
+	match what:
+		OffHead.FADE:
+			_low = false
+			Audio.fade(0.0, OffHead.OUT)
+		OffHead.HOLD:
+			_log_event("Brille abgesetzt, die Musik wartet")
+			_hold_still(true)
+			Audio.toggle()
+		OffHead.GO_ON, OffHead.ANEW:
+			_log_event("Die Musik geht weiter")
+			_hold_still(false)
+			if what == OffHead.ANEW and radio.current >= 0:
+				radio.play(radio.current)
+			else:
+				Audio.toggle()
+			_low = true
+		OffHead.RISE:
+			_low = true
+
+
+func _hold_still(on: bool) -> void:
+	Audio.frozen = on
+	visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 
 ## Where the listener looks, also when lying down, but never tilted to the side.
@@ -812,7 +841,9 @@ func _skip(by: int) -> void:
 
 
 func _toggle_play() -> void:
-	if not audius.current.is_empty():
+	if _off_head.waits():  # somebody wants to hear it without the headset
+		_rest(_off_head.press())
+	elif not audius.current.is_empty():
 		audius.toggle()
 	elif radio.current >= 0:
 		if radio.playing():
@@ -947,6 +978,13 @@ func _process(delta: float) -> void:
 	if _intro:
 		_during_intro(delta)
 		_reach_in(delta)
+		_govern(delta)
+		return
+	_rest(_off_head.follow(_taken_off(), Audio.sounding(), delta))
+	if _low and not Audio.seeking():
+		_low = false
+		Audio.fade(1.0, OffHead.IN)
+	if _off_head.waits():
 		_govern(delta)
 		return
 	if gestures.fired("menu"):

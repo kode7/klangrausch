@@ -60,6 +60,10 @@ var part := 0  # counts the sections of the track: goes up where the music turns
 var own: Array[String] = []  # files the listener has chosen
 var own_current: int:  # which of them is playing, or -1
 	get: return _own
+var frozen := false:  # nothing the visuals see moves on, and later it goes on from there
+	set(on):
+		frozen = on
+		_capture.clear_buffer()
 # What is heard. It is measured before that, so the visuals dance on when it is quiet or silent.
 var volume := 1.0:
 	set(v):
@@ -507,6 +511,8 @@ func _heard() -> float:
 
 func _process(delta: float) -> void:
 	_tend(delta)
+	if frozen:
+		return
 	_asked += delta
 	if _asked > 1.0:  # not every time, some systems take long to answer
 		_asked = 0.0
