@@ -111,8 +111,12 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt, die App spielt ab und hört dabei selbst mit. So bleiben Bild und Takt zusammen.
 
-- `app/scripts/net_player.gd`: spielt ab, während noch geladen wird, und verbindet nach einem Abriss neu
-- `app/scripts/score.gd`: schreibt mit, was gleich zu hören ist: Bassdrum, Snare, Hi-Hat, einsetzende Flächen, Drops, dazu Weite und Helligkeit des Klangs. Titel von Audius sind dafür bis zu 30 Sekunden im Voraus geladen, beim Radio ist es oft weniger als eine. `beat_clock.gd` zählt damit den Takt mit, `audio.gd` gibt alles an die Visuals. `tools/scoretest.sh` prüft es mit einem künstlichen Stück
+- `app/scripts/net_player.gd`: spielt ein Stück ab, während es noch lädt, aus dem Netz oder von der Platte, und verbindet nach einem Abriss neu. ffmpeg nimmt dabei nur reine Tonformate an und folgt keinen Playlists zu fremden Adressen
+- `app/scripts/deck.gd`: reiht die Stücke ohne Loch aneinander. 20 Sekunden vor Schluss lädt das nächste schon mit und wird eingeblendet. Nach „Weiter“ und nach einem Sprung läuft der alte Ton, bis der neue da ist
+- `app/scripts/level.gd`: spielt alle Titel gleich laut (-14 LUFS, gemessen von ffmpeg nach EBU R 128). Die Visuals sehen den ausgeglichenen Pegel, aber nicht den Lautstärkeregler
+- Fällt das Netz aus, versucht es die App nach 4, 8, 15 und dann alle 30 Sekunden wieder und macht an derselben Stelle weiter
+- `tools/playertest.sh` prüft das alles in einer knappen Minute mit einem eigenen kleinen Webserver, der auf Befehl ausfällt
+- `app/scripts/score.gd`: schreibt mit, was gleich zu hören ist: Bassdrum, Snare, Hi-Hat, einsetzende Flächen, Drops, dazu Weite und Helligkeit des Klangs. Titel von Audius sind dafür bis zu 30 Sekunden im Voraus geladen, beim Radio sind es je nach Sender 2 bis 30. `beat_clock.gd` zählt damit den Takt mit, `audio.gd` gibt alles an die Visuals. `tools/scoretest.sh` prüft es mit einem künstlichen Stück
 - Tunnel, Partikelgalaxie und Strange Attractor nutzen das bisher: Weite Klänge öffnen den Raum, helle hellen die Farben auf, dunkle dämpfen sie, und vor einem Drop zieht sich alles zusammen
 - `app/scripts/radio.gd`: die Sender. `tools/radiotest.sh` spielt jeden kurz und stumm an
 

@@ -13,12 +13,19 @@ const WAVE := 128
 const MIN_HZ := 35.0
 const MAX_HZ := 14000.0
 const EXTENSIONS := ["mp3", "ogg", "wav"]
+const MORE := ["flac", "m4a", "aac", "opus", "oga"]  # with ffmpeg
+const SKIP := 0.3  # seconds in which a file makes way for something else
+const OPEN := 0.48  # of the mix rate: nothing is taken away. From half of it on the filter howls.
+const UNDER := 380.0  # hertz: what is left under water
+const GLIDE := 9.0  # octaves per second at most, so that nothing clicks
 
 var source := Source.LOCAL
 var tracks: Array[String] = []
 var current := -1
 var player := AudioStreamPlayer.new()
-var net := NetPlayer.new()  # tracks from the net, on the same bus
+var deck := Deck.new()  # everything that comes through ffmpeg, on the same bus
+var net: NetPlayer:  # the one that is heard
+	get: return deck.net
 
 var bands := PackedFloat32Array()
 var wave := PackedFloat32Array()
@@ -30,8 +37,8 @@ var beat := 0.0
 var beat_count := 0
 var phase := 0.0
 static var _told := {}
-var clock := BeatClock.new()
-var score := Score.new()
+var clock: BeatClock  # of what is being heard
+var score: Score
 # Strokes: 1 when struck hard, gone within a few tenths of a second. For motion, not for light.
 var kick := 0.0
 var snare := 0.0
@@ -52,11 +59,22 @@ var volume := 1.0:
 	set(v):
 		volume = clampf(sane(v, 1.0, "volume"), 0.0, 1.0)
 		_set_loudness()
-var veil := 0.0  # 1: as if under water, for the ears alone; hands may press the music together
+var veil := 0.0:  # 1: as if under water, for the ears alone; hands may press the music together
+	set(v): veil = clampf(sane(v, 0.0, "veil"), 0.0, 1.0)
 var muted := false:
 	set(on):
 		muted = on
 		_set_loudness()
+var _curtain := 1.0  # see fade()
+var _pulling: Tween
+var _gate := AudioEffectAmplify.new()  # turns smoothly by itself, unlike the volume of a bus
+var _water := AudioEffectLowPassFilter.new()
+var _level := Level.new()  # of `player`
+var _measured := 0  # tenths of a second of its score that went into that
+var _going: Tween  # `player` makes way
+var _own_score := Score.new()  # of `player`; what comes through ffmpeg brings its own
+var _own_clock := BeatClock.new()
+var _own := -1  # which of our own files is playing
 var _ticks := 0
 var texture: ImageTexture
 var history: ImageTexture
@@ -88,16 +106,27 @@ func _ready() -> void:
 	_data.resize(WAVE * 4)
 	_slow_bands.resize(BANDS)
 	_hist_data.resize(BANDS * 128)
+	score = _own_score
+	clock = _own_clock
 	AudioServer.add_bus()
 	var bus := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(bus, "Music")
+	var limit := AudioEffectHardLimiter.new()  # for what is raised, and where two tracks meet
+	limit.ceiling_db = -0.5
+	AudioServer.add_bus_effect(bus, limit)
 	var analyzer := AudioEffectSpectrumAnalyzer.new()
 	analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_2048
 	analyzer.buffer_length = 0.1
 	AudioServer.add_bus_effect(bus, analyzer)
 	_capture = AudioEffectCapture.new()
 	AudioServer.add_bus_effect(bus, _capture)
-	_spectrum = AudioServer.get_bus_effect_instance(bus, 0)
+	# From here on it is for the ears alone.
+	_water.cutoff_hz = OPEN * AudioServer.get_mix_rate()
+	_water.resonance = 0.5
+	_water.db = AudioEffectFilter.FILTER_12DB
+	AudioServer.add_bus_effect(bus, _water)
+	AudioServer.add_bus_effect(bus, _gate)
+	_spectrum = AudioServer.get_bus_effect_instance(bus, 1)  # last, since every new effect replaces them all
 	player.bus = "Music"
 	add_child(player)
 	player.finished.connect(func() -> void:
@@ -105,10 +134,24 @@ func _ready() -> void:
 			end_opening()
 		else:
 			next(1))
-	net.bus = "Music"
-	add_child(net)
-	net.begun.connect(_begin)
-	net.decoded.connect(score.feed)
+	add_child(deck)
+	deck.begun.connect(func(same: bool) -> void:
+		_make_way(SKIP)
+		_begin(net.position(), net, same))
+	deck.soon.connect(func() -> void:
+		if _own >= 0:
+			prepare(own[_after(1)], 0.0))
+	deck.moved_on.connect(func() -> void:
+		if _own >= 0:
+			_own = _after(1)
+			track_changed.emit(title_of(own[_own])))
+	deck.ended.connect(func(how: int) -> void:
+		if _own < 0:
+			return
+		if how != NetPlayer.WHOLE:
+			track_changed.emit("Nicht lesbar: " + title_of(own[_own]))
+		if not own.all(deck.is_refused):
+			next(1))
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
@@ -125,20 +168,27 @@ func scan() -> void:
 	var playing := tracks[current] if current >= 0 and current < tracks.size() else ""
 	tracks = ["res://demo/klangrausch_demo.mp3"]
 	if NetPlayer.program() == "":  # with ffmpeg there are radio and Audius instead
-		_scan_dir(music_dir(), 0)
+		_scan_dir(music_dir(), 0, tracks)
 	current = tracks.find(playing)
 
 
-func _scan_dir(path: String, depth: int) -> void:
+func _scan_dir(path: String, depth: int, into: Array[String]) -> void:
 	var dir := DirAccess.open(path)
 	if dir == null or depth > 4:
 		return
-	for f in dir.get_files():
-		if f.get_extension().to_lower() in EXTENSIONS and not f.begins_with("."):
-			tracks.append(path.path_join(f))
+	var files := Array(dir.get_files())
+	files.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+	for f: String in files:
+		if _plays(f):
+			into.append(path.path_join(f))
 	for d in dir.get_directories():
 		if not d.begins_with(".") and not d.ends_with("library"):
-			_scan_dir(path.path_join(d), depth + 1)
+			_scan_dir(path.path_join(d), depth + 1, into)
+
+
+static func _plays(path: String) -> bool:
+	var kind := path.get_extension().to_lower()
+	return not path.get_file().begins_with(".") and (kind in EXTENSIONS or kind in MORE and NetPlayer.program() != "")
 
 
 static func title_of(path: String) -> String:
@@ -164,14 +214,35 @@ func _play_file(path: String, i: int) -> bool:
 		track_changed.emit("Nicht lesbar: " + title_of(path))
 		return false
 	source = Source.LOCAL
-	net.close()
-	_begin()
+	deck.close()
+	_own = own.find(path) if i < 0 else -1
 	current = i
+	_play_here(stream)
+	track_changed.emit(title_of(path))
+	return true
+
+
+func _play_here(stream: AudioStream) -> void:
+	if _going:
+		_going.kill()
+	_level = Level.new()
+	_measured = 0
+	_own_score.begin()
+	_own_clock.reset()
+	_begin(0.0)
 	player.stream = stream
 	player.stream_paused = false
 	player.play()
-	track_changed.emit(title_of(path))
-	return true
+
+
+## The file being played goes, softly.
+func _make_way(seconds: float) -> void:
+	if not player.playing or player.stream_paused:
+		player.stop()
+	elif not (_going and _going.is_running()):
+		_going = create_tween()
+		_going.tween_property(player, "volume_db", -60.0, seconds)
+		_going.tween_callback(player.stop)
 
 
 ## The opening's own sound.
@@ -179,9 +250,8 @@ func play_opening(stream: AudioStream) -> void:
 	_opening = true
 	source = Source.LOCAL
 	current = -1
-	_begin()
-	player.stream = stream
-	player.play()
+	_own = -1
+	_play_here(stream)
 
 
 ## Whether music of our own is playing, from a file or from the net.
@@ -189,12 +259,22 @@ func sounding() -> bool:
 	return net.sounding() or (player.playing and not player.stream_paused)
 
 
-## A track from the net. It counts as local music, only that it is still arriving.
-func play_net(url: String, seconds: float) -> void:
+## A track from the net, `at` a place in it. It counts as local music, only that it is still
+## arriving. What was heard before goes on until it is here.
+func play_net(url: String, seconds: float, at := 0.0) -> void:
+	_own = -1
+	_fetch(url, seconds, at)
+
+
+func _fetch(url: String, seconds: float, at := 0.0) -> void:
 	source = Source.LOCAL
 	current = -1
-	player.stop()
-	net.open(url, seconds)
+	deck.play(url, seconds, at, player.playing and not player.stream_paused)
+
+
+## What is to follow the track from the net or the file that is playing. Deck.soon asks for it.
+func prepare(url: String, seconds: float) -> void:
+	deck.prepare(url, seconds)
 
 
 func _set_loudness() -> void:
@@ -203,41 +283,89 @@ func _set_loudness() -> void:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(0.0 if muted else volume * volume))
 
 
-## Seconds of the track that have been heard.
+## Lets the music go or come back within so many seconds, whatever `volume` says: 0 silent, 1 as it was.
+func fade(to: float, seconds: float) -> void:
+	if _pulling:
+		_pulling.kill()
+	_pulling = create_tween()
+	_pulling.tween_method(func(v: float) -> void:
+		_curtain = v
+		_gate.volume_db = maxf(linear_to_db(v * v), -80.0), _curtain, clampf(to, 0.0, 1.0), maxf(seconds, 0.0))
+
+
+## Seconds of the track that have been heard, or the place that has been asked for.
 func where() -> float:
+	if deck.asked:
+		return deck.place
 	return net.position() if net.is_open() else player.get_playback_position()
 
 
 ## Seconds the track lasts, 0 for a station or while nothing plays.
 func length() -> float:
-	var long := net.length() if net.is_open() else (player.stream.get_length() if player.stream and player.playing else 0.0)
+	var long := deck.length() if net.is_open() or deck.asked else (player.stream.get_length() if player.stream and player.playing else 0.0)
 	return long if is_finite(long) else 0.0
 
 
-## Jumps to this second of the track. Stations cannot.
+## Whether what has been chosen cannot be heard yet: a track, a jump, or a connection that broke.
+func seeking() -> bool:
+	return deck.seeking()
+
+
+## Jumps to this second of the track. Stations cannot. Until the sound from there is here, what
+## was heard before goes on.
 func seek(to: float) -> void:
 	if length() <= 0.0:
 		return
 	to = clampf(to, 0.0, maxf(length() - 1.0, 0.0))
-	if net.is_open():
-		net.jump(to)
+	if net.is_open() or deck.asked:
+		deck.jump(to)
 	else:
 		player.seek(to)
-		_begin(to)
+		_own_score.begin(to)
+		_own_clock.reset()
+		_begin(to, null, true)
 
 
-## Takes files or whole folders along. Returns the place of the first new one in `own`, -1 if none can be played.
+## Takes files along, and whole folders. Returns the place of the first one in `own`, -1 if none can be played.
 func add_own(paths: PackedStringArray) -> int:
-	var first := -1
+	var found: Array[String] = []
 	for p in paths:
-		if p.get_extension().to_lower() in EXTENSIONS and not p in own:
+		if DirAccess.dir_exists_absolute(p):
+			_scan_dir(p, 1, found)
+		elif _plays(p):
+			found.append(p)
+	var known := {}
+	for p in own:
+		known[p] = true
+	for p in found:
+		if not known.has(p):
+			known[p] = true
 			own.append(p)
-			first = own.size() - 1 if first < 0 else first
-	return first
+	return own.find(found[0]) if not found.is_empty() else -1
 
 
 func play_own(i: int) -> bool:
-	return i >= 0 and i < own.size() and _play_file(own[i], -1)
+	if i < 0 or i >= own.size():
+		return false
+	if NetPlayer.program() == "" and _play_file(own[i], -1):
+		return true
+	_own = i
+	if NetPlayer.program() == "":
+		deck.refused[own[i]] = true
+		return not own.all(deck.is_refused) and play_own(_after(1))
+	_fetch(own[i], 0.0)
+	track_changed.emit(title_of(own[i]))
+	return true
+
+
+## The next one of our own files that can be played, or the one before.
+func _after(step: int) -> int:
+	var i := _own
+	for n in own.size():
+		i = posmod(i + step, own.size())
+		if not deck.is_refused(own[i]):
+			break
+	return i
 
 
 func end_opening() -> void:
@@ -248,30 +376,53 @@ func end_opening() -> void:
 
 
 func next(step: int) -> void:
-	if not tracks.is_empty():
+	if _own >= 0:
+		play_own(_after(step))
+	elif not tracks.is_empty():
 		play_index(posmod(current + step, tracks.size()))
 
 
 func toggle() -> void:
-	if player.playing or player.stream_paused:
+	if net.is_open():
+		deck.toggle()
+	elif player.playing or player.stream_paused:
 		player.stream_paused = not player.stream_paused
 	else:
 		play_index(maxi(current, 0))
 
 
 func _exit_tree() -> void:
-	clock.finish()
-	score.finish()
+	_own_clock.finish()
+	_own_score.finish()
 
 
-## Another track.
-func _begin(at := 0.0) -> void:
-	score.begin(at)
-	clock.reset()
+## Another track, or another place in the `same` one. With one from the net comes what it knows of the music ahead.
+func _begin(at: float, with: NetPlayer = null, same := false) -> void:
+	var beats := clock.position  # the visuals count along
+	score = with.score if with else _own_score
+	clock = with.clock if with else _own_clock
+	clock.position = beats
 	clock.time = at
 	_fed = at
 	_seen = at
-	_judged = 0.0
+	if not same:
+		_judged = 0.0
+
+
+## What concerns the ear, once a frame.
+func _tend(delta: float) -> void:
+	if player.playing and not _opening and not net.is_open():
+		for i in range(maxi(_measured, score.first_mood), score.first_mood + score.moods.size()):
+			_level.note(score.start + i * 0.1, score.moods[i - score.first_mood].z + 6.0)  # about what EBU R 128 says
+			_measured = i + 1
+		_level.follow(delta, _fed)
+	if not _going or not _going.is_running():
+		player.volume_db = 0.0 if _opening else _level.gain
+	var open := OPEN * AudioServer.get_mix_rate()  # another headset, another rate
+	var octaves := log(open / UNDER) / log(2.0) * veil
+	var now := maxf(log(open / _water.cutoff_hz) / log(2.0), 0.0)
+	var step := absf(octaves - now) * (1.0 - exp(-delta * 9.0)) + delta * 0.2
+	_water.cutoff_hz = open * pow(2.0, -move_toward(now, octaves, minf(step, minf(delta, 0.02) * GLIDE)))
 
 
 ## Sums that run on forever would keep a single broken number (NaN) forever, and everything
@@ -287,6 +438,7 @@ static func sane(v: float, instead: float, what: String) -> float:
 
 
 func _process(delta: float) -> void:
+	_tend(delta)
 	var target := PackedFloat32Array()
 	target.resize(BANDS)
 	match source:
@@ -509,7 +661,7 @@ func _read_local(target: PackedFloat32Array) -> void:
 		var start := frames.size() - 1024
 		for i in WAVE:
 			var f := frames[start + i * 8]
-			wave[i] = clampf((f.x + f.y) * 0.75, -1.0, 1.0)
+			wave[i] = clampf((f.x + f.y) * 1.3, -1.0, 1.0)
 
 
 func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerInstance) -> void:
@@ -517,8 +669,8 @@ func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerIn
 		var lo := MIN_HZ * pow(MAX_HZ / MIN_HZ, float(i) / BANDS)
 		var hi := MIN_HZ * pow(MAX_HZ / MIN_HZ, float(i + 1) / BANDS)
 		var m := from.get_magnitude_for_frequency_range(lo, hi).length()
-		# Tilt: music carries far less energy per band towards the top.
-		target[i] = clampf((linear_to_db(m + 1e-7) + 62.0 + i * 0.3) / 56.0, 0.0, 1.0)
+		# Tilt: music carries far less energy per band towards the top. All tracks come in at Level.GOAL.
+		target[i] = clampf((linear_to_db(m + 1e-7) + 67.0 + i * 0.3) / 56.0, 0.0, 1.0)
 
 
 func _read_synth(target: PackedFloat32Array, delta: float) -> void:

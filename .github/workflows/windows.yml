@@ -17,7 +17,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
-      FF: ffmpeg-n9.1-latest-win64-lgpl-shared-9.1
+      # A fixed build, so that nobody can slip in another one. BtbN keeps the last build of each month for two years.
+      # For a newer one take tag, name and checksum together, and check the file itself against the checksum.
+      FF_TAG: autobuild-2026-11-30-12-45
+      FF: ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1
+      FF_SHA256: 6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7
     defaults:
       run:
         shell: pwsh
@@ -29,9 +33,8 @@ jobs:
           Expand-Archive in\*-windows.zip -DestinationPath out
       - name: Add ffmpeg
         run: |
-          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "$env:FF.zip" --pattern checksums.sha256 --dir ff
-          $want = (Select-String -Path ff\checksums.sha256 -Pattern ([regex]::Escape("$env:FF.zip") + '$')).Line.Split(' ')[0]
-          if ((Get-FileHash "ff\$env:FF.zip").Hash -ne $want) { throw "ffmpeg: wrong checksum" }
+          gh release download $env:FF_TAG --repo BtbN/FFmpeg-Builds --pattern "$env:FF.zip" --dir ff
+          if ((Get-FileHash "ff\$env:FF.zip").Hash -ne $env:FF_SHA256) { throw "ffmpeg: wrong checksum" }
           Expand-Archive "ff\$env:FF.zip" -DestinationPath ff
           $bin = "ff\$env:FF\bin"
           Copy-Item "$bin\ffmpeg.exe", "$bin\*.dll" out\Klangrausch
