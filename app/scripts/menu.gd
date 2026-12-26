@@ -17,6 +17,7 @@ signal traced_set(on: bool)
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
+signal pulse_set(i: int)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
 signal list_started(i: int)  # playlists
 signal list_set(key: String, value: Variant)
@@ -58,6 +59,7 @@ var level := 1  # effect strength
 var traced := false
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
+var knock := 1  # see Pulse.NAMES
 
 var section := -1
 var _wanted := -1
@@ -790,6 +792,8 @@ func _settings() -> Control:
 		null, func() -> void: traced_set.emit(not traced)))
 	col.add_child(_setting("Haltung", func() -> String: return "Stehen, 6 DOF – im Raum bewegen" if standing else "Sitzen, 3 DOF – das Bild bleibt bei dir",
 		null, func() -> void: standing_set.emit(not standing)))
+	col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
+		null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)

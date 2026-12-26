@@ -49,6 +49,7 @@ var _placed := false
 var gestures := Gestures.new()
 var _hand_log: HandLog
 var _glows := HandGlow.new()
+var _pulse := Pulse.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
@@ -111,7 +112,9 @@ func _ready() -> void:
 	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
-	_glows.knows = _cfg.get_value("gesten", "gekonnt", false) == true
+	_glows.knows = {"hand": _cfg.get_value("gesten", "gekonnt", false) == true, "button": _cfg.get_value("gesten", "taste gekonnt", false) == true}
+	_pulse.level = clampi(_cfg.get_value("haende", "puls", 1), 0, 2)
+	menu.knock = _pulse.level
 	add_child(_glows)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
@@ -400,6 +403,10 @@ func _wire_menu() -> void:
 		menu.standing = on
 		_steady = 0.0
 		_keep("raum", "stehen", on))
+	menu.pulse_set.connect(func(i: int) -> void:
+		_pulse.level = i
+		menu.knock = i
+		_keep("haende", "puls", i))
 	menu.gesture_changed.connect(func(action: String) -> void:
 		gestures.change(action)
 		_keep("gesten", action, gestures.uses[action]))
@@ -660,6 +667,7 @@ func _on_button(action: String, hand := 0) -> void:
 	match action:
 		"by_button", "menu_button":
 			_log_event("Menü umgeschaltet durch " + action)
+			_learned("button", "taste gekonnt")
 			_toggle_menu()
 		"ax_button": _toggle_play()
 
@@ -707,7 +715,7 @@ func _process(delta: float) -> void:
 	_check_quit()
 	if xr:
 		_sense(delta)
-	_glows.follow(gestures, ui_open, _intro != null, camera.global_transform, delta)
+	_glows.follow(gestures, _held_things(), ui_open, _intro != null, camera.global_transform, delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()
@@ -727,9 +735,7 @@ func _process(delta: float) -> void:
 		return
 	if gestures.fired("menu"):
 		_log_event("Menü umgeschaltet durch Handgeste")
-		if not _glows.knows:
-			_glows.knows = true
-			_keep("gesten", "gekonnt", true)
+		_learned("hand", "gekonnt")
 		_toggle_menu()
 	if gestures.fired("next") and not ui_open and _held < 0:
 		_log_event("Weiter durch Handgeste")
@@ -739,12 +745,43 @@ func _process(delta: float) -> void:
 	_sticks(delta)
 	_grips(delta)
 	_reach_in(delta)
+	if xr:
+		_knock(delta)
 	_govern(delta)
 	_auto_clock += delta
 	_listen_for_next()
 	if _auto and _time_is_up() and Audio.beat > 0.9:
 		_travel(1)
 	_inform()
+
+
+## Somebody has found the way to the menu and needs no line that tells it any more.
+func _learned(way: String, key: String) -> void:
+	if not _glows.knows[way]:
+		_glows.knows[way] = true
+		_keep("gesten", key, true)
+
+
+## The controllers as HandGlow wants to know them.
+func _held_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{}, {}]
+	for i in 2:
+		var c := hands[i]
+		if xr and c.get_is_active() and not gestures.bare[i]:
+			var grabs := _grip_pull(i) > 0.7
+			out[i] = {"at": c.global_position - c.global_basis.z.normalized() * 0.03, "does": grabs or _trigger(i), "grabs": grabs}
+	return out
+
+
+## The bass drum, felt. Not by hands that hold nothing, nor by a controller that lies about.
+func _knock(delta: float) -> void:
+	var now := _pulse.beat(delta)
+	for i in 2:
+		if not hands[i].get_is_active() or gestures.bare[i]:
+			continue
+		var held := _pulse.held(i, hands[i].global_position, delta)
+		if held and now.x > 0.0 and not _taken_off():
+			hands[i].trigger_haptic_pulse("haptic", 0.0, now.x, now.y, 0.0)
 
 
 ## Where the visuals have their middle. They never follow the turning of the head. Standing

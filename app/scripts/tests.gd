@@ -795,13 +795,16 @@ func _test_hands() -> void:
 	expect.call("losgelassen läuft es von selbst weiter", v.spin.length() > pace * 0.95 and pace > 0.3, "%.2f rad/s" % pace)
 	visuals._now = kept
 	v.free()
+	await _test_knocks(expect)
+	await _test_glow(expect)
 	if not DisplayServer.get_name() == "headless":
 		for i in 2:
 			gestures.bare[i] = true
 			gestures.tips[i] = camera.global_position + Vector3(0.12 * (i * 2 - 1), -0.05, -0.45)
 			gestures.spots[i] = gestures.tips[i]
 		gestures.shape = ["fist", "middle"]
-		_glows.knows = false
+		_glows.knows.hand = false
+		_glows._told = HandGlow.FIRST
 		for n in 50:
 			gestures._age[1] = 0.33
 			await get_tree().process_frame
@@ -809,6 +812,100 @@ func _test_hands() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/haende.png")
 	get_tree().quit()
+
+
+## The bass drum in the hands, with strokes written down by hand.
+func _test_knocks(expect: Callable) -> void:
+	Audio.play_index(0)
+	await get_tree().process_frame
+	Audio.set_process(false)
+	var strokes := func(share: float, tension: float) -> Array:  # what is felt within four seconds
+		var p := Pulse.new()
+		p.level = _pulse.level
+		Audio.calm = 0.6
+		Audio.tension = tension
+		Audio.clock.confidence = 0.9
+		Audio.score.until = 1000.0
+		Audio.score.events.assign([Vector3(10.5, Score.KICK, 0.35), Vector3(11.0, Score.SNARE, 1.0), Vector3(11.5, Score.KICK, 1.0),
+			Vector3(12.0, Score.DROP, 0.8), Vector3(12.02, Score.KICK, 1.0), Vector3(12.5, Score.KICK, 1.0)])
+		var out := []
+		for n in 360:
+			Audio.clock.time = 10.0 + n / 90.0
+			var now := p.beat(1.0 / 90.0)
+			Audio.calm = 0.6 * share
+			if now.x > 0.0:
+				out.append([snappedf(Audio.clock.time, 0.01), snappedf(now.x, 0.01), now.y])
+		return out
+	var felt: Array = strokes.call(1.0, 0.0)
+	expect.call("Bassdrum kurz vor dem Schlag, der Drop lang, Snare gar nicht", felt.map(func(f: Array) -> bool: return f[2] > 0.1) == [false, false, true, false]
+		and absf(felt[0][0] - 10.46) < 0.02 and is_equal_approx(felt[0][1], 0.12) and is_equal_approx(felt[1][1], 0.4), felt)
+	expect.call("in der Pause der Musik still, nur der Drop kommt", strokes.call(0.3, 0.0).size() == 1, strokes.call(0.3, 0.0))
+	expect.call("kurz vor dem Drop fast still", strokes.call(1.0, 0.8).size() == 1, strokes.call(1.0, 0.8))
+	_pulse.level = 2
+	felt = strokes.call(1.0, 0.0)
+	expect.call("kräftig ist stärker", is_equal_approx(felt[1][1], 0.68), felt[1][1])
+	_pulse.level = 0
+	expect.call("aus ist aus", strokes.call(1.0, 0.0).is_empty(), "nichts")
+	_pulse.level = 1
+	Audio.player.stream_paused = true
+	expect.call("angehalten: still", strokes.call(1.0, 0.0).is_empty(), "nichts")
+	var p := Pulse.new()
+	var rests := [0.0, 0.0]
+	for n in 1800:  # one lies on the table, the other in a calm hand
+		rests[0] += float(p.held(0, Vector3(1, 0.7, 0), 1.0 / 90.0)) / 90.0
+		rests[1] += float(p.held(1, Vector3(0, 0.6 + 0.004 * sin(n / 90.0), 0), 1.0 / 90.0)) / 90.0
+	expect.call("ein weggelegter Controller verstummt, ein ruhig gehaltener nicht", absf(rests[0] - Pulse.PATIENCE) < 0.1 and rests[1] > 19.9, rests)
+	Audio.set_process(true)
+	Audio.play_index(0)
+
+
+var _given: Array[Dictionary] = []
+
+
+func _held_things() -> Array[Dictionary]:
+	return super() if _given.is_empty() else _given
+
+
+## The light at the hands, and the line that tells how the menu opens.
+func _test_glow(expect: Callable) -> void:
+	set_process(false)
+	Audio.source = Audio.Source.SYNTH
+	var eye := camera.global_transform
+	_given = [{"at": eye * Vector3(-0.2, -0.15, -0.5), "does": false, "grabs": false}, {"at": eye * Vector3(0.2, -0.15, -0.5), "does": true, "grabs": true}]
+	var glow := func(i: int) -> float: return (_glows._lights[i].material_override as ShaderMaterial).get_shader_parameter("glow")
+	var follow := func(seconds: float, menu_open := false) -> Array:
+		var seen := []
+		for n in int(seconds * 90.0):
+			Audio.clock.position = n / 45.0
+			Audio.clock.confidence = 1.0
+			_glows.follow(gestures, _given, menu_open, false, eye, 1.0 / 90.0)
+			seen.append(glow.call(0))
+		return seen
+	_glows.knows = {"hand": false, "button": false}
+	follow.call(1.0)
+	var idle: Array = follow.call(1.0)
+	expect.call("Controller tragen einen Lichtpunkt, der im Takt atmet", idle.min() > 0.15 and idle.max() < 0.45 and idle.max() - idle.min() > 0.15, "%.2f bis %.2f" % [idle.min(), idle.max()])
+	expect.call("beim Drücken leuchtet er auf", glow.call(1) > 0.6, glow.call(1))
+	expect.call("noch keine Zeile", not _glows._hint.visible, _glows._told)
+	follow.call(3.0)
+	expect.call("dann sagt eine, wie das Menü aufgeht", _glows._hint.visible and _glows._hint.modulate.a > 0.9, _glows._hint.text)
+	if not DisplayServer.get_name() == "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/controller.png")
+	follow.call(10.0)
+	var gone := not _glows._hint.visible
+	follow.call(80.0)
+	expect.call("sie geht nach zehn Sekunden und kommt später wieder", gone and _glows._hint.visible, _glows._told)
+	_learned("button", "taste gekonnt")
+	follow.call(2.0)
+	expect.call("wer die Taste gedrückt hat, liest es nie wieder", not _glows._hint.visible, _glows.knows)
+	expect.call("bei offenem Menü reicht der Strahl", follow.call(1.0, true)[-1] < 0.01, glow.call(0))
+	gestures.bare = [true, true]
+	follow.call(4.0)
+	expect.call("die Handgeste muss man eigens lernen", _glows._hint.visible, _glows._hint.text)
+	gestures.bare = [false, false]
+	_given = []
+	set_process(true)
 
 
 ## Works through the whole menu with a controller ray, the other hand idling on the dock.
