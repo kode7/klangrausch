@@ -1,0 +1,136 @@
+extends SceneTree
+## Rides the light cycle without a window; see tools/ridetest.sh.
+
+const DT := 1.0 / 90.0
+
+var bad := 0
+var audio: Node
+var Ride: GDScript  # loaded late, as it needs Audio
+
+
+func expect(what: String, good: bool, seen := "") -> void:
+	print("FAHRTTEST %s: %s%s" % ["ok" if good else "FEHLER", what, " (%s)" % seen if seen else ""])
+	bad += int(not good)
+
+
+func _init() -> void:
+	go.call_deferred()
+
+
+func go() -> void:
+	await process_frame
+	audio = root.get_node("Audio")
+	audio.set_process(false)
+	Ride = load("res://modules/lichtrenner/main.gd")
+	for gentle: bool in [false, true]:
+		ride(gentle, 120.0)
+	steer()
+	quit(bad)
+
+
+func ready_ride(gentle := false) -> Node3D:
+	var r: Node3D = Ride.new()
+	r.gentle = gentle
+	root.add_child(r)
+	r.build()
+	r.set_process(false)
+	return r
+
+
+## Two minutes with music that swells and fades. Writes down how fast the listener is turned.
+func ride(gentle: bool, seconds: float) -> void:
+	seed(7)
+	var r := ready_ride(gentle)
+	var most := 0.0
+	var jerk := 0.0
+	var turned := 0.0
+	var busy := 0.0  # seconds in which it turns
+	var slowest := INF
+	var fastest := 0.0
+	var room := INF
+	var before := 0.0
+	var way: float = r._world.basis.get_euler().y
+	var place: Vector2 = Vector2.ZERO
+	var file := FileAccess.open(OS.get_environment("RIDE") + ("-ruhig" if gentle else "") + ".csv", FileAccess.WRITE) if OS.has_environment("RIDE") else null
+	for n in int(seconds / DT):
+		audio.energy = 0.45 + 0.35 * sin(n * DT * 0.3)
+		var origin: Vector2i = r._origin
+		r._process(DT)
+		var now: float = r._world.basis.get_euler().y
+		var rate := rad_to_deg(wrapf(now - way, -PI, PI)) / DT
+		way = now
+		var back: Vector3 = r._world.transform.affine_inverse().origin
+		var at: Vector2 = Vector2(back.x, back.z) + Vector2(r._origin) * Ride.BLOCK
+		var pace: float = at.distance_to(place) / DT
+		place = at
+		if n > 1:
+			jerk = maxf(jerk, absf(rate - before))
+			slowest = minf(slowest, pace)
+			fastest = maxf(fastest, pace)
+		before = rate
+		most = maxf(most, absf(rate))
+		turned += absf(rate) * DT
+		busy += DT * float(absf(rate) > 1.0)
+		for rider: Object in [r._me] + r._others.slice(0, Ride.RIVALS):
+			room = minf(room, next_house(r, rider.trail[-1] + rider.facing * 1.25))
+		if file:
+			file.store_line("%.4f,%.3f,%.3f" % [n * DT, rate, pace])
+	var crossings: float = seconds * 13.0 / Ride.BLOCK
+	print("FAHRT %s: höchstens %.0f Grad/s, größter Sprung %.1f Grad/s je Bild, %d Kurven in %d s, %.0f %% der Zeit in Drehung, Tempo %.1f bis %.1f m/s, nächstes Haus %.2f m" % [
+		"ruhig" if gentle else "normal", most, jerk, roundi(turned / 90.0), seconds, 100.0 * busy / seconds, slowest, fastest, room])
+	expect("nie schneller gedreht als erlaubt", most <= (30.5 if gentle else 60.5), "%.1f Grad/s" % most)
+	expect("die Drehung setzt weich ein", jerk < 2.5, "%.2f Grad/s je Bild" % jerk)
+	expect("etwa jede dritte Kreuzung" if not gentle else "noch seltener", turned / 90.0 < crossings * (0.3 if gentle else 0.45) and turned / 90.0 > 3.0, "%d von etwa %d" % [roundi(turned / 90.0), roundi(crossings)])
+	expect("niemand streift ein Haus", room > 0.5, "%.2f m" % room)
+	r.free()
+
+
+## Metres from this spot in the city to the wall of the closest house.
+func next_house(r: Node3D, at: Vector2) -> float:
+	var lot: float = Ride.BLOCK - Ride.STREET * 2.0
+	var x: int = floori(at.x / Ride.BLOCK)
+	var z: int = floori(at.y / Ride.BLOCK)
+	var least := INF
+	for q in 4:
+		var c: float = ((hash(Vector3i(r._origin.x + x, r._origin.y + z, q)) >> 20) & 1023) / 1023.0
+		var middle: Vector2 = Vector2((x + 0.5) * Ride.BLOCK + (float(q & 1) - 0.5) * lot * 0.5, (z + 0.5) * Ride.BLOCK + (float(q >> 1) - 0.5) * lot * 0.5)
+		var beside: Vector2 = (at - middle).abs() - Vector2.ONE * lerpf(0.22, 0.44, c) * lot * 0.5
+		least = minf(least, maxf(beside.x, beside.y) if beside.x < 0.0 or beside.y < 0.0 else beside.length())
+	return least
+
+
+## A held grip chooses the way: the road lights up at once but softly, and the ride goes there.
+func steer() -> void:
+	audio.energy = 0.5
+	var right := 0
+	var soon := INF
+	var leap := 0.0
+	var dark := 0.0
+	for k in 12:
+		seed(k)
+		var r := ready_ride()
+		for n in 200 + k * 37:
+			r._process(DT)
+		var side := -1 if k % 2 == 0 else 1
+		var taken: bool = r.steer(side)
+		var choice: Object = r._choices[0]
+		var goal: Vector2i = Vector2i(choice.crossing) + r._origin
+		var wanted: Vector2 = Ride.WAYS[choice.out]
+		var light := 0.0
+		for n in 90 * 9:
+			r._process(DT)
+			leap = maxf(leap, absf(choice.light - light))
+			light = choice.light
+			if n == 45:
+				soon = minf(soon, light)
+			if Vector2i(r._me.legs[0].x, r._me.legs[0].y) + r._origin == goal and r._me.along > Ride.BEND * 0.5:
+				right += int(taken and r._me.facing.dot(wanted) > 0.999)
+				break
+		for n in 90 * 5:
+			r._process(DT)
+		dark = maxf(dark, choice.light)
+		r.free()
+	expect("die gewählte Straße wird genommen", right == 12, "%d von 12" % right)
+	expect("sie leuchtet nach einer halben Sekunde", soon > 0.8, "%.2f" % soon)
+	expect("das Licht springt nicht", leap < 0.06, "%.3f je Bild" % leap)
+	expect("und geht danach wieder aus", dark < 0.05, "%.3f" % dark)

@@ -3,9 +3,18 @@
 uniform vec2 sun = vec2(0.0, -1.0);  // its direction as seen from the rider, who turns
 uniform float ring = 0.0;  // runs from 0 to 1 between two beats
 uniform vec2 dance = vec2(0.0);  // swings with even beats, with odd beats
+uniform float narrow = 0.0;  // the edge of the view closes while the ride turns
+const vec3 MINE = vec3(1.0, 0.60, 0.16);  // what the listener lights
 // How much taller a block is right now; half of the city moves on each beat. `info`: height, chance, band.
 float hop(vec4 info) {
 	return 1.0 + min((0.35 + 2.6 * spec_calm(info.z)) * (info.y < 0.5 ? dance.x : dance.y) / info.x, 0.5);
+}
+// `v`: as seen from between the eyes, so that both see the same.
+float in_view(vec3 v) { return mix(1.0, smoothstep(0.72, 0.90, -normalize(v).z), narrow); }
+// Light of a hand on what lies there. It runs away from the listener in slow waves.
+float hand_wave(vec3 at) {
+	float away = length(at);
+	return lit_by_hand(at / away, 7.0) * (0.62 + 0.38 * sin(away * 0.24 - a_phase * 2.4));
 }
 vec3 haze_at(vec3 d, vec2 to) {
 	float to_sun = pow(max(dot(normalize(d.xz + 1e-5), to), 0.0), 3.0);
@@ -24,9 +33,10 @@ vec3 sunlight_at(vec3 d, vec2 to, float soft) {
 }
 vec3 sunlight(vec3 d) { return sunlight_at(d, sun, length(fwidth(d)) * 3.0 + 0.006); }
 // The face of a block. `info`: height, chance, band. `px`: size of a pixel there in metres.
-vec3 facade(vec2 p, vec2 half_size, float up, float top, vec4 info, float px) {
-	vec2 e2 = half_size - abs(p);
-	float e = min(e2.x, e2.y), wide = max(0.05, px * 0.8);
+// `mine`: how much light of the listener falls on it.
+vec3 facade(vec2 p, vec2 half_size, float up, float top, vec4 info, float px, float mine) {
+	vec2 e2 = half_size - abs(p);  // less than 0 where edges are smoothed: there exp() would blaze
+	float e = max(min(e2.x, e2.y), 0.0), wide = max(0.05, px * 0.8);
 	float line = smoothstep(wide + px, wide - px * 0.3, e) * min(1.0, 0.10 / px);
 	vec3 tint = info.y < 0.62 ? vec3(0.02, 0.55, 1.0) : (info.y < 0.86 ? vec3(0.45, 0.12, 1.0) : vec3(1.0, 0.10, 0.42));
 	vec3 c = tint * (line * (0.85 + 0.3 * a_calm) + exp(-e * 2.4) * 0.05);
@@ -35,6 +45,7 @@ vec3 facade(vec2 p, vec2 half_size, float up, float top, vec4 info, float px) {
 	float row = abs(fract(up / 0.9) - 0.5) * 0.9;
 	float lamp = smoothstep(0.10 + px, 0.10 - px * 0.5, row) * min(1.0, 0.5 / px) * step(0.45, e2.x) * (1.0 - top);
 	float lit = smoothstep(level + 0.4, level - 0.4, up);
+	c += MINE * mine * (line * 0.6 + lamp * 0.55 + exp(-e * 0.9) * 0.10 + 0.03);
 	return c + mix(tint, vec3(1.0, 0.35, 0.25), smoothstep(0.55, 1.0, up / info.x)) * lamp * (0.015 + lit * (0.10 + 0.45 * spec_calm(info.z)));
 }
 // Lines on the ground at `w`.

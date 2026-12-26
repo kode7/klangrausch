@@ -30,7 +30,9 @@ void fragment() {
 	if (mix_side != 0.0 && share < 0.6) discard;  // solid: it crumbles
 	float px = max(length(dFdx(p)), length(dFdy(p)));
 	vec3 d = normalize(at);
-	vec3 c = facade(p, half_size, up, top, info, px);
+	vec2 w = (inward * vec4(at + a_centre, 1.0)).xz;
+	float mine = hand_wave(info.w > 0.5 ? vec3(at.x, -3.2 - at.y, at.z) : at) + 0.9 * chosen(w).y;
+	vec3 c = facade(p, half_size, up, top, info, px, mine);
 	// Faint sheen of the sky on the glass.
 	float away = length(at.xz);
 	if (rays && info.w < 0.5 && away < 130.0) {
@@ -40,5 +42,5 @@ void fragment() {
 		c += haze(vec3(d.x, 0.1, d.z)) * 0.07 * (1.0 + top);
 	}
 	c = mix(c, haze(d), 1.0 - exp(-away * away / 9000.0));
-	ALBEDO = c * share;
+	ALBEDO = c * share * in_view(VERTEX);
 }

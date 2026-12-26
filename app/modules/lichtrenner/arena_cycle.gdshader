@@ -24,5 +24,5 @@ void fragment() {
 	around += vec3(0.55, 0.75, 1.0) * smoothstep(0.05, 0.0, abs(abs(r.x) - 0.38) - 0.05) * smoothstep(0.35, 0.8, r.y) * 0.8;
 	vec3 shell = vec3(0.006, 0.007, 0.010) + around * (0.10 + 0.9 * fresnel) + tint * 0.05 * (0.4 + 0.6 * max(-n.y, 0.0));
 	shell += tint * fresnel * 0.20;
-	ALBEDO = mix(shell, tint * 1.25 + 0.12, burning) * share;
+	ALBEDO = mix(shell, tint * 1.25 + 0.12, burning) * share * in_view(VERTEX);
 }

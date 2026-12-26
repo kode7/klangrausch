@@ -5,6 +5,8 @@
 uniform bool rays = false;
 uniform int bounces = 2;
 uniform mat4 inward;  // from the world to the city
+uniform vec3 goals[2];  // crossings where a hand has chosen the way: place, light
+uniform vec4 turns[2];  // the way into each of them, and out
 uniform sampler2D lots : filter_nearest, repeat_disable;  // height, width, chance, band
 uniform vec4 walls[160];  // from (x, z) to (x, z)
 uniform vec4 wall_info[160];  // metres behind the cycle at both ends
@@ -15,6 +17,23 @@ uniform vec3 paints[7];
 const float LOT = 18.0;
 const float SIDE = 18.0;  // lots in each direction
 const vec2 NOON = vec2(0.0, -1.0);
+
+// How strongly a chosen way lights a spot: x the lane itself, up to the crossing and on from
+// there, y the houses along the street it leads into.
+vec2 chosen(vec2 w) {
+	const float WIDE = 12.3;  // of the bend
+	vec2 sum = vec2(0.0);
+	for (int k = 0; k < 2; k++) {
+		if (goals[k].z < 0.004) continue;
+		vec2 p = w - goals[k].xy, both = turns[k].xy + turns[k].zw;
+		float u = dot(p, turns[k].xy), v = dot(p, turns[k].zw);
+		float off = u < -WIDE ? abs(v) : (v > WIDE ? abs(u) : abs(length(vec2(u + WIDE, v - WIDE)) - WIDE));
+		float on = smoothstep(3.0, 9.0, dot(w - rider, both)) * step(-WIDE, v);  // only ahead
+		sum.x += goals[k].z * on * (smoothstep(1.5, 1.1, off) * 0.5 + 0.8 * bump((off - 1.3) * 5.0) + 0.10 * exp(-off * 0.35)) * exp(-max(v, 0.0) * 0.02);
+		sum.y += goals[k].z * smoothstep(17.0, 9.0, abs(u)) * smoothstep(2.0, 9.0, v) * exp(-max(v, 0.0) * 0.02);
+	}
+	return sum;
+}
 
 vec3 heaven(vec3 d) { return haze_at(d, NOON) + (d.y > -0.02 ? sunlight_at(d, NOON, 0.012) : vec3(0.0)); }
 
@@ -138,10 +157,10 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 			float top = step(0.5, n.y);
 			vec2 q = p.xz - mid;
 			vec2 face = top > 0.5 ? q : vec2(abs(n.x) > 0.5 ? q.y : q.x, p.y - lot.x * 0.5);
-			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
+			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
 			back = 0.10 + 0.80 * pow(max(1.0 - cosine, 0.0), 3.0);
 		} else if (ground) {
-			own = street_lines(p.xz, vec2(px), rider, ring);
+			own = street_lines(p.xz, vec2(px), rider, ring) + MINE * chosen(p.xz).x * 0.7;
 			back = 0.16 + 0.70 * pow(max(1.0 - cosine, 0.0), 4.0);
 		}
 		sum += left * curtains(o, d, t);
