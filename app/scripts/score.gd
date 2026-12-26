@@ -92,7 +92,9 @@ func work(now: float, rate: float, far: float) -> void:
 		size += _waiting[0].size()
 		part.append(_waiting.pop_front())
 	var wait := int(clampf(far * 0.3, 0.12, 2.0) * HOPS)
-	var job := _listen.bind(part, rate, wait)
+	# Whether the bass stays shows only later. Eight seconds of notice are worth more than that.
+	var late := maxi(wait, int(minf(far - 8.0, 6.0) * HOPS))
+	var job := _listen.bind(part, rate, wait, late)
 	if threaded:
 		_task = WorkerThreadPool.add_task(job)
 	else:
@@ -157,7 +159,7 @@ func mood(from: float, to: float) -> Vector3:
 
 # --- On the worker
 
-func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
+func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int) -> void:
 	# Chains of simple filters: each link that takes the lows or the highs away makes it steeper.
 	var k := func(hz: float) -> float: return 1.0 - exp(-TAU * hz / rate)
 	var k_low: float = k.call(130.0)
@@ -237,13 +239,17 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
 			break
 	_sums = PackedFloat64Array([e0, e1, e2, e3, e4])
 	_n = n
+	_judge(lows, wait, late)
+
+
+func _judge(lows: PackedFloat32Array, wait: int, late: int) -> void:
 	var found: Array[Vector3] = []
 	var edge := _base + _bands[0].size()
 	_strokes(_judged, edge - wait, found)
 	_judged = maxi(_judged, edge - wait)
 	if wait >= 50:  # with less in sight, nobody can tell a turn from a pause
-		_turns(_judged_far, edge - wait, wait, found)
-	_judged_far = maxi(_judged_far, edge - wait)
+		_turns(_judged_far, edge - late, late, found)
+	_judged_far = maxi(_judged_far, edge - late)
 	_out = {"low": lows, "moods": _measure(edge), "events": found}
 	var old := _judged_far - 800 - _base
 	if old > 400:
@@ -307,18 +313,23 @@ func _strokes(from: int, to: int, found: Array[Vector3]) -> void:
 
 
 ## What changes for longer: a pad sets in, or the bass comes back after a break.
-func _turns(from: int, to: int, wait: int, found: Array[Vector3]) -> void:
+func _turns(from: int, to: int, late: int, found: Array[Vector3]) -> void:
 	var a := maxi(from - _base, 0)
+	var wait := mini(late, 200)
 	for i in range(a - a % 5, to - _base, 5):
 		if i < 200 or i + _base < from:
 			continue
 		var at := i + _base
-		if at - _last[DROP] > 800:
+		if at - _last[DROP] > (600 if late > 400 else 700):
 			var before := _level(_bands[0], i - 400, i - 20)
 			var after := _level(_bands[0], i, i + wait)
 			if after - before > 9.0 and after > -30.0 and _bands[0][i + 1] > _bands[0][i - 6] + 6.0:
-				_last[DROP] = at
-				found.append(Vector3(start + at / HOPS, DROP, clampf((after - before - 6.0) / 14.0, 0.2, 1.0)))
+				var spot := _onset(i - 50, i + wait)
+				# So close to the edge it is a guess. There will be another look from nearer by.
+				if spot >= 0 and spot <= i + maxi(wait - 50, 20) and _stays(spot, mini(i + late, spot + 400), before, after):
+					_last[DROP] = spot + _base
+					after = _level(_bands[0], spot, spot + wait)
+					found.append(Vector3(start + (spot + _base) / HOPS, DROP, clampf((after - before - 6.0) / 14.0, 0.2, 1.0)))
 		if at - _last[PAD] > 300:
 			var before := _quiet(_bands[1], i - 150, i - 10)
 			var after := _quiet(_bands[1], i + 10, i + mini(wait, 150))
@@ -329,6 +340,44 @@ func _turns(from: int, to: int, wait: int, found: Array[Vector3]) -> void:
 						place = near
 				_last[PAD] = place + _base
 				found.append(Vector3(start + (place + _base) / HOPS, PAD, clampf((after - before - 4.0) / 14.0, 0.2, 1.0)))
+
+
+## Where between two hops the bass sets in: the steepest step up to its full strength, -1 if it
+## only swells. A small sound shortly before it is enough to notice that something is coming.
+func _onset(from: int, to: int) -> int:
+	from = maxi(from, 50)
+	var end := mini(to + 50, _bands[0].size())
+	var sum := PackedFloat64Array([0.0])  # of the power so far, which makes every mean cheap
+	for i in range(from - 50, end):
+		sum.append(sum[-1] + pow(10.0, _bands[0][i] * 0.1))
+	var level := func(a: int, b: int) -> float:
+		return _db((sum[mini(b, end) - from + 50] - sum[a - from + 50]) / (mini(b, end) - a))
+	var after := PackedFloat32Array()
+	var full := FLOOR
+	for i in range(from, to):
+		after.append(level.call(i, i + 50))
+		full = maxf(full, after[-1])
+	var spot := from
+	var top := 0.0
+	for i in range(from, to):
+		var up: float = after[i - from] - level.call(i - 50, i)
+		if up > top and after[i - from] > full - 6.0:
+			top = up
+			spot = i
+	if top < 4.0:
+		return -1
+	var loud := after[spot - from] - 3.0
+	while spot < to - 1 and level.call(spot, spot + 8) < loud:  # half a second is coarse, it may begin within
+		spot += 1
+	return spot
+
+
+## A single stroke in a break is no drop. `to` is as far as anybody can tell.
+func _stays(spot: int, to: int, before: float, after: float) -> bool:
+	if to - spot < 200:
+		return true
+	var later := _level(_bands[0], (spot + to) / 2, to)
+	return later > before + 6.0 and later > after - 8.0
 
 
 static func _mean(p: PackedFloat32Array, a: int, b: int) -> float:

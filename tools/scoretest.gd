@@ -30,8 +30,13 @@ func _init() -> void:
 				snares.append(t)
 	match OS.get_environment("PART"):
 		"paper": _paper()
+		"break": _break()
 		"net": _heard.call_deferred(true)
 		"file": _heard.call_deferred(false)
+
+
+func _kick(x: float) -> float:
+	return 0.7 * exp(-x * 14.0) * sin(TAU * (48.0 * x + 5.0 * (1.0 - exp(-x * 35.0))))
 
 
 func _make() -> PackedVector2Array:
@@ -43,8 +48,7 @@ func _make() -> PackedVector2Array:
 		for t in times:
 			for i in int(seconds * RATE):
 				out[int(t * RATE) + i] += Vector2.ONE * sound.call(i / RATE)
-	add.call(kicks, 0.25, func(x: float) -> float:
-		return 0.7 * exp(-x * 14.0) * sin(TAU * (48.0 * x + 5.0 * (1.0 - exp(-x * 35.0)))) + 0.1 * exp(-x * 300.0) * rng.randf_range(-1, 1))
+	add.call(kicks, 0.25, func(x: float) -> float: return _kick(x) + 0.1 * exp(-x * 300.0) * rng.randf_range(-1, 1))
 	add.call(snares, 0.2, func(x: float) -> float:
 		return 0.28 * exp(-x * 18.0) * rng.randf_range(-1, 1) + 0.2 * exp(-x * 25.0) * sin(TAU * 190.0 * x))
 	add.call(hats, 0.06, func(x: float) -> float: return 0.09 * exp(-x * 70.0) * rng.randf_range(-1, 1))
@@ -88,6 +92,35 @@ func _paper() -> void:
 	var turns := score.events.filter(func(e: Vector3) -> bool: return e.y >= Score.PAD)
 	expect("Fläche ab %.0f s und Drop bei %.0f s erkannt: %s" % [BREAK, DROP, turns], turns.size() == 2
 		and int(turns[0].y) == Score.PAD and absf(turns[0].x - BREAK) < 0.4 and int(turns[1].y) == Score.DROP and absf(turns[1].x - DROP) < 0.15)
+	quit(mini(bad, 1))
+
+
+## A break that sets traps: a single stroke at 14 s, and from 22 s on a quiet bass that swells and
+## stumbles into the drop at 24 s.
+func _break() -> void:
+	var piece := PackedVector2Array()
+	piece.resize(int(36.0 * RATE))
+	for i in piece.size():
+		var t := i / RATE
+		var bass := 0.004
+		if t < 8.0 or t >= 24.0:
+			bass = 0.15
+			piece[i] += Vector2.ONE * _kick(fmod(t, 0.5))
+		elif t >= 14.0 and t < 14.4:
+			piece[i] += Vector2.ONE * _kick(t - 14.0)
+		elif t >= 22.0:
+			bass = 0.02 + 0.02 * int((t - 22.0) / 0.7)
+		piece[i] += Vector2.ONE * (bass * sin(TAU * 62.0 * t) + 0.05 * sin(TAU * 440.0 * t))
+	for far: float in [30.0, 1.8]:
+		var score := Score.new()
+		score.threaded = false
+		score.begin()
+		for a in range(0, piece.size(), 8192):
+			score.feed(piece.slice(a, a + 8192))
+			score.work(0.0, RATE, far)
+		var drops := score.events.filter(func(e: Vector3) -> bool: return int(e.y) == Score.DROP)
+		expect("%.1f s vorausgehört, Einsatz bei 24 s nach leisem Bass%s: %s" % [far, ", ein einzelner Schlag bei 14 s" if far > 8.0 else "", drops],
+			not drops.is_empty() and absf(drops[-1].x - 24.0) < 0.1 and (drops.size() == 1 or far < 8.0))
 	quit(mini(bad, 1))
 
 
