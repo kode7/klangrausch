@@ -4,8 +4,9 @@ class_name OnWindows
 
 ## Another runtime, such as Meta's, may be the default on this PC. Then the app starts itself once
 ## more with SteamVR's, because the choice has to be made before the engine starts. True: quit now.
+## With --fenster nobody wants the headset. The engine's own --xr-mode cannot be asked for.
 static func restarted() -> bool:
-	if OS.get_name() != "Windows" or OS.has_environment("XR_RUNTIME_JSON"):
+	if OS.get_name() != "Windows" or OS.has_environment("XR_RUNTIME_JSON") or "--fenster" in OS.get_cmdline_args():
 		return false
 	var runtime := _steamvr("runtime").path_join("steamxr_win64.json")
 	if not FileAccess.file_exists(runtime):
@@ -43,6 +44,10 @@ static func register() -> void:
 				return
 	print("Trage Klangrausch in die SteamVR-Bibliothek ein")
 	OS.create_process("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script])
+
+
+static func has_steamvr() -> bool:
+	return OS.get_name() == "Windows" and _steamvr("runtime") != ""
 
 
 ## A folder from the list that SteamVR keeps of its own places.

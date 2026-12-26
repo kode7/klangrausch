@@ -12,7 +12,7 @@ if (-not $Remove) {
   $app = [ordered]@{
     app_key = 'klangrausch.visualizer'; launch_type = 'binary'
     binary_path_windows = Join-Path $PSScriptRoot 'klangrausch.exe'
-    working_directory = $PSScriptRoot; arguments = ''
+    working_directory = $PSScriptRoot; arguments = '--xr-mode on'
     image_path = Join-Path $PSScriptRoot 'icon.png'
     is_dashboard_overlay = $false; strings = @{ en_us = $name; de_de = $name }
   }

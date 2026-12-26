@@ -158,9 +158,12 @@ func _ready() -> void:
 		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
+	var brought := Handover.take() if shots.is_empty() else {}
 	# A player is opened several times a day, so in the window it comes only once.
-	var opening := shots.is_empty() and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
-	if shots.is_empty() and Audius.available():
+	var opening := shots.is_empty() and brought.is_empty() and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
+	if brought.get("titel") is Array and Audius.available():
+		audius.browse_kept(brought.titel)
+	elif shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
 	if shots.is_empty():
 		OnWindows.register()
@@ -168,6 +171,8 @@ func _ready() -> void:
 		_first_visual()
 	if _run_test(shots):
 		pass
+	elif not brought.is_empty():
+		_go_on(brought)
 	elif opening:
 		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
 		_open()
@@ -207,6 +212,36 @@ func _sit_down() -> void:
 		visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		RenderingServer.render_loop_enabled = not on
 		Engine.max_fps = 30 if on else 0)
+
+
+## Into the headset, with the same music and the same visual.
+func _change_over() -> void:
+	var with := {"visual": visuals.ids[maxi(visuals.shown(), 0)], "stelle": Audio.where()}
+	if radio.current >= 0:
+		with.sender = radio.current
+	elif not audius.current.is_empty():
+		with.titel = audius.coming()  # only numbers, more of Audius may not be kept
+	if Handover.leave(with):
+		_quit("Weiter in der Brille")
+
+
+## What the window handed over.
+func _go_on(brought: Dictionary) -> void:
+	if brought.get("visual") in visuals.ids:
+		visuals.show_visual(visuals.ids.find(brought.visual))
+	if brought.has("sender"):
+		radio.play(int(brought.sender))
+		return
+	var until := Time.get_ticks_msec() + 8000
+	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
+		return  # somebody was quicker
+	if brought.has("titel") and not audius.list.is_empty():
+		audius.play(0)
+		Audio.seek(brought.get("stelle", 0.0))
+	else:
+		_first_music()
 
 
 func _first_visual() -> void:
@@ -392,6 +427,7 @@ func _wire_menu() -> void:
 	menu.play_pressed.connect(_toggle_play)
 	menu.hide_pressed.connect(_toggle_menu)
 	menu.quit_pressed.connect(_ask_quit)
+	menu.headset_pressed.connect(_change_over)
 	menu.visual_picked.connect(_show_now)
 	menu.line_laid.connect(_lay_line)
 	menu.playlists = playlists

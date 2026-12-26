@@ -15,6 +15,7 @@ signal line_laid(line: Array[int])
 signal offset_moved(by: float)
 signal level_set(i: int)
 signal traced_set(on: bool)
+signal headset_pressed  # in the window: go on in there
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
@@ -874,6 +875,8 @@ func _settings() -> Control:
 		var by_hand := _fold(UI.inset(deeds, 24, 6))
 		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
 		col.add_child(by_hand)
+	if flat and Handover.possible():
+		col.add_child(_setting("In die Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return col
