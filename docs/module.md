@@ -95,7 +95,7 @@ Diese Werte bekommst du:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `rich`, `level`, `rays` | volle Fassung am PC, Effektstärke 0 bis 2, Raytracing gewünscht |
+| `rich`, `level`, `rays` | volle Fassung am PC, Bildqualität 0 bis 2, echte Spiegelungen gewünscht |
 | `mats` | alle Materialien in der Reihenfolge, in der sie entstanden sind |
 | `kept` | was `ahead()` und `once()` aufgehoben haben |
 | `grab`, `pull` | Drehung und Abstand durch die Hände, wie an einem Gummiband und um den halben Weg der Hand. In `step()` noch vom Bild davor, in `turned()` aktuell |
@@ -237,6 +237,8 @@ Und wann:
 
 Bei offenem Menü, abgesetzter Brille oder wenn SteamVR seine eigene Geste erkennt, ruhen die Verknüpfungen.
 
+Ohne Brille ist die Maus die rechte Hand, mit Umschalt kommt die linke gespiegelt dazu. Dort wirken die Verknüpfungen nur, solange eine Maustaste oder Umschalt gedrückt ist, damit nicht jede Bewegung der Maus am Bild zieht.
+
 ### Trigger und Griff belegen
 
 Wer `left.trigger`, `right.trigger` oder `trigger` verknüpft, bekommt an dieser Hand kein Handlicht mehr. Wer einen Griff verknüpft, schaltet dort das Drehen und den kurzen Druck für „nächstes Visual“ ab. Beide Griffe öffnen dann auch nicht mehr das Menü. Stick, Menütaste und Klatschen gehen weiter.
@@ -266,7 +268,7 @@ Jeder Shader bindet `res://shaders/common.gdshaderinc` ein. Dort stehen:
 | `grab` | Drehung durch die Hände. Vom Muster in die Welt: `grab * p`, von der Welt ins Muster: `p * grab` |
 | `pull` | herangezogen (1) oder weggeschoben (-1) |
 | `lit_by_hand(richtung, schaerfe)` | Licht der Hand, wenn der Trigger gedrückt ist |
-| `a_quality`, `fineness()` | über 1.5 ist es die volle Fassung. `fineness()` skaliert Rechenschritte mit der Effektstärke |
+| `a_quality`, `fineness()` | über 1.5 ist es die volle Fassung. `fineness()` skaliert Rechenschritte mit der Bildqualität |
 | `bump(x)` | weicher Buckel: 1 bei 0, ab 2 fast weg |
 | `pal(t)`, `rot(w)`, `noise2`, `noise3`, `hash1` bis `hash3` | Farben, Drehung, Rauschen, Zufall |
 | `display(farbe)` | rechnet die Farbe für den jeweiligen Renderer um |

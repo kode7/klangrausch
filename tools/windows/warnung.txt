@@ -10,8 +10,11 @@ DU BRAUCHST
 - Steam und darin SteamVR (kostenlos)
 - eine VR-Brille, zum Beispiel eine Quest 3 mit der App "Steam Link"
 
+Ohne Brille läuft Klangrausch als Player im Fenster.
+
 
 SO STARTEST DU
 
 1. Brille mit SteamVR verbinden.
 2. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch wählen.
+Im Fenster: das Symbol auf dem Desktop doppelklicken.
