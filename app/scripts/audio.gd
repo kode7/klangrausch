@@ -15,6 +15,9 @@ const MAX_HZ := 14000.0
 const EXTENSIONS := ["mp3", "ogg", "wav"]
 const MORE := ["flac", "m4a", "aac", "opus", "oga"]  # with ffmpeg
 const SKIP := 0.3  # seconds in which a file makes way for something else
+const OPEN := 0.48  # of the mix rate: nothing is taken away. From half of it on the filter howls.
+const UNDER := 380.0  # hertz: what is left under water
+const GLIDE := 9.0  # octaves per second at most, so that nothing clicks
 
 var source := Source.LOCAL
 var tracks: Array[String] = []
@@ -56,11 +59,16 @@ var volume := 1.0:
 	set(v):
 		volume = clampf(sane(v, 1.0, "volume"), 0.0, 1.0)
 		_set_loudness()
-var veil := 0.0  # 1: as if under water, for the ears alone; hands may press the music together
+var veil := 0.0:  # 1: as if under water, for the ears alone; hands may press the music together
+	set(v): veil = clampf(sane(v, 0.0, "veil"), 0.0, 1.0)
 var muted := false:
 	set(on):
 		muted = on
 		_set_loudness()
+var _curtain := 1.0  # see fade()
+var _pulling: Tween
+var _gate := AudioEffectAmplify.new()  # turns smoothly by itself, unlike the volume of a bus
+var _water := AudioEffectLowPassFilter.new()
 var _level := Level.new()  # of `player`
 var _measured := 0  # tenths of a second of its score that went into that
 var _going: Tween  # `player` makes way
@@ -112,6 +120,12 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(bus, analyzer)
 	_capture = AudioEffectCapture.new()
 	AudioServer.add_bus_effect(bus, _capture)
+	# From here on it is for the ears alone.
+	_water.cutoff_hz = OPEN * AudioServer.get_mix_rate()
+	_water.resonance = 0.5
+	_water.db = AudioEffectFilter.FILTER_12DB
+	AudioServer.add_bus_effect(bus, _water)
+	AudioServer.add_bus_effect(bus, _gate)
 	_spectrum = AudioServer.get_bus_effect_instance(bus, 1)  # last, since every new effect replaces them all
 	player.bus = "Music"
 	add_child(player)
@@ -269,6 +283,16 @@ func _set_loudness() -> void:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(0.0 if muted else volume * volume))
 
 
+## Lets the music go or come back within so many seconds, whatever `volume` says: 0 silent, 1 as it was.
+func fade(to: float, seconds: float) -> void:
+	if _pulling:
+		_pulling.kill()
+	_pulling = create_tween()
+	_pulling.tween_method(func(v: float) -> void:
+		_curtain = v
+		_gate.volume_db = maxf(linear_to_db(v * v), -80.0), _curtain, clampf(to, 0.0, 1.0), maxf(seconds, 0.0))
+
+
 ## Seconds of the track that have been heard, or the place that has been asked for.
 func where() -> float:
 	if deck.asked:
@@ -391,6 +415,11 @@ func _tend(delta: float) -> void:
 		_level.follow(delta, _fed)
 	if not _going or not _going.is_running():
 		player.volume_db = 0.0 if _opening else _level.gain
+	var open := OPEN * AudioServer.get_mix_rate()  # another headset, another rate
+	var octaves := log(open / UNDER) / log(2.0) * veil
+	var now := maxf(log(open / _water.cutoff_hz) / log(2.0), 0.0)
+	var step := absf(octaves - now) * (1.0 - exp(-delta * 9.0)) + delta * 0.2
+	_water.cutoff_hz = open * pow(2.0, -move_toward(now, octaves, minf(step, minf(delta, 0.02) * GLIDE)))
 
 
 ## Sums that run on forever would keep a single broken number (NaN) forever, and everything
