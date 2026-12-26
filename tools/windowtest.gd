@@ -1,0 +1,429 @@
+extends SceneTree
+## Klangrausch in the window, with a made-up mouse and keyboard; see tools/windowtest.sh.
+## The scripts are loaded late: when this one is read the autoloads are not there yet.
+
+var app: Node3D
+var audio: Node
+var bad := 0
+var _said: Array[String] = []  # of the step under way
+var _lost := false  # another window came to the front meanwhile
+var _held := 0  # buttons of the mouse
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func expect(what: String, good: bool) -> void:
+	_said.append("FENSTERTEST %s: %s" % ["ok" if good else "FEHLER", what])
+
+
+# --- Hands on the desk
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+## Waits for it, at the longest so many seconds.
+func until(true_now: Callable, seconds := 8.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not true_now.call() and Time.get_ticks_msec() < end:
+		await process_frame
+	return true_now.call()
+
+
+func mouse(at: Vector2, button := MOUSE_BUTTON_NONE, down := false, double := false) -> void:
+	var e: InputEventMouse = InputEventMouseMotion.new()
+	if button != MOUSE_BUTTON_NONE:
+		var press := InputEventMouseButton.new()
+		press.button_index = button
+		press.pressed = down
+		press.double_click = double
+		if button <= MOUSE_BUTTON_MIDDLE:
+			_held = _held | 1 << (button - 1) if down else _held & ~(1 << (button - 1))
+		e = press
+	e.button_mask = _held
+	e.shift_pressed = Input.is_key_pressed(KEY_SHIFT)
+	e.position = at
+	e.global_position = at
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func click(at: Vector2) -> void:
+	await mouse(at)
+	await mouse(at, MOUSE_BUTTON_LEFT, true)
+	await mouse(at, MOUSE_BUTTON_LEFT, false)
+
+
+func roll(at: Vector2, way: MouseButton, notches: int) -> void:
+	for i in notches:
+		await mouse(at, way, true)
+		await mouse(at, way, false)
+
+
+func drag(from: Vector2, to: Vector2, steps := 15) -> void:
+	await mouse(from)
+	await mouse(from, MOUSE_BUTTON_LEFT, true)
+	for i in steps:
+		await mouse(from.lerp(to, (i + 1.0) / steps))
+	await mouse(to, MOUSE_BUTTON_LEFT, false)
+
+
+func press(code: Key, down := true, echo := false, with := 0, letter := 0) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.unicode = letter
+	e.pressed = down
+	e.echo = echo
+	e.ctrl_pressed = with & KEY_MASK_CTRL
+	e.shift_pressed = with & KEY_MASK_SHIFT
+	Input.parse_input_event(e)
+	await process_frame
+
+
+func key(code: Key, with := 0, letter := 0) -> void:
+	await press(code, true, false, with, letter)
+	await press(code, false, false, with, letter)
+
+
+func write(what: String) -> void:
+	for letter in what:
+		await key(KEY_SPACE if letter == " " else OS.find_keycode_from_string(letter.to_upper()), 0, letter.unicode_at(0))
+
+
+## The middle of something on the screen, in pixels of the window.
+func middle(c: Control, across := 0.5) -> Vector2:
+	var r := c.get_global_rect()
+	return Vector2(r.position.x + r.size.x * across, r.get_center().y) * root.content_scale_factor
+
+
+func shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("window_%s.png" % name))
+
+
+# --- What is tried
+
+func _run() -> void:
+	root.focus_exited.connect(func() -> void: _lost = true)
+	audio = root.get_node("Audio")
+	app = load("res://scripts/main.gd").new()
+	app._frozen = true
+	root.add_child(app)
+	await _try(_opening, 1)
+	app.desk.zoom = 1.0
+	audio.volume = 1.0
+	audio.muted = false
+	app.desk._can.clear()
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _window, _sizes]:
+		await _try(step, 3)
+	print("FENSTERTEST fertig, %d Fehler" % bad)
+	audio.net.close()
+	quit(bad)
+
+
+## A window that loses the focus lets go of everything, as it should. That is no fault of the
+## step, so it gets another chance.
+func _try(step: Callable, chances: int) -> void:
+	for n in chances:
+		_said.clear()
+		_lost = false
+		await step.call()
+		if not _lost or not _said.any(func(s: String) -> bool: return "FEHLER" in s):
+			break
+		print("FENSTERTEST   ein anderes Fenster kam dazwischen, nochmal")
+		root.grab_focus()
+		await wait(1.0)
+	for s in _said:
+		print(s)
+		bad += int("FEHLER" in s)
+
+
+func _opening() -> void:
+	expect("Vorspann verdeckt das Pult", app._intro != null and not app.desk.visible)
+	await until(func() -> bool: return app._intro.visible, 60.0)
+	await wait(1.0)
+	await click(Vector2(640, 300))
+	expect("Klick überspringt den Vorspann", await until(func() -> bool: return app._intro == null, 6.0) and app.desk.visible)
+
+
+func _hiding() -> void:
+	var desk: Node = app.desk
+	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
+	expect("Musik läuft", await until(func() -> bool: return audio.energy > 0.05 and app.menu.playing, 20.0))
+	await mouse(Vector2(600, 300))
+	expect("Pult kommt mit der Maus", await until(func() -> bool: return desk._shown == 1.0, 1.0) and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	expect("Pult und Mauszeiger gehen nach drei Sekunden", await until(func() -> bool: return desk._shown == 0.0 and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, 5.0))
+	await shot("leer")
+	await mouse(Vector2(640, 780))
+	await wait(4.5)
+	expect("bleibt, solange die Maus darauf liegt", desk._shown == 1.0)
+	await mouse(Vector2(600, 300))
+	await key(KEY_3)
+	await wait(4.5)
+	expect("bleibt, solange ein Blatt offen ist", desk._shown == 1.0 and app.menu.section == 2)
+	var before: Basis = app.visuals._now.grab
+	await click(Vector2(1200, 100))
+	await wait(0.6)
+	expect("Klick daneben schließt das Blatt und greift nichts", app.menu.section < 0 and app.visuals._now.grab.is_equal_approx(before))
+
+
+func _typing() -> void:
+	var menu: Node = app.menu
+	await key(KEY_F, KEY_MASK_CTRL)
+	expect("Strg F führt ins Suchfeld", await until(func() -> bool: return root.gui_get_focus_owner() is LineEdit, 4.0))
+	var was: bool = menu.playing
+	await write("max müller 1")
+	expect("getippt: %s" % app.audius.words, app.audius.words == "max müller 1")
+	expect("Leertaste und Ziffern gehen dabei ins Feld", menu.playing == was and menu.section == 0)
+	await shot("suche")
+	await key(KEY_ENTER)
+	await wait(0.5)
+	expect("Eingabe sucht", app.audius.shelf == -1 and app.audius.list.size() == 24)
+	var table: Node = menu.find_child("*", true, false)
+	for found in app.desk.find_children("*", "ScrollContainer", true, false):
+		if found.get_parent().get_script() == load("res://scripts/track_table.gd"):
+			table = found.get_parent()
+	await click(middle(table._lines[0]))
+	await wait(0.3)
+	expect("Klick wählt einen Titel: %s" % menu.heard(), app.audius.current.get("id", "") == "probe0" and "Gezeiten" in menu.heard())
+	var rolled: int = table.roll.scroll_vertical
+	await roll(middle(table._lines[0]), MOUSE_BUTTON_WHEEL_DOWN, 3)
+	await wait(0.3)
+	expect("Mausrad rollt die Liste", table.roll.scroll_vertical > rolled)
+	await key(KEY_ESCAPE)
+	if menu.section >= 0:
+		await key(KEY_ESCAPE)
+	await wait(0.6)
+	expect("Esc schließt das Blatt", menu.section < 0)
+
+
+## The track chosen before is one that does not exist: the song takes its place.
+func _playing() -> void:
+	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
+	await until(func() -> bool: return audio.where() > 0.5, 15.0)
+	var line: Control = app.desk.bar.get_child(1)
+	await click(middle(line))
+	await until(func() -> bool: return audio.where() > 29.0, 12.0)
+	var at: float = audio.where()
+	expect("Klick auf die Mitte springt zu %.1f von %.0f s" % [at, audio.length()], absf(at - audio.length() * 0.5) < 2.0)
+	expect("danach ist wieder Ton da", await until(func() -> bool: return audio.energy > 0.05 and audio.where() > at + 0.5, 8.0))
+	at = audio.where()
+	await key(KEY_LEFT, KEY_MASK_SHIFT)
+	await until(func() -> bool: return audio.where() < at - 5.0, 8.0)
+	expect("Umschalt Links springt 10 s zurück: %.1f auf %.1f" % [at, audio.where()], absf(audio.where() - at + 10.0) < 2.5)
+	await until(func() -> bool: return audio.energy > 0.05, 8.0)
+	await key(KEY_SPACE)
+	await wait(0.3)
+	expect("Leertaste hält an", not app.menu.playing)
+	await wait(3.6)
+	expect("Pult bleibt in der Pause", app.desk._shown == 1.0)
+	await key(KEY_MEDIAPLAY)
+	expect("Medientaste spielt weiter", await until(func() -> bool: return app.menu.playing, 2.0))
+
+
+func _loudness() -> void:
+	var bar: Node = app.desk.bar
+	var heard := func() -> float: return AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(audio.player.bus if audio.player.bus is int else AudioServer.get_bus_index(audio.player.bus))
+	await until(func() -> bool: return audio.energy > 0.05, 8.0)
+	var loud: float = heard.call()
+	var at: Vector2 = (bar._loud.get_global_rect().position + Vector2(lerpf(bar.KNOB.x, bar.KNOB.y, 0.5), bar.TALL * 0.5)) * root.content_scale_factor
+	await click(at)
+	expect("Klick in die Mitte des Reglers: %.2f" % audio.volume, absf(audio.volume - 0.5) < 0.03)
+	await roll(at, MOUSE_BUTTON_WHEEL_UP, 1)
+	expect("Mausrad darüber: %.2f" % audio.volume, absf(audio.volume - 0.55) < 0.03)
+	await wait(1.0)
+	expect("leiser um %.1f dB, die Messung merkt nichts: energy %.2f" % [loud - heard.call(), audio.energy], loud - heard.call() > 3.0 and audio.energy > 0.05)
+	await key(KEY_0)
+	await wait(1.0)
+	expect("0 macht stumm, das Visual tanzt weiter: energy %.2f" % audio.energy, audio.muted and audio.energy > 0.05)
+	audio.muted = false
+	audio.volume = 0.5
+	await press(KEY_UP)
+	await press(KEY_UP, true, true)
+	await press(KEY_UP, true, true)
+	await press(KEY_UP, false)
+	expect("Hoch gehalten geht weiter: %.2f" % audio.volume, is_equal_approx(audio.volume, 0.65))
+	audio.volume = 1.0
+
+
+func _keys() -> void:
+	app._auto_clock = -100.0
+	var trips := [0]
+	app.desk.travelled.connect(func(_by: int) -> void: trips[0] += 1)
+	await press(KEY_RIGHT)
+	for i in 5:
+		await press(KEY_RIGHT, true, true)
+	await press(KEY_RIGHT, false)
+	expect("Rechts gehalten ist ein Visual, nicht sechs: %d" % trips[0], trips[0] == 1)
+	await key(KEY_H)
+	await wait(0.8)
+	expect("H zeigt die Tasten", app.menu.section == 2 and app.menu._keys.open)
+	await shot("tasten")
+	await key(KEY_1)
+	await wait(0.6)
+	expect("1 öffnet die Musik", app.menu.section == 0)
+	await key(KEY_1)
+	await wait(0.6)
+	expect("nochmal 1 schließt sie", app.menu.section < 0)
+	await key(KEY_PLUS, KEY_MASK_CTRL)
+	await frames(3)
+	expect("Strg + macht größer: %.2f" % app.desk.zoom, is_equal_approx(app.desk.zoom, 1.1))
+	await key(KEY_0, KEY_MASK_CTRL)
+	expect("Strg 0 wieder wie vorher, nicht stumm", app.desk.zoom == 1.0 and not audio.muted)
+
+
+## The mouse grips and turns, points a lamp, pulls closer and lifts two hands.
+func _hand() -> void:
+	var visuals: Node3D = app.visuals
+	visuals.show_visual(visuals.ids.find("oszilloskop-baender"))
+	await until(func() -> bool: return visuals._old == null, 6.0)
+	await wait(0.5)
+	var before: Basis = visuals._now.grab
+	await drag(Vector2(400, 350), Vector2(800, 350), 20)
+	var turned: float = (visuals._now.grab * before.inverse()).get_euler().y
+	expect("Ziehen um 400 Punkte dreht um %.0f Grad" % rad_to_deg(turned), absf(turned) > 0.15)
+	await wait(4.5)
+	before = visuals._now.grab
+	await drag(Vector2(800, 350), Vector2(400, 350), 20)
+	var back: float = (visuals._now.grab * before.inverse()).get_euler().y
+	expect("andersherum andersherum: %.0f Grad" % rad_to_deg(back), back * turned < 0.0)
+	await until(func() -> bool: return app.desk._shown == 0.0, 6.0)
+	await mouse(Vector2(500, 300))
+	await until(func() -> bool: return app.desk._shown == 0.0, 6.0)
+	await mouse(Vector2(500, 300), MOUSE_BUTTON_LEFT, true)
+	for i in 20:
+		await mouse(Vector2(500 + i * 8, 300))
+	expect("wer greift, holt das Pult nicht zurück", app.desk._shown == 0.0)
+	await mouse(Vector2(660, 300), MOUSE_BUTTON_LEFT, false)
+	await mouse(Vector2(700, 300), MOUSE_BUTTON_RIGHT, true)
+	await wait(0.8)
+	expect("rechte Taste macht Licht", visuals.lamps[1].w > 0.5)
+	await mouse(Vector2(700, 300), MOUSE_BUTTON_RIGHT, false)
+	var near: float = visuals._now.pull
+	await roll(Vector2(700, 300), MOUSE_BUTTON_WHEEL_UP, 3)
+	await wait(0.8)
+	expect("Mausrad holt näher: %.2f m" % (visuals._now.pull - near), visuals._now.pull - near > 0.1)
+	await press(KEY_SHIFT)
+	await mouse(Vector2(900, 300))
+	await mouse(Vector2(905, 300))
+	expect("Umschalt hebt beide Hände", app.mouse.live(0) and app.mouse.live(1))
+	var apart: float = app.hands[0].global_position.distance_to(app.hands[1].global_position)
+	await mouse(Vector2(1200, 300))
+	await frames(3)
+	expect("weiter außen, weiter auseinander: %.2f auf %.2f m" % [apart, app.hands[0].global_position.distance_to(app.hands[1].global_position)],
+		app.hands[0].global_position.distance_to(app.hands[1].global_position) > apart + 0.1)
+	await press(KEY_SHIFT, false)
+	await frames(2)
+	expect("losgelassen ist es wieder eine", not app.mouse.live(0))
+
+
+func _catalogue() -> void:
+	await key(KEY_2)
+	await wait(0.8)
+	app.menu.show_page(1)
+	await wait(0.8)
+	var gallery: Node
+	for c in app.desk.find_children("*", "Control", true, false):
+		if c.get_script() == load("res://scripts/gallery.gd"):
+			gallery = c
+	var n: int = gallery._all.find_custom(func(m: Dictionary) -> bool: return m.id == "tunnel")
+	await click(middle(gallery._cards[n]))
+	await wait(0.5)
+	var visuals: Node3D = app.visuals
+	expect("Klick im Katalog zeigt das Modul sofort, das Blatt bleibt", visuals.ids[visuals.shown()] == "tunnel" and app.menu.section == 1)
+	await until(func() -> bool: return visuals._old == null, 6.0)
+	await shot("katalog")
+	await key(KEY_ESCAPE)
+	await wait(0.6)
+
+
+func _window() -> void:
+	var full := func() -> bool: return root.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+	await key(KEY_F)
+	expect("F füllt den Bildschirm", await until(full, 4.0))
+	await wait(1.5)
+	await key(KEY_ESCAPE)
+	expect("Esc verlässt ihn und beendet nichts", await until(func() -> bool: return not full.call(), 4.0))
+	await wait(1.5)
+	await mouse(Vector2(600, 300))
+	for double: bool in [false, true]:
+		await mouse(Vector2(600, 300), MOUSE_BUTTON_LEFT, true, double)
+		await mouse(Vector2(600, 300), MOUSE_BUTTON_LEFT, false)
+	expect("Doppelklick auch", await until(full, 4.0))
+	await wait(1.5)
+	await key(KEY_F11)
+	expect("F11 zurück", await until(func() -> bool: return not full.call(), 4.0))
+	await wait(1.5)
+	var kept := {}
+	app.desk.kept.connect(func(what: String, v: Variant) -> void: kept[what] = v)
+	audio.volume = 0.8
+	root.size = Vector2i(1100, 760)
+	await wait(3.5)
+	expect("gemerkt: Lautstärke %s, Fenster %s" % [kept.get("laut"), kept.get("rahmen")], kept.get("laut") == 0.8 and kept.get("rahmen", Rect2i()).size == Vector2i(1100, 760))
+	audio.volume = 1.0
+	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
+	await until(func() -> bool: return audio.where() > 0.5, 15.0)
+	root.mode = Window.MODE_MINIMIZED
+	await wait(3.0)
+	var at: float = audio.where()
+	var asleep := not RenderingServer.render_loop_enabled
+	await wait(1.0)
+	expect("minimiert: nichts wird gezeichnet, die Musik läuft weiter (%.1f auf %.1f s)" % [at, audio.where()], asleep and audio.where() > at + 0.5)
+	root.mode = Window.MODE_WINDOWED
+	await wait(2.0)
+	expect("wieder da: es wird gezeichnet", RenderingServer.render_loop_enabled)
+
+
+## Nothing sticks out of the window or lies on something else, and nothing is too small to read.
+func _sizes() -> void:
+	for size: Vector2i in [Vector2i(860, 560), Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		root.size = size
+		await wait(1.0)
+		var scale: float = root.content_scale_factor
+		var room := Rect2(Vector2.ZERO, Vector2(root.size) / scale).grow(1.0)
+		var faults: PackedStringArray = []
+		if root.size != size:
+			faults.append("Fenster ist %s" % root.size)
+		if 22.0 * scale < 15.0:
+			faults.append("Schrift %.1f" % (22.0 * scale))
+		await mouse(Vector2(size) * 0.3)
+		await wait(0.4)
+		var bar: Control = app.desk.bar
+		var line: Control = bar.get_child(0)
+		var right := 0.0
+		for part: Control in line.get_children().filter(func(c: Control) -> bool: return c.visible):
+			if part.position.x < right - 0.5:
+				faults.append("Pult überlappt bei %.0f" % part.position.x)
+			right = part.position.x + part.size.x
+		if not room.encloses(bar.get_global_rect()) or right > line.size.x + 0.5:
+			faults.append("Pult ragt hinaus")
+		if bar._title.size.x < 180.0:
+			faults.append("Platz für den Titel nur %.0f" % bar._title.size.x)
+		for tab in 3:
+			if app.menu.section != tab:
+				await key([KEY_1, KEY_2, KEY_3][tab])
+			await wait(0.7)
+			if tab == 0:
+				await key(KEY_F, KEY_MASK_CTRL)
+				await wait(1.0)
+			var leaf: Control = app.menu.leaf
+			var here := Rect2(leaf.position, leaf.size * leaf.scale)
+			if not room.encloses(here) or here.end.y > bar.position.y:
+				faults.append("Blatt %d ragt hinaus: %s" % [tab, here])
+			if leaf.scale.x < 0.99:
+				faults.append("Blatt %d auf %.2f verkleinert" % [tab, leaf.scale.x])
+			await shot("%d_%d" % [size.x, tab])
+			var writing := root.gui_get_focus_owner()
+			if writing:
+				writing.release_focus()
+		await key(KEY_ESCAPE)
+		await wait(0.5)
+		expect("%d x %d: %s" % [size.x, size.y, "passt" if faults.is_empty() else ", ".join(faults)], faults.is_empty())

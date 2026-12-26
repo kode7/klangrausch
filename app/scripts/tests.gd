@@ -406,6 +406,8 @@ func _test_pointer() -> void:
 	set_process(false)
 	_frozen = true
 	_place_ui()
+	(menu.leaf as Panel3D).wheel(10.0)  # crashed while nothing had been unfolded
+	print("ZEIGERTEST ok: Scrollen, bevor ein Blatt offen war")
 	menu.choose(2)
 	await get_tree().create_timer(1.2).timeout
 	var eye := camera.global_position
@@ -959,14 +961,14 @@ func _test_clicks() -> void:
 	expect.call("Takt –", absf(Audio.offset - offset) < 0.001)
 	var level := visuals.level
 	await click.call(menu.leaf, middle.call(ruler[3]))
-	expect.call("Effektstärke %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
+	expect.call("Bildqualität %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
 	await click.call(menu.leaf, middle.call(ruler[3]))
 	await click.call(menu.leaf, middle.call(ruler[3]))
 	var traced := visuals.traced
 	await click.call(menu.leaf, middle.call(ruler[4]))
-	expect.call("Raytracing umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
+	expect.call("Spiegelungen umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
 	await click.call(menu.leaf, middle.call(ruler[4]))
-	expect.call("Raytracing zurück, Stärke wie vorher", visuals.traced == traced and visuals.level == level)
+	expect.call("Spiegelungen zurück, Bildqualität wie vorher", visuals.traced == traced and visuals.level == level)
 	await click.call(menu.leaf, middle.call(ruler[5]))
 	expect.call("Haltung: Sitzen", not _standing and not menu.standing)
 	await click.call(menu.leaf, middle.call(ruler[5]))
