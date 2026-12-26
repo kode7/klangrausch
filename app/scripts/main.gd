@@ -1149,7 +1149,9 @@ func _govern_desktop(delta: float) -> void:
 	if visuals.blending():
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
-	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	# What is meant for the many pixels of a headset looks jagged in a small window.
+	var few := maxf(sqrt(2560.0 * 1440.0 / (get_viewport().size.x * get_viewport().size.y + 1.0)), 1.0) if desk else 1.0
+	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0)
 	if look != _last_look:
 		_last_look = look
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
