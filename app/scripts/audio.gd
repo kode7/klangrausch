@@ -45,6 +45,18 @@ var bright := 0.5  # dark .. bright
 var surge := 1.0  # speed factor: races on the beat, rests before the next; averages 1
 var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
+var part := 0  # counts the sections of the track: goes up where the music turns a page
+var own: Array[String] = []  # files the listener has chosen
+# What is heard. It is measured before that, so the visuals dance on when it is quiet or silent.
+var volume := 1.0:
+	set(v):
+		volume = clampf(sane(v, 1.0, "volume"), 0.0, 1.0)
+		_set_loudness()
+var veil := 0.0  # 1: as if under water, for the ears alone; hands may press the music together
+var muted := false:
+	set(on):
+		muted = on
+		_set_loudness()
 var _ticks := 0
 var texture: ImageTexture
 var history: ImageTexture
@@ -136,9 +148,10 @@ static func title_of(path: String) -> String:
 
 
 func play_index(i: int) -> bool:
-	if i < 0 or i >= tracks.size():
-		return false
-	var path := tracks[i]
+	return i >= 0 and i < tracks.size() and _play_file(tracks[i], i)
+
+
+func _play_file(path: String, i: int) -> bool:
 	var stream: AudioStream
 	if path.begins_with("res://"):
 		stream = load(path)
@@ -182,6 +195,49 @@ func play_net(url: String, seconds: float) -> void:
 	current = -1
 	player.stop()
 	net.open(url, seconds)
+
+
+func _set_loudness() -> void:
+	var bus := AudioServer.get_bus_index("Music")
+	if bus >= 0:
+		AudioServer.set_bus_volume_db(bus, linear_to_db(0.0 if muted else volume * volume))
+
+
+## Seconds of the track that have been heard.
+func where() -> float:
+	return net.position() if net.is_open() else player.get_playback_position()
+
+
+## Seconds the track lasts, 0 for a station or while nothing plays.
+func length() -> float:
+	var long := net.length() if net.is_open() else (player.stream.get_length() if player.stream and player.playing else 0.0)
+	return long if is_finite(long) else 0.0
+
+
+## Jumps to this second of the track. Stations cannot.
+func seek(to: float) -> void:
+	if length() <= 0.0:
+		return
+	to = clampf(to, 0.0, maxf(length() - 1.0, 0.0))
+	if net.is_open():
+		net.jump(to)
+	else:
+		player.seek(to)
+		_begin(to)
+
+
+## Takes files or whole folders along. Returns the place of the first new one in `own`, -1 if none can be played.
+func add_own(paths: PackedStringArray) -> int:
+	var first := -1
+	for p in paths:
+		if p.get_extension().to_lower() in EXTENSIONS and not p in own:
+			own.append(p)
+			first = own.size() - 1 if first < 0 else first
+	return first
+
+
+func play_own(i: int) -> bool:
+	return i >= 0 and i < own.size() and _play_file(own[i], -1)
 
 
 func end_opening() -> void:

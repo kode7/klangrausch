@@ -189,6 +189,7 @@ Der Abstand der Hände wird von 0,2 bis 1,4 Meter auf 0 bis 1 umgerechnet, bekom
 | `head.speed` | Wie schnell er sich bewegt |
 | `trigger` | Der stärker gedrückte Trigger |
 | `grip` | Der stärker gedrückte Griff |
+| `groove` | Wie sehr Kopf und Hände im Takt mitgehen, 0 bis 1 |
 
 - Einheiten sind Meter, Sekunden und Radiant. Richtungen gelten im Raum wie beim Visual: x rechts, y oben, -z vorn. Wohin man gerade schaut, ändert daran nichts.
 - `head.x`, `y` und `z` messen von der gewohnten Haltung aus. Wer sich setzt oder einen Schritt macht, steht nach etwa 20 Sekunden wieder bei 0. Das klappt deshalb auch im Sitzmodus. `head.place` ist der wirkliche Ort.
@@ -282,6 +283,7 @@ Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im 
 | `a_drop` | 1, wenn der Drop fällt, klingt über Sekunden ab |
 | `a_wide` | 0 eng und trocken, 1 weit und offen. Für Größe und Abstand |
 | `a_bright` | 0 dunkel, 1 hell |
+| `a_groove` | wie sehr Kopf und Hände im Takt mitgehen, 0 bis 1. Darf das Bild reicher machen, nie nötig sein |
 | `attuned(farbe)` | passt die fertige Farbe an `a_bright` an: dunkel und gedämpft oder hell und leicht. Direkt vor `display()` aufrufen |
 
 `a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.

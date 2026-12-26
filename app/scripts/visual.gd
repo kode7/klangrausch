@@ -5,6 +5,8 @@ extends Node3D
 ## is listed in shaders/common.gdshaderinc. Changing what is here can break modules that are
 ## already out: then raise Modules.API and Modules.OLDEST; for something new API alone.
 
+static var gentle := false  # the listener gets sick easily: fewer and wider turns, nothing races past
+
 # --- Given by the app, before build()
 var host: Visuals  # lamps, grips, blending(), leading()
 var title := ""

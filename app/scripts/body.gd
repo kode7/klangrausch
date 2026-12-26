@@ -25,12 +25,14 @@ const HEAD := {
 	"lean": "alle drei zusammen", "place": "Ort im Visual, von dessen Mitte aus", "looks": "Blickrichtung",
 	"roll": "zur Schulter geneigt, rechts positiv", "pitch": "Blick nach oben (+) oder unten (-)",
 	"yaw": "Blick nach rechts (+) oder links (-)", "spin": "wie schnell und um welche Achse er sich dreht", "speed": "wie schnell er sich bewegt"}
-const BOTH := {"trigger": "der stärker gedrückte Trigger", "grip": "der stärker gedrückte Griff"}
+const BOTH := {"trigger": "der stärker gedrückte Trigger", "grip": "der stärker gedrückte Griff",
+	"groove": "wie sehr Kopf und Hände im Takt mitgehen, 0 bis 1"}
 
 const VECTORS: Array[String] = ["at", "points", "spin", "middle", "line", "lean", "place", "looks"]  # the others are numbers
 const LEASH := 0.5  # whoever leans farther has taken a step
 const SETTLE := 20.0  # seconds until a new posture is the normal one
 
+static var groove := 0.0  # moves along with the music: 0 stands still, 1 dances
 static var forced := {}  # name -> number; for tests
 
 static var _head := {}
@@ -100,6 +102,7 @@ static func on(name: String) -> bool:
 	if forced.has(name):
 		return true
 	match name.get_slice(".", 0):
+		"groove": return not _head.is_empty()
 		"left": return not _hands[0].is_empty()
 		"right": return not _hands[1].is_empty()
 		"hands": return not _hands[0].is_empty() and not _hands[1].is_empty()
@@ -119,6 +122,7 @@ static func read(name: String) -> Variant:
 		"right": return _of_hand(1, key, name)
 		"head": return _of_head(key, name)
 		"hands": return _of_both(key)
+		"groove": return groove
 	return maxf(_hands[0].get(name, 0.0), _hands[1].get(name, 0.0))
 
 

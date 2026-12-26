@@ -78,6 +78,14 @@ func open(url: String, length: float, from := 0.0) -> void:
 	_connect(from)
 
 
+func length() -> float:
+	return _length
+
+
+func jump(to: float) -> void:
+	open(_url, _length, to)
+
+
 func close() -> void:
 	_kill()
 	_url = ""

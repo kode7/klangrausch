@@ -15,6 +15,7 @@ global uniform float a_tension;  // rises towards a drop
 global uniform float a_drop;  // 1 when it falls, gone after seconds
 global uniform float a_wide;  // 0 tight and dry, 1 open and spacious
 global uniform float a_bright;  // 0 dark, 1 bright
+global uniform float a_groove;  // the listener moves along with the beat: may open the picture up, never needed
 global uniform float a_mix;  // progress of the blend between two visuals
 global uniform vec3 a_centre;
 global uniform vec4 a_lamp0;  // where a hand with a pulled trigger points, and how strongly
