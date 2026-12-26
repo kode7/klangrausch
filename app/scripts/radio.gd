@@ -30,9 +30,10 @@ static func available() -> bool:
 
 
 func _ready() -> void:
-	Audio.net.told.connect(_read)
-	Audio.net.ended.connect(func(_well: bool) -> void:
+	Audio.deck.told.connect(_read)
+	Audio.deck.ended.connect(func(_how: int) -> void:
 		if _on:
+			Audio.deck.close()
 			song = "Verbindung verloren, neuer Versuch …"
 			_retry = AGAIN)
 
@@ -54,12 +55,13 @@ func stop() -> void:
 	if _on:
 		_on = false
 		_retry = 0.0
-		Audio.net.close()
+		Audio.deck.close()
 
 
 ## Another source takes over.
 func leave() -> void:
-	stop()
+	_on = false
+	_retry = 0.0
 	current = -1
 
 

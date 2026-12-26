@@ -273,7 +273,7 @@ Jeder Shader bindet `res://shaders/common.gdshaderinc` ein. Dort stehen:
 
 ### Vorausschau und Stimmung
 
-Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im Voraus ab und weiß, was kommt. Beim Radio und bei eigenen Dateien reicht der Blick kaum voraus: Schlagzeug und Stimmung gibt es auch dort, `a_tension` und `a_pad` bleiben meist bei 0.
+Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im Voraus ab und weiß, was kommt. Beim Radio sind es je nach Sender 2 bis 30 Sekunden, `a_tension` fällt dort also manchmal kürzer aus. Nur ohne `ffmpeg`, etwa auf der Quest ohne PC, reicht der Blick nicht voraus: Schlagzeug und Stimmung gibt es auch dort, `a_tension` und `a_pad` bleiben bei 0.
 
 | Name | Bedeutung |
 | --- | --- |

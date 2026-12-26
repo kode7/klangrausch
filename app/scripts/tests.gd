@@ -89,13 +89,12 @@ func _test_blend() -> void:
 func _test_radio() -> void:
 	_auto = false
 	_frozen = true
-	var net := Audio.net
 	var expect := func(what: String, good: bool) -> void:
 		print("RADIOTEST %s: %s" % ["ok" if good else "FEHLER", what])
 	var pause := func(seconds: float) -> void: await get_tree().create_timer(seconds).timeout
 	var sounds := func() -> float:  # seconds until something is heard
 		var t := Time.get_ticks_msec()
-		while (net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 15000:
+		while (Audio.seeking() or Audio.net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 15000:
 			await get_tree().process_frame
 		return (Time.get_ticks_msec() - t) / 1000.0
 	var stations: Array = range(Radio.STATIONS.size())
@@ -104,29 +103,29 @@ func _test_radio() -> void:
 	for i: int in stations:
 		_pick({"radio": i})
 		var first: float = await sounds.call()
-		var skips: int = net._out.get_skips()
+		var skips: int = Audio.net._out.get_skips()
 		await pause.call(4.0)
 		_inform()
-		expect.call("%s: Ton nach %.1f s, Lücken %d, energy=%.2f" % [radio.title(), first, net._out.get_skips() - skips, Audio.energy],
-			first < 12.0 and menu.playing and menu.over != "" and net._out.get_skips() == skips)
+		expect.call("%s: Ton nach %.1f s, Lücken %d, energy=%.2f" % [radio.title(), first, Audio.net._out.get_skips() - skips, Audio.energy],
+			first < 12.0 and menu.playing and menu.over != "" and Audio.net._out.get_skips() == skips)
 	_toggle_play()
 	await pause.call(0.5)
 	_inform()
-	var silent: bool = not net.is_open() and not menu.playing and radio.current == stations[-1]
+	var silent: bool = not Audio.net.is_open() and not menu.playing and radio.current == stations[-1]
 	_toggle_play()
 	await sounds.call()
-	expect.call("Pause trennt, Play verbindet wieder", silent and net.sounding() and radio.playing())
-	OS.execute("kill", ["-9", str(net._pipe.pid)])
+	expect.call("Pause trennt, Play verbindet wieder", silent and Audio.net.sounding() and radio.playing())
+	OS.execute("kill", ["-9", str(Audio.net._pipe.pid)])
 	var t0 := Time.get_ticks_msec()
-	while net._tries == 0 and Time.get_ticks_msec() - t0 < 6000:
+	while Audio.net._tries == 0 and Time.get_ticks_msec() - t0 < 6000:
 		await get_tree().process_frame
 	await sounds.call()
 	await pause.call(1.0)
-	expect.call("Verbindung gekappt: läuft nach %.1f s wieder" % ((Time.get_ticks_msec() - t0) / 1000.0), net.sounding() and Audio.bass + Audio.mid > 0.02)
+	expect.call("Verbindung gekappt: läuft nach %.1f s wieder" % ((Time.get_ticks_msec() - t0) / 1000.0), Audio.net.sounding() and Audio.bass + Audio.mid > 0.02)
 	_pick({"track": 0})
 	await pause.call(0.5)
 	_inform()
-	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not net.is_open() and radio.current < 0 and Audio.player.playing)
+	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not Audio.net.is_open() and radio.current < 0 and Audio.player.playing)
 	get_tree().quit()
 
 
@@ -311,7 +310,6 @@ func _test_mouse() -> void:
 func _test_audius() -> void:
 	_auto = false
 	_frozen = true
-	var net := Audio.net
 	var expect := func(what: String, good: bool) -> void:
 		print("AUDIUSTEST %s: %s" % ["ok" if good else "FEHLER", what])
 	var pause := func(seconds: float) -> void: await get_tree().create_timer(seconds).timeout
@@ -325,7 +323,7 @@ func _test_audius() -> void:
 		return worst
 	var sounds := func() -> float:  # seconds until something is heard
 		var t := Time.get_ticks_msec()
-		while (not net.is_open() or net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 12000:
+		while (Audio.seeking() or not Audio.net.is_open() or Audio.net.position() <= 0.0 or Audio.bass + Audio.mid < 0.02) and Time.get_ticks_msec() - t < 12000:
 			await get_tree().process_frame
 		return (Time.get_ticks_msec() - t) / 1000.0
 	audius.wake()
@@ -356,40 +354,40 @@ func _test_audius() -> void:
 	_inform()
 	var first: float = await sounds.call()
 	expect.call("Ton nach %.1f s: %s · %s" % [first, menu.over, menu.title], first < 8.0)
-	var from := net.position()
+	var from := Audio.net.position()
 	var beats := Audio.beat_count
-	var skips: int = net._out.get_skips()
+	var skips: int = Audio.net._out.get_skips()
 	await pause.call(10.0)
 	_inform()
-	expect.call("10 s gespielt: Stelle %+.2f s, Lücken %d, %d Schläge, Takt %.0f/min (%.2f)" % [net.position() - from,
-		net._out.get_skips() - skips, Audio.beat_count - beats, 60.0 / Audio.clock.period, Audio.clock.confidence],
-		absf(net.position() - from - 10.0) < 0.8 and menu.playing and net._out.get_skips() == skips and Audio.beat_count > beats + 5)
+	expect.call("10 s gespielt: Stelle %+.2f s, Lücken %d, %d Schläge, Takt %.0f/min (%.2f)" % [Audio.net.position() - from,
+		Audio.net._out.get_skips() - skips, Audio.beat_count - beats, 60.0 / Audio.clock.period, Audio.clock.confidence],
+		absf(Audio.net.position() - from - 10.0) < 0.8 and menu.playing and Audio.net._out.get_skips() == skips and Audio.beat_count > beats + 5)
 	_toggle_play()
 	await pause.call(0.3)
-	from = net.position()
+	from = Audio.net.position()
 	await pause.call(3.0)
 	_inform()
-	var still := absf(net.position() - from) < 0.05 and not menu.playing
+	var still := absf(Audio.net.position() - from) < 0.05 and not menu.playing
 	_toggle_play()
 	await pause.call(2.0)
-	expect.call("Pause hält die Stelle, danach %+.1f s" % (net.position() - from), still and absf(net.position() - from - 2.0) < 0.4)
+	expect.call("Pause hält die Stelle, danach %+.1f s" % (Audio.net.position() - from), still and absf(Audio.net.position() - from - 2.0) < 0.4)
 	# A server that delivers nothing for eight seconds, and then a connection that breaks.
-	from = net.position()
-	skips = net._out.get_skips()
-	var kept := net._seconds(net._stored)
-	OS.execute("kill", ["-STOP", str(net._pipe.pid)])
+	from = Audio.net.position()
+	skips = Audio.net._out.get_skips()
+	var kept := Audio.net._seconds(Audio.net._stored)
+	OS.execute("kill", ["-STOP", str(Audio.net._pipe.pid)])
 	await pause.call(8.0)
-	OS.execute("kill", ["-CONT", str(net._pipe.pid)])
-	expect.call("8 s Aussetzer: Vorrat %.0f s, gespielt %+.1f s, Lücken %d" % [kept, net.position() - from, net._out.get_skips() - skips],
-		kept > 25.0 and absf(net.position() - from - 8.0) < 0.8 and net._out.get_skips() == skips)
-	from = net.position()
-	OS.execute("kill", ["-9", str(net._pipe.pid)])
+	OS.execute("kill", ["-CONT", str(Audio.net._pipe.pid)])
+	expect.call("8 s Aussetzer: Vorrat %.0f s, gespielt %+.1f s, Lücken %d" % [kept, Audio.net.position() - from, Audio.net._out.get_skips() - skips],
+		kept > 25.0 and absf(Audio.net.position() - from - 8.0) < 0.8 and Audio.net._out.get_skips() == skips)
+	from = Audio.net.position()
+	OS.execute("kill", ["-9", str(Audio.net._pipe.pid)])
 	await pause.call(5.0)
-	expect.call("Verbindung gekappt: gespielt %+.1f s, Lücken %d, neu verbunden %s" % [net.position() - from, net._out.get_skips() - skips, not net._pipe.is_empty()],
-		absf(net.position() - from - 5.0) < 0.8 and net._out.get_skips() == skips and not net._pipe.is_empty())
+	expect.call("Verbindung gekappt: gespielt %+.1f s, Lücken %d, neu verbunden %s" % [Audio.net.position() - from, Audio.net._out.get_skips() - skips, not Audio.net._pipe.is_empty()],
+		absf(Audio.net.position() - from - 5.0) < 0.8 and Audio.net._out.get_skips() == skips and not Audio.net._pipe.is_empty())
 	audius.list = audius.list.filter(func(t: Dictionary) -> bool: return t.seconds > 90.0 and t.seconds < 200.0)
 	audius.play(0)
-	net.open(Audius.API + str(audius.current.id) + "/stream?" + Audius.APP, audius.current.seconds, audius.current.seconds - 3.0)
+	Audio.play_net(audius._address(audius.current), audius.current.seconds, audius.current.seconds - 6.0)
 	var before: String = audius.current.id
 	var t0 := Time.get_ticks_msec()
 	while audius.current.id == before and Time.get_ticks_msec() - t0 < 30000:  # ffmpeg first reads all that comes before
@@ -399,14 +397,16 @@ func _test_audius() -> void:
 	await sounds.call()
 	_skip(-1)
 	expect.call("Zurück zum ersten", audius._at == 0 and audius.current.id == before)
-	audius._queue = [{"id": "gibtsnicht", "title": "Kaputt", "artist": "", "seconds": 100.0}]
-	audius.step(0)
+	# What does not exist is passed over, and never ends the music.
+	var good: Dictionary = audius.current
+	audius._queue = [good, {"id": "gibtsnicht", "title": "Kaputt", "artist": "", "seconds": 100.0}, good]
+	audius._at = 0
+	_skip(1)
 	t0 = Time.get_ticks_msec()
-	while audius._misses < 3 and Time.get_ticks_msec() - t0 < 40000:
+	while audius._at == 1 and Time.get_ticks_msec() - t0 < 20000:
 		await get_tree().process_frame
-	_inform()
-	expect.call("Kaputter Titel: nach %.0f s aufgegeben, \"%s\"" % [(Time.get_ticks_msec() - t0) / 1000.0, menu.title],
-		not net.is_open() and not menu.playing and audius._misses == 3)
+	expect.call("Kaputter Titel nach %.1f s übergangen" % ((Time.get_ticks_msec() - t0) / 1000.0), audius._at == 2 and audius.title() == good.title)
+	await sounds.call()
 	audius.leave()
 	Audio.current = -1
 	Audio.player.stop()
@@ -429,20 +429,20 @@ func _test_audius() -> void:
 		await get_tree().process_frame
 	await sounds.call()
 	expect.call("Playlist mit festen Titeln: %s, danach %s" % [audius.title(), audius._queue[-1].title],
-		audius._queue.map(func(t: Dictionary) -> String: return t.title) == titles and audius._at == 0 and net.position() > 0.0)
+		audius._queue.map(func(t: Dictionary) -> String: return t.title) == titles and audius._at == 0 and Audio.net.position() > 0.0)
 	_set_list("music", "Techno")
 	t0 = Time.get_ticks_msec()
 	while audius.current.id == wanted[0] and Time.get_ticks_msec() - t0 < 8000:
 		await get_tree().process_frame
 	await sounds.call()
-	expect.call("Auf Techno umgestellt, läuft sofort: %s" % audius.title(), audius.shelf == 1 and audius._queue.size() > 30 and net.position() > 0.0)
+	expect.call("Auf Techno umgestellt, läuft sofort: %s" % audius.title(), audius.shelf == 1 and audius._queue.size() > 30 and Audio.net.position() > 0.0)
 	_pick({"audius": 2})
 	await sounds.call()
-	var pid: int = net._pipe.pid
+	var pid: int = Audio.net._pipe.pid
 	_pick({"track": 0})
 	await pause.call(0.5)
 	_inform()
-	expect.call("Eigene Musik gewählt, ffmpeg beendet: %s" % menu.title, not net.is_open() and audius.current.is_empty()
+	expect.call("Eigene Musik gewählt, ffmpeg beendet: %s" % menu.title, not Audio.net.is_open() and audius.current.is_empty()
 		and Audio.player.playing and OS.execute("kill", ["-0", str(pid)]) != 0)
 	get_tree().quit()
 

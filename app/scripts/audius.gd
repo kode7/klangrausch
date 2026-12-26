@@ -14,6 +14,7 @@ const SHELVES: Array[Array] = [["Charts", ""], ["Techno", "Techno"], ["Trance", 
 	["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
 	["Downtempo", "Downtempo"], ["Ambient", "Ambient"]]  # name, genre
 
+const WAITS: Array[float] = [4.0, 8.0, 15.0, 30.0]  # seconds until a lost connection is tried again
 const KEPT := -2  # the shelf with the tracks of the playlist
 const SPANS: Array[Array] = [["Woche", "week"], ["Monat", "month"], ["Immer", "allTime"]]
 # What a list can be narrowed down to: from, up to. There are no ratings at Audius, only hearts.
@@ -41,8 +42,12 @@ var current := {}  # the track being played, or empty
 
 var _queue: Array[Dictionary] = []  # the list it was chosen from
 var _at := 0
-var _misses := 0
+var _misses := 0  # tracks in a row that cannot be had
+var _tries := 0  # in vain, since something was heard last
+var _blame := false  # Audius has just answered, so if the track fails now, it is the track
+var _wait := 0.0  # seconds until the next one
 var _http := HTTPRequest.new()
+var _probe := HTTPRequest.new()  # finds out whether Audius answers at all
 var _ticket := 0
 var _what := ""  # the last question, for its further pages
 var _pages := 0  # that have come
@@ -64,7 +69,19 @@ func _ready() -> void:
 		else:
 			print("%s Audius: Ergebnis %d, Antwort %d" % [Time.get_time_string_from_system(), result, code])
 			_failed("Zu viele Anfragen, gleich nochmal versuchen" if code == 429 else "Audius ist gerade nicht erreichbar"))
-	Audio.net.ended.connect(_on_ended)
+	_probe.use_threads = true
+	_probe.timeout = 10.0
+	add_child(_probe)
+	_probe.request_completed.connect(_on_answer)
+	Audio.deck.ended.connect(_on_ended)
+	Audio.deck.soon.connect(func() -> void:
+		if not current.is_empty():
+			var t := _queue[_after()]
+			Audio.prepare(_address(t), t.seconds))
+	Audio.deck.moved_on.connect(func() -> void:
+		if not current.is_empty():
+			_at = _after()
+			current = _queue[_at])
 
 
 ## Fetches the charts the first time someone looks.
@@ -312,48 +329,114 @@ func play(i: int, mixed := false) -> void:
 			_queue.shuffle()
 			_queue.push_front(first)
 			_at = 0
-		_misses = 0
-		_start()
+		_anew()
 
 
 func step(by: int) -> void:
 	if not _queue.is_empty():
 		_at = posmod(_at + by, _queue.size())
-		_start()
+		_anew()
 
 
 func toggle() -> void:
 	if Audio.net.is_open():
-		Audio.net.toggle()
+		Audio.toggle()
 	else:
-		_misses = 0
-		_start()
+		_wait = 0.0
+		_start(Audio.where() if Audio.seeking() else 0.0)
 
 
-## Another source takes over.
+## Another source takes over. It also ends what is playing.
 func leave() -> void:
 	current = {}
-	Audio.net.close()
+	_wait = 0.0
 
 
-func _start() -> void:
+func _anew() -> void:
+	_misses = 0
+	_tries = 0
+	_blame = false
+	_wait = 0.0
+	_probe.cancel_request()
+	_start()
+
+
+func _start(at := 0.0) -> void:
 	current = _queue[_at]
 	if OS.has_environment("KR_AUDIUS"):
 		return  # these tracks do not exist
-	Audio.play_net(API + str(current.id).uri_encode() + "/stream?" + APP, current.seconds)
+	Audio.play_net(_address(current), current.seconds, at)
 
 
-func _on_ended(well: bool) -> void:
+func _address(t: Dictionary) -> String:
+	return _about(t) + "/stream?" + APP
+
+
+func _about(t: Dictionary) -> String:
+	return API + str(t.id).uri_encode()
+
+
+## The place in the queue of the next one that can be had, as far as anyone knows.
+func _after() -> int:
+	var i := _at
+	for n in _queue.size():
+		i = posmod(i + 1, _queue.size())
+		if not Audio.deck.refused.has(_address(_queue[i])):
+			break
+	return i
+
+
+func _go_on() -> void:
+	_at = _after()
+	_start()
+
+
+## The next track only if this one is over or cannot be had. If the connection is gone, that is
+## no reason to give the track up: it goes on where it broke off.
+func _on_ended(how: int) -> void:
 	if current.is_empty():
 		return
-	_misses = 0 if well else _misses + 1
-	if _misses < 3:  # otherwise Audius itself is the problem, and trying on would only pester it
-		step(1)
+	if how == NetPlayer.WHOLE:
+		_go_on()
+	elif (_blame or how == NetPlayer.REFUSED) and _misses < 2:
+		_misses += 1
+		_go_on()
+	else:
+		_try_later()
+
+
+func _try_later() -> void:
+	_wait = WAITS[mini(_tries, WAITS.size() - 1)]
+	_tries += 1
+
+
+func _process(delta: float) -> void:
+	if not Audio.seeking() and Audio.net.sounding():
+		_misses = 0
+		_tries = 0
+		_blame = false
+	if _wait <= 0.0 or Audio.net.is_open() and not Audio.net.sounding():  # a pause is a pause
+		return
+	_wait -= delta
+	if _wait <= 0.0 and _probe.request(_about(current) + "?" + APP) != OK:
+		_try_later()
+
+
+func _on_answer(result: int, code: int, _head: PackedStringArray, _body: PackedByteArray) -> void:
+	if current.is_empty() or _tries == 0:
+		return  # somebody has chosen something else meanwhile
+	_blame = result == HTTPRequest.RESULT_SUCCESS and code < 500 and code != 429
+	if not _blame:
+		_try_later()
+	elif _misses < 2:
+		_start(Audio.where())
+	else:
+		_go_on()
 
 
 ## What to show next to the artist's name.
 func title() -> String:
-	return "Audius spielt gerade nicht" if _misses >= 3 else str(current.get("title", ""))
+	return "Verbindung verloren, neuer Versuch …" if _tries > 0 else str(current.get("title", ""))
 
 
 func _exit_tree() -> void:
