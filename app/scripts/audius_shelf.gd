@@ -26,7 +26,7 @@ func _init(m: Menu) -> void:
 	top.add_child(_field())
 	top.add_child(_filter_key())
 	add_child(top)
-	var pills := UI.row(8)
+	var pills := UI.row(4)  # eleven words in one row
 	pills.add_child(menu.pill("Playlist", func() -> bool: return audius.shelf == Audius.KEPT, func() -> void:
 		audius.browse_kept(menu.playlists.now.tracks)
 		turn(LIST)))
