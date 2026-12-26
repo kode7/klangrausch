@@ -47,7 +47,7 @@ void vertex() {
 	POINT_SIZE = dot_px;
 	float fade = kind >= 0.985 ? 1.0 : (kind >= 0.955 ? smoothstep(0.0, 1.2, p.w) : smoothstep(0.0, 2.0, p.w) * smoothstep(0.0, 1.5, life - p.w));
 	// So many stars lie on top of each other that a little less light would not be seen.
-	tint = attuned(c) * mix(0.35, 1.0, smoothstep(0.0, 0.5, a_bright)) * v.w * fade * flux * gain * smoothstep(0.35, 1.1, d);
+	tint = attuned(c * c * 1.25, 0.05) * mix(0.35, 1.0, smoothstep(0.0, 0.5, a_bright)) * v.w * fade * flux * gain * smoothstep(0.35, 1.1, d);
 	if (px <= 0.0) VERTEX = vec3(0.0, -1e5, 0.0);
 	if (mix_side != 0.0) {
 		float f = share_of(p.xyz, 0.4);
