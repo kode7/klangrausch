@@ -146,9 +146,9 @@ func _ready() -> void:
 			_place_ui())
 		if OS.has_environment("KR_STATS"):
 			_hand_log = HandLog.new()
-		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
-			if xr.has_signal(event):
-				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
+		xr.session_stopping.connect(_log_event.bind("SteamVR meldet session_stopping"))  # some say so whenever the headset is taken off
+		for event: String in ["session_loss_pending", "instance_exiting"]:  # no session will come back
+			xr.connect(event, _quit.bind("SteamVR meldet " + event))
 	else:
 		xr = null
 		camera.position.y = HEIGHT

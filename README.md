@@ -77,7 +77,7 @@ Alles geht auch ganz ohne Controller:
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
 | Im Menü kneifen und ziehen, oder mit dem Finger wischen | Listen bewegen (oder mit den Pfeilen daneben) |
 
-Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Ein Lichtpunkt an der Hand zeigt, dass eine Geste erkannt ist, beim Menü schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
+Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Jede Hand trägt einen Lichtpunkt, der im Takt atmet, auch mit Controller. Er leuchtet auf, sobald eine Geste erkannt ist, und bei denen zum Halten schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
 
 Was man greift, hängt wie an einem Gummiband: Es kommt in Schwung, holt nach, schwingt etwas über und legt den halben Weg der Hand zurück. Losgelassen läuft es von selbst aus.
 
@@ -88,7 +88,7 @@ Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wir
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
 
 ## Menü
 
