@@ -24,6 +24,8 @@ STARTEN IM FENSTER
 Das Symbol "Klangrausch" auf dem Desktop doppelklicken. Ziehen greift ins Bild,
 die rechte Maustaste macht Licht, ein Doppelklick füllt den Bildschirm.
 Die Taste H zeigt alle Tasten.
+Eigene Musik: Dateien oder ganze Ordner ins Fenster ziehen, oder Strg O.
+Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus.
 Ohne Installer: klangrausch.exe --xr-mode off --fenster
 
 STEUERN MIT BLOSSEN HÄNDEN
@@ -34,6 +36,7 @@ STEUERN MIT BLOSSEN HÄNDEN
 - Nächstes Visual:    zweimal schnell klatschen, dann kurz still
 - Voriges Visual:     Daumen und kleinen Finger eine halbe Sekunde halten
 Controller gehen auch.
+Brille kurz absetzen: Die Musik wartet und geht beim Aufsetzen weiter.
 
 WENN ETWAS NICHT GEHT
 - Fehlt in der Bibliothek:  SteamVR einmal beenden und neu starten.

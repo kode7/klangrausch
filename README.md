@@ -93,6 +93,14 @@ Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wir
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
 Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
 
+### Brille absetzen
+
+Wer die Brille absetzt, dem blendet die Musik in zwei Sekunden aus und wartet, Bild und Takt stehen so lange still. Beim Aufsetzen geht es an derselben Stelle weiter. Ein Sender läuft inzwischen weiter: Nach mehr als 20 Sekunden steigt die App neu ein. Kurzes Verrutschen zählt nicht, und wer vorher selbst auf Pause gedrückt hat, bekommt auch danach keine Musik. Play (A / X, am PC die Leertaste) spielt trotzdem. Meldet eine Laufzeit nicht, ob jemand die Brille trägt, läuft alles weiter wie immer.
+
+- `app/scripts/off_head.gd` entscheidet, `main.gd` führt es aus. `tools/offtest.sh` spielt alle Fälle ohne Brille durch
+
+### Der erste Start
+
 Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. Dasselbe steht unter *Einstellungen → Ruhige Fahrt* und gilt sofort: sanftere Kurven, nichts rast vorbei.
 
 ## Im Fenster
@@ -116,6 +124,7 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | Hoch, Runter, 0 | Lautstärke, stumm |
 | 1, 2, 3 | Musik, Visuals, Einstellungen |
 | Strg F oder / | suchen |
+| Strg O | eigene Dateien öffnen, mit Umschalt einen ganzen Ordner |
 | F, F11 | Vollbild |
 | A | automatisch weiter an und aus |
 | M | Pult festhalten oder wegschicken |
@@ -124,8 +133,8 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | Esc | Blatt schließen, dann Vollbild verlassen |
 
 - `app/scripts/desk.gd`: Pult, Blatt, Tasten und Fenster, `desk_bar.gd`: das Pult selbst, `pane_flat.gd`: das Blatt, `mouse_hand.gd`: die Maus als Hand. Sie bewegt dieselben Knoten wie die Controller, Module merken keinen Unterschied
-- `handover.gd`: der Wechsel in die Brille
-- `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`
+- `handover.gd`: der Wechsel in die Brille. Eigene Dateien gehen nicht mit, dort spielt weiter, was zuletzt von Radio oder Audius lief
+- `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`. `tools/windowtest.sh files` nur den Teil mit den eigenen Dateien, so geht es mit jedem
 - `--xr-mode off --fenster` startet unter Windows immer im Fenster, auch wenn SteamVR läuft
 
 ## Menü
@@ -143,7 +152,7 @@ Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge 
 
 Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild steht genau mit dem nächsten Drop oder kommt am Anfang einer Phrase, ohne Takt sanft ein paar Sekunden später. Tunnel, Partikelgalaxie und Strange Attractor antworten selbst auf den Drop und bleiben, bis er vorbei ist. Solange eine Hand etwas hält, wartet der Wechsel.
 
-Beim Start geht es weiter, wo man aufgehört hat: gleicher Sender oder Titel, gleiche Lautstärke, Sets ab 20 Minuten an derselben Stelle. Beim Beenden blenden Bild und Ton aus, noch ein Druck beendet sofort. Läuft Klangrausch schon, sagt ein zweites es und beendet sich.
+Beim Start geht es weiter, wo man aufgehört hat: gleicher Sender, Titel oder eigene Datei, gleiche Lautstärke, Sets ab 20 Minuten an derselben Stelle. Beim Beenden blenden Bild und Ton aus, noch ein Druck beendet sofort. Läuft Klangrausch schon, sagt ein zweites es und beendet sich.
 
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
@@ -165,6 +174,7 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 - `app/scripts/deck.gd`: reiht die Stücke ohne Loch aneinander. 20 Sekunden vor Schluss lädt das nächste schon mit und wird eingeblendet. Nach „Weiter“ und nach einem Sprung läuft der alte Ton, bis der neue da ist
 - `app/scripts/level.gd`: spielt alle Titel gleich laut (-14 LUFS, gemessen von ffmpeg nach EBU R 128). Die Visuals sehen den ausgeglichenen Pegel, aber nicht den Lautstärkeregler
 - Fällt das Netz aus, versucht es die App nach 4, 8, 15 und dann alle 30 Sekunden wieder und macht an derselben Stelle weiter
+- Während des Intros lädt der erste Titel schon, danach ist er sofort da
 - `tools/playertest.sh` prüft das alles in einer knappen Minute mit einem eigenen kleinen Webserver, der auf Befehl ausfällt
 - `app/scripts/score.gd`: schreibt mit, was gleich zu hören ist: Bassdrum, Snare, Hi-Hat, einsetzende Flächen, Drops, dazu Weite und Helligkeit des Klangs. Titel von Audius sind dafür bis zu 30 Sekunden im Voraus geladen, beim Radio sind es je nach Sender 2 bis 30. `beat_clock.gd` zählt damit den Takt mit, `audio.gd` gibt alles an die Visuals. `tools/scoretest.sh` prüft es mit einem künstlichen Stück
 - Tunnel, Partikelgalaxie und Strange Attractor nutzen das bisher: Weite Klänge öffnen den Raum, helle hellen die Farben auf, dunkle dämpfen sie, und vor einem Drop zieht sich alles zusammen
@@ -172,6 +182,13 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 
 **Quest ohne PC:** Dort gibt es kein ffmpeg, also stattdessen eigene Titel (MP3, OGG, WAV) im Ordner `Music`:
 `.tools/sdk/platform-tools/adb push titel.mp3 /sdcard/Music/`
+
+### Eigene Musik
+
+Nur [im Fenster](#im-fenster): Dateien oder ganze Ordner hineinziehen, das erste Stück spielt sofort, der Rest hängt sich an. Oder mit Strg O (am Mac auch Cmd O) auswählen. Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus, ohne `ffmpeg` nur die ersten drei, mit derselben Vorausschau wie bei Audius. *Musik → Eigene Musik* zeigt die Liste mit Titel, Künstler und Länge: anklicken spielt, das Minus nimmt ein Stück heraus, „Alles leeren“ alle. Die Dateien selbst bleiben, wo sie sind. Was fehlt oder nicht abspielbar ist, steht so in der Liste und wird übergangen.
+
+- `app/scripts/own_music.gd`: merkt sich die Pfade in `user://eigene.json` und liest Titel, Künstler und Länge aus dem, was ffmpeg über eine Datei sagt, aber erst, wenn jemand hinsieht. `own_shelf.gd`: das Feld im Menü
+- Abspielen und die Reihenfolge: `Audio.own`, `Audio.play_own()`
 
 ### Audius
 
