@@ -132,7 +132,12 @@ func _draw() -> void:
 	look.line(self, look.field(PICTURE, 0.0), look.lit2, 2.0, 0.6)
 	look.shine(self, Vector2(TEXT, 40), look.fit(m.name, 42, look.title, 510.0), 42, look.lit, look.title)
 	var font := look.text
-	draw_multiline_string(font, Vector2(TEXT, 78), m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, 22, 3, look.ink)
+	var tall := func(points: int, lines: int) -> float:
+		return font.get_multiline_string_size(m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, points, lines).y
+	var points := 22  # smaller only if three lines are not enough
+	while points > 17 and tall.call(points, -1) > tall.call(points, 3):
+		points -= 1
+	draw_multiline_string(font, Vector2(TEXT, 78), m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, points, 3, look.ink)
 	var facts := "%s   ·   Version %s   ·   %s" % [m.author, m.version, _day(m.published)]
 	if m.expires != null:
 		facts += "   ·   %s %s" % ["abgelaufen am" if Modules.expired(m) else "läuft ab am", _day(m.expires)]
