@@ -9,7 +9,8 @@ extends RefCounted
 const NAMES := {"index": "Daumen und Zeigefinger", "middle": "Daumen und Mittelfinger", "ring": "Daumen und Ringfinger",
 	"pinky": "Daumen und kleiner Finger", "fist": "Faust", "clap": "Zweimal klatschen", "": "Aus"}
 const FINGERS: Array[String] = ["index", "middle", "ring", "pinky"]
-const ACTIONS: Array[Array] = [["trigger", "Auswählen, Licht"], ["grab", "Greifen"], ["menu", "Menü (kurz halten)"], ["next", "Nächstes Visual"]]
+const ACTIONS: Array[Array] = [["trigger", "Auswählen, Licht"], ["grab", "Greifen"], ["menu", "Menü (kurz halten)"], ["next", "Nächstes Visual"],
+	["back", "Voriges Visual (kurz halten)"]]
 
 # In lengths of the hand, wrist to middle knuckle: about nine centimetres.
 # Measured on a Quest 3 through Steam Link: pinches 0.18 to 0.27, relaxed hands 0.45 and more,
@@ -23,16 +24,20 @@ const OUTSIDE := 0.70
 const OPENED := 0.98
 const STEADY := 0.05  # seconds a shape has to last before it counts
 const FACING := 0.7
-const MENU_HOLD := 0.5
+const HELD: Array[String] = ["menu", "back"]  # these want to be held for a moment
+const HOLD := 0.5
 # Metres, and metres per second.
 const CLAP_NEAR := 0.18  # the cameras rarely see clapping palms nearer than 0.16
 const CLAP_APART := 0.05  # farther than at the last clap
 const CLAP_LOST := 0.30
 const CLAP_SPEED := 1.0
-const CLAP_PAIR := 1.2  # seconds between the two
+# Two quick claps and then silence mean something. Who claps along goes on, and that belongs to the music.
+const CLAP_PAIR := 0.75  # seconds between the two at most
+const CLAP_REST := Vector2(0.75, 1.3)  # the silence: at least, and in lengths of a beat
+const CLAP_ROW := 2.5  # beats of silence after which claps are a new row; the cameras miss some
 const LEAP := 7.0  # faster than any hand: the cameras found it somewhere else
 
-var uses := {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap"}
+var uses := {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap", "back": "pinky"}
 var bare: Array[bool] = [false, false]
 var tips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # of the index fingers
 var shape: Array[String] = ["", ""]
@@ -52,6 +57,8 @@ var _rush := 0.0  # how fast they came together lately
 var _armed := true
 var _low := 0.0  # how near they came
 var _last_clap := 10.0
+var _row := 0  # claps in a row
+var _gap := 0.0  # between its first two
 
 
 ## The joints of one hand, or {} when it is not seen as a bare hand: wrist, palm, thumb (tip),
@@ -117,17 +124,19 @@ static func tell(gaps: Array[float], curls: Array[float], before := "", pinch :=
 	return FINGERS[best] if meets else ""
 
 
-## Call after both hands were fed.
-func settle(delta: float) -> void:
+## Call after both hands were fed. `beat` is how long one of the music lasts.
+func settle(delta: float, beat := 0.5) -> void:
 	_fired.clear()
 	_clap(delta)
+	_judge_claps(beat)
 	for i in 2:
 		if shape[i] == "" or _void[i] or _told.has(i):
 			continue
-		if shape[i] == uses.menu and _age[i] >= MENU_HOLD:
-			_told[i] = true
-			_fired.menu = true
-		elif shape[i] == uses.next:
+		for action: String in HELD:
+			if shape[i] == uses[action] and _age[i] >= HOLD:
+				_told[i] = true
+				_fired[action] = true
+		if shape[i] == uses.next:
 			_told[i] = true
 			_fired.next = true
 
@@ -152,20 +161,27 @@ func _clap(delta: float) -> void:
 		_low = maxf(_apart, 0.0)
 		claps += 1
 		_rush = 0.0
-		if _last_clap < CLAP_PAIR:
-			_last_clap = 10.0
-			for action: String in ["next", "menu"]:
-				if uses[action] == "clap":
-					_fired[action] = true
-		else:
-			_last_clap = 0.0
+		_row += 1
+		if _row == 2:
+			_gap = _last_clap
+		_last_clap = 0.0
 	elif _apart > _low + CLAP_APART:
 		_armed = true
 
 
+func _judge_claps(beat: float) -> void:
+	if _row == 2 and _gap < CLAP_PAIR and _last_clap > maxf(CLAP_REST.x, CLAP_REST.y * maxf(beat, _gap)):
+		_row = 0
+		for action: String in ["next", "menu", "back"]:
+			if uses[action] == "clap":
+				_fired[action] = true
+	elif _last_clap > maxf(1.2, CLAP_ROW * beat):
+		_row = 0
+
+
 ## How far a gesture that has to be held has got, 0 to 1.
 func progress(i: int) -> float:
-	return clampf(_age[i] / MENU_HOLD, 0.0, 1.0) if on("menu", i) else 0.0
+	return clampf(_age[i] / HOLD, 0.0, 1.0) if on("menu", i) or on("back", i) else 0.0
 
 
 ## Is this hand doing it right now? For what lasts: trigger and grab.
@@ -178,7 +194,7 @@ func ceded(i: int) -> bool:
 	return bare[i] and shape[i] != "" and _void[i]
 
 
-## Did it happen in this very frame? For what happens once: menu and next.
+## Did it happen in this very frame? For what happens once: menu, next and back.
 func fired(action: String) -> bool:
 	return _fired.has(action)
 

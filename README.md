@@ -70,7 +70,8 @@ Alles geht auch ganz ohne Controller:
 | Daumen und Zeigefinger kneifen | wie der Trigger |
 | Faust | greifen und drehen |
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
-| Zweimal klatschen | Nächstes Visual |
+| Zweimal schnell klatschen, dann kurz still | Nächstes Visual. Wer im Takt mitklatscht, schaltet nichts |
+| Daumen und kleinen Finger eine halbe Sekunde kneifen | Voriges Visual |
 | Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
 | Im Menü kneifen und ziehen, oder mit dem Finger wischen | Listen bewegen (oder mit den Pfeilen daneben) |
 

@@ -754,9 +754,10 @@ func _process(delta: float) -> void:
 		_log_event("Menü umgeschaltet durch Handgeste")
 		_learned("hand", "gekonnt")
 		_toggle_menu()
-	if gestures.fired("next") and not ui_open and _held < 0:
-		_log_event("Weiter durch Handgeste")
-		_travel(1)
+	for way: Array in [["next", 1, "Weiter"], ["back", -1, "Zurück"]]:
+		if gestures.fired(way[0]) and not ui_open and _held < 0:
+			_log_event(way[2] + " durch Handgeste")
+			_travel(way[1])
 	_pointers()
 	_auto_hide(delta)
 	_sticks(delta)
@@ -842,7 +843,7 @@ func _sense(delta: float) -> void:
 			if ahead.cross(thumb).length() > 0.0001:
 				_joints[i] = Basis.looking_at(ahead, thumb)
 		sources[i] = "%d %s" % [source, profile.get_file()]
-	gestures.settle(delta)
+	gestures.settle(delta, Audio.clock.period if Audio.clock.confidence > 0.3 else 0.5)
 	if _hand_log:
 		_hand_log.note(gestures, seen, sources, delta)
 
