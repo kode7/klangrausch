@@ -4,6 +4,9 @@ extends Main
 
 
 func _run_test(asked: PackedStringArray) -> bool:
+	_frozen = true
+	last.read(ConfigFile.new())  # whatever was on before, every test begins the same
+	Audio.volume = last.volume
 	if "--test-hands" in asked:
 		_test_hands.call_deferred()
 	if "--test-quit" in asked:

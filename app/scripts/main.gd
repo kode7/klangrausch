@@ -28,6 +28,7 @@ var _auto_clock := 0.0
 var _line: Array[int] = []  # the visuals that take turns, in their order
 var tour := Tour.new()
 var director := Director.new()
+var last := LastTime.new()
 var playlists := Playlists.new()
 var _picks := 0  # how often somebody chose music
 var _heard := ""  # what plays, to notice the next track
@@ -101,7 +102,11 @@ func _ready() -> void:
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
 	add_child(radio)
 	add_child(audius)
-	_cfg.load(CONFIG)
+	add_child(last)
+	if _cfg.load(CONFIG) != OK:
+		_cfg.set_value("musik", "genre", "Trance")  # for somebody new rather this than the charts
+	last.read(_cfg)
+	Audio.volume = last.volume
 	Audio.offset = _cfg.get_value("takt", "versatz", 0.0)
 	_auto = _cfg.get_value("visuals", "auto", true)
 	playlists.read(_cfg, visuals.ids, visuals.names)
@@ -111,7 +116,7 @@ func _ready() -> void:
 	tour.gone = func(i: int) -> bool: return Modules.expired(visuals.modules.info(visuals.ids[i]))
 	_line = playlists.line(visuals.ids)
 	tour.lay(_line, playlists.now.shuffle)
-	_genre = clampi(Audius.SHELVES.map(func(s: Array) -> String: return s[0]).find(_cfg.get_value("musik", "genre", "")), 0, Audius.SHELVES.size() - 1)
+	_genre = maxi(Playlists.genre(last.genre if last.track != "" and last.genre != "" else _cfg.get_value("musik", "genre", "")), 0)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
 	_glows.knows = _cfg.get_value("gesten", "gekonnt", false) == true
@@ -162,12 +167,16 @@ func _ready() -> void:
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
+		last.look_up()
 	if shots.is_empty():
 		OnWindows.register()
 		if not xr and OS.get_name() != "Android":
 			_miss_headset()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
-		_first_visual()
+		if shots.is_empty():
+			_last_visual()
+		else:
+			_first_visual()
 	if _run_test(shots):
 		pass
 	elif opening:
@@ -196,8 +205,14 @@ func _miss_headset() -> void:
 	get_tree().create_timer(20.0).timeout.connect(layer.queue_free)
 
 
+## The opening hands over to this one, whatever was on before.
 func _first_visual() -> void:
 	visuals.show_visual(maxi(visuals.ids.find("supernova"), 0))
+
+
+func _last_visual() -> void:
+	var i := visuals.ids.find(last.visual)
+	visuals.show_visual(i if i >= 0 and not tour.gone.call(i) else tour.first())
 
 
 ## What the playlist wants to hear. Without a wish, or without a track, it is the genre chosen last.
@@ -212,30 +227,37 @@ func _ask_music() -> void:
 
 
 ## Plays what _ask_music asked for, once it is here. False if nothing came, true too if somebody
-## was quicker and chose or looked for something else.
-func _play_asked() -> bool:
+## was quicker and chose or looked for something else. `again`: first the track of last time.
+func _play_asked(again := false) -> bool:
 	var p := playlists.now
 	var picks := _picks
 	var shelf := audius.shelf
 	var until := Time.get_ticks_msec() + 8000
-	while audius.note == "Lädt …" and Time.get_ticks_msec() < until:
+	while (audius.note == "Lädt …" or (again and last.asking)) and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 	if _picks != picks or audius.shelf != shelf or not is_same(p, playlists.now):
 		return true
+	var known := last.find_in(audius.list) if again else -1
 	if audius.list.is_empty():
 		return false
 	var mixed: bool = p.shuffle or shelf != Audius.KEPT
 	radio.leave()
-	audius.play(randi() % audius.list.size() if mixed else 0, mixed)
+	audius.play(known if known >= 0 else randi() % audius.list.size() if mixed else 0, mixed)
+	last.genre = Audius.SHELVES[shelf][0] if shelf >= 0 else ""
+	if known >= 0 and last.place > 0.0:
+		Audio.seek(last.place)
 	_heard = audius.current.id  # this one belongs to the visual that is on
 	return true
 
 
-## Without the net or ffmpeg the built-in track.
+## What was on last time. Without the net or ffmpeg the built-in track.
 func _first_music() -> void:
 	if radio.current >= 0 or not audius.current.is_empty() or Audio.current >= 0:
 		return  # somebody was quicker
-	if not Audius.available() or not await _play_asked():
+	var station := Radio.STATIONS.find_custom(func(s: Array) -> bool: return s[0] == last.station)
+	if station >= 0 and Radio.available():
+		_pick({"radio": station})
+	elif not Audius.available() or not await _play_asked(true):
 		Audio.play_index(0)
 
 
@@ -424,6 +446,12 @@ func _keep(section: String, key: String, value: Variant) -> void:
 		_cfg.save(CONFIG)
 
 
+func _keep_last() -> void:
+	last.write(_cfg)
+	if not _frozen:
+		_cfg.save(CONFIG)
+
+
 func _lay_line(line: Array[int]) -> void:
 	_line = line
 	playlists.lay(line, visuals.ids)
@@ -580,6 +608,7 @@ func _pick(what: Dictionary) -> void:
 	if what.has("audius"):
 		radio.leave()
 		audius.play(what.audius)
+		last.genre = Audius.SHELVES[audius.shelf][0] if audius.shelf >= 0 else last.genre
 	elif what.has("radio"):
 		audius.leave()
 		radio.play(what.radio)
@@ -673,6 +702,7 @@ func _ask_quit() -> void:
 
 func _quit(why: String) -> void:
 	_log_event("BEENDET durch: " + why)
+	_keep_last()
 	get_tree().quit()
 
 
@@ -734,6 +764,8 @@ func _process(delta: float) -> void:
 	_govern(delta)
 	_direct(delta)
 	_inform()
+	if last.note(radio, audius, visuals.ids[maxi(visuals.shown(), 0)], delta):
+		_keep_last()
 
 
 ## Where the visuals have their middle. They never follow the turning of the head. Standing
