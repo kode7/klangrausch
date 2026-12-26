@@ -1,0 +1,4 @@
+#!/bin/bash
+# What single visuals do with the music and the hands, without a headset or a window.
+cd "$(dirname "$0")/.."
+timeout 60 .tools/godot/Godot.app/Contents/MacOS/Godot --headless --path app --script "$PWD/tools/visualtest.gd" 2>&1 | grep -E "VISUALTEST|SCRIPT|at: .*(visualtest|res:..modules)|WARNING: Modul"

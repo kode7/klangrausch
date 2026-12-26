@@ -57,8 +57,9 @@ float bulb(vec3 p, int turns, out float trap) {
 	}
 	return 0.5 * log(max(r, 1e-4)) * r / dr;
 }
+vec3 middle() { return normalize(HOME + vec3(0.10, 0.19, 0.0) * mirror) * set_up.y; }  // off the axis: petals
 float map(vec3 p, int turns, out float trap, out float n) {
-	vec3 q = fold(aim(p), set_up.x, n) - normalize(HOME + vec3(0.10, 0.19, 0.0) * mirror) * set_up.y;  // off the axis: petals
+	vec3 q = fold(aim(p), set_up.x, n) - middle();
 	float l = length(q);
 	trap = 1.0;
 	if (l > R + 0.12) return l - R;  // far from the ball: no need to look closely
@@ -84,14 +85,18 @@ void fragment() {
 	float shift = 0.035 * sin(n * 1.7) * mirror;  // every reflection in a shade of its own
 	hit = rich ? sqrt(hit) * 1.35 : hit;
 	if (hit > 0.0) {
-		vec3 p = eye + rd * t;
+		// Lit inside the one chamber: a light fixed in the room would break off at every mirror.
+		vec3 q = fold(aim(eye + rd * t), set_up.x, a_n);
+		vec3 look = normalize(q - fold(aim(eye + rd * (t - 0.002)), set_up.x, a_n));
+		q -= middle();
 		vec2 e = vec2(1.0, -1.0) * (rich ? 0.0007 : 0.003) * (1.0 + t * mirror);
-		float a, b;
-		vec3 m = normalize(e.xyy * map(p + e.xyy, turns, a, b) + e.yyx * map(p + e.yyx, turns, a, b)
-			+ e.yxy * map(p + e.yxy, turns, a, b) + e.xxx * map(p + e.xxx, turns, a, b));
+		float a;
+		vec3 m = normalize(e.xyy * bulb(q + e.xyy, turns, a) + e.yyx * bulb(q + e.yyx, turns, a)
+			+ e.yxy * bulb(q + e.yxy, turns, a) + e.xxx * bulb(q + e.xxx, turns, a));
 		vec3 base = pal(sqrt(trap) * 0.9 + a_phase * 0.05 + shift);
-		float key = max(dot(m, normalize(mix(vec3(0.5, 0.8, 0.6), -rd + vec3(0.0, 0.5, 0.0), mirror))), 0.0);
-		float rim = pow(max(1.0 - max(dot(m, -rd), 0.0), 0.0), 2.0);
+		float key = max(dot(m, normalize(mix(aim(vec3(0.5, 0.8, 0.6)), -look + vec3(-0.35, 0.55, 0.0), mirror))), 0.0);
+		float rim = 1.0 - max(dot(m, -look), 0.0);
+		rim *= rim;
 		c = base * (0.10 + 0.75 * key) * (0.3 + 0.7 * hit) * (0.7 + 0.5 * a_calm);
 		c += pal(a_phase * 0.05 + 0.6 + shift) * rim * (0.25 + 0.6 * a_calm);
 	}
