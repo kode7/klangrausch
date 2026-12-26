@@ -3,4 +3,15 @@ extends Node
 
 
 func _ready() -> void:
-	add_child(Main.new() if OS.get_cmdline_user_args().is_empty() else load("res://scripts/tests.gd").new())
+	if OnWindows.restarted():
+		get_tree().quit()
+		return
+	if not OS.get_cmdline_user_args().is_empty():
+		add_child(load("res://scripts/tests.gd").new())
+		return
+	var guard := OnlyOne.new()
+	add_child(guard)
+	if OS.get_name() != "Android" and guard.taken():
+		guard.excuse()
+	else:
+		add_child(Main.new())

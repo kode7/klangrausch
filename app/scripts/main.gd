@@ -77,10 +77,6 @@ var _intro_held := true  # a button held since before does not skip it
 
 
 func _ready() -> void:
-	if OnWindows.restarted():
-		set_process(false)
-		get_tree().quit()
-		return
 	add_child(origin)
 	origin.add_child(camera)
 	camera.near = 0.05

@@ -1,12 +1,12 @@
 extends SceneTree
-## See tools/regietest.sh. The pieces: ten seconds of beat, ten of break, and the beat again, louder;
+## See tools/regietest.sh. The pieces: eight seconds of beat, six of break, and the beat again, louder;
 ## and a chord that swells and fades without a single stroke.
 
 const RATE := 48000.0
 const GAP := 0.4
-const BREAK := 10.0
-const DROP := 20.0
-const LONG := 38.0
+const BREAK := 8.0
+const DROP := 14.0
+const LONG := 30.0
 
 var m: Node3D  # the app
 var audio: Node
@@ -50,7 +50,6 @@ func _play(piece: String) -> void:
 func _paper() -> void:
 	_save("drop.wav", _drop_piece())
 	_save("soft.wav", _soft_piece())
-	_mixed()
 	quit(mini(bad, 1))
 
 
@@ -104,7 +103,7 @@ func _save(name: String, piece: PackedVector2Array) -> void:
 
 
 ## A thousand visuals in mixed order: nine that drive and five that are calm, as in the app.
-func _mixed() -> void:
+func _tour() -> void:
 	var line: Array[int] = []
 	line.assign(range(14))
 	for sound: String in ["treibend", "ruhig", ""]:
@@ -141,6 +140,7 @@ func _mixed() -> void:
 	expect("Auf der Linie: abgelaufenes wird übersprungen, nach einem Abstecher geht es weiter", next == 2 and tour.step(1) == 3 and tour.step(-1) == 2)
 	tour.lay([4] as Array[int], true)
 	expect("Eine Linie mit einem Visual bleibt dabei", tour.step(1) == 4)
+	quit(mini(bad, 1))
 
 
 # --- With the app
@@ -149,7 +149,7 @@ func _mixed() -> void:
 func _drop() -> void:
 	await _open("metaballs", 30)
 	_play("drop.wav")
-	m._auto_clock = 12.0
+	m._auto_clock = 18.0
 	var before: int = m.visuals.index
 	var began := 0.0
 	while audio.clock.time < LONG - 4.0:
@@ -158,7 +158,7 @@ func _drop() -> void:
 			began = audio.clock.time
 		if began > 0.0 and not m.visuals.blending():
 			break
-	expect("Neues Bild fertig bei %.2f s, der Drop fällt bei %.0f s, Beginn %.2f s" % [audio.clock.time, DROP, began], absf(audio.clock.time - DROP) < 0.15 and began > 17.0)
+	expect("Neues Bild fertig bei %.2f s, der Drop fällt bei %.0f s, Beginn %.2f s" % [audio.clock.time, DROP, began], absf(audio.clock.time - DROP) < 0.15 and began > DROP - 3.3)
 	expect("Wie es gleich klingt: %s" % m.director.sound(), m.director.sound() == "treibend")
 	m._auto_clock = 100.0  # long enough, but the drop has just fallen
 	while audio.clock.time < DROP + 6.5:
@@ -174,7 +174,7 @@ func _drop() -> void:
 func _peaks() -> void:
 	await _open("tunnel", 13)
 	_play("drop.wav")
-	m._auto_clock = 45.0
+	m._auto_clock = 50.0
 	while m._auto_clock > 1.0 and audio.clock.time < LONG - 1.0:
 		await process_frame
 	expect("Der Tunnel bleibt über den Drop und geht mit der nächsten Phrase: bei %.2f s, erwartet %.2f s" % [audio.clock.time, DROP + 32 * GAP], absf(audio.clock.time - DROP - 32 * GAP) < 0.3)
@@ -186,19 +186,19 @@ func _soft() -> void:
 	_play("soft.wav")
 	while audio.clock.time < 1.0:
 		await process_frame
-	var t0: float = audio.clock.time
 	m._auto_clock = m.director.pace
-	while m._auto_clock > 1.0 and audio.clock.time < t0 + 12.0:
+	var late := 0.0
+	while m._auto_clock > 1.0 and late < 12.0:
 		await process_frame
-	expect("Ohne einen Schlag geht es %.1f s nach Ablauf weiter, %d Schläge" % [audio.clock.time - t0, audio.beat_count], absf(audio.clock.time - t0 - 6.0) < 0.4)
+		late = maxf(m._auto_clock - m.director.pace, late)
+	expect("Ohne einen Schlag geht es %.1f s nach Ablauf weiter, %d Schläge" % [late, audio.beat_count], absf(late - 6.0) < 0.2)
 	expect("Wie es gleich klingt: %s" % m.director.sound(), m.director.sound() == "ruhig")
 	while m.visuals.blending():
 		await process_frame
 	# A hand holds on.
 	OS.set_environment("KR_GRAB", "0.1,0,0")
 	m._auto_clock = m.director.pace
-	t0 = audio.clock.time
-	while m._auto_clock > 1.0 and audio.clock.time < t0 + 9.0:
+	while m._auto_clock > 1.0 and m._auto_clock < m.director.pace + 7.0:
 		await process_frame
 	expect("Solange eine Hand hält, bleibt es", m._auto_clock > 1.0)
 	OS.unset_environment("KR_GRAB")
@@ -223,5 +223,52 @@ func _soft() -> void:
 	quit(mini(bad, 1))
 
 
+## Leaving takes its time once, not twice.
 func _quit() -> void:
-	quit(mini(bad, 1))
+	await _open("metaballs", 60)
+	var t0 := Time.get_ticks_msec()
+	m._quit("Test")
+	await _wait(1.25)
+	var dark: float = m._curtain._cloth.albedo_color.a
+	var loud := AudioServer.get_bus_volume_db(0)
+	expect("Nach der Hälfte: Ton %.0f dB, Bild zu %.0f %% dunkel" % [loud, dark * 100.0], loud < -8.0 and loud > -20.0 and dark > 0.6 and dark < 0.9)
+	m._curtain.down.disconnect(quit)
+	var down := [0]
+	m._curtain.down.connect(func() -> void: down[0] = Time.get_ticks_msec())
+	await _wait(1.6)
+	expect("Schluss nach %.1f s, dann still und dunkel" % ((down[0] - t0) / 1000.0), absi(down[0] - t0 - 2500) < 200 and AudioServer.get_bus_volume_db(0) < -70.0 and m._curtain._cloth.albedo_color.a == 1.0)
+	_remember()
+	var t1 := Time.get_ticks_msec()
+	m.tree_exiting.connect(func() -> void: expect("Der zweite Druck beendet sofort", Time.get_ticks_msec() - t1 < 300))
+	m._ask_quit()
+
+
+## What is saved for the next start, and what a playlist keeps.
+func _remember() -> void:
+	var cfg := ConfigFile.new()
+	var last: Node = m.last
+	var radio: Node = m.radio
+	var said := func() -> String: return "%s|%s|%s|%.0f" % [last.station, last.track, last.genre, last.place]
+	radio.current = 1
+	var fresh: bool = last.note(radio, m.audius, "tunnel", 0.0)
+	last.write(cfg)
+	last.station = ""
+	last.read(cfg)
+	expect("Sender gemerkt: %s, einmal gespeichert" % last.station, fresh and last.station == "FM4" and last.visual == "tunnel" and not last.note(radio, m.audius, "tunnel", 0.0))
+	radio.current = -1
+	last.genre = "Trance"
+	m.audius.current = {"id": "abc", "title": "Geheim", "artist": "Wer", "seconds": 300.0}
+	last.note(radio, m.audius, "tunnel", 0.0)
+	last.write(cfg)
+	last.read(cfg)
+	expect("Titel gemerkt: %s" % said.call(), said.call() == "|abc|Trance|0" and "Geheim" not in cfg.encode_to_text())
+	m.audius.current = {}
+	var list: Array[Dictionary] = [{"id": "x"}, {"id": "abc"}]
+	expect("Steht er in der Liste, geht es dort weiter, sonst ist er weg", last.find_in(list) == 1 and last.find_in([{"id": "x"}] as Array[Dictionary]) == -1)
+	last._found = {"id": "abc", "title": "Geheim"}
+	var other: Array[Dictionary] = [{"id": "x"}]
+	expect("Sonst kommt er vornan", last.find_in(other) == 0 and other.size() == 2)
+	cfg.set_value("zuletzt", "lautstaerke", "laut")
+	cfg.set_value("zuletzt", "stelle", NAN)
+	last.read(cfg)
+	expect("Verdorbene Einträge stören nicht", last.volume == 1.0 and last.place == 0.0)
