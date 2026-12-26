@@ -29,6 +29,7 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 - Es hat Tiefe: mehrere Schalen, echte Flächen oder Strahlen aus beiden Augen. Ein flaches Muster auf einer Kugel reicht nicht.
 - Die Musik ist ohne Erklärung zu sehen, aber vor allem in der Bewegung.
 - Es verändert sich über Minuten und nicht nur im Takt.
+- Es hat einen Höhepunkt: eine einzige große Geste, die mit `tension` den Atem anhält und sich mit `drop` öffnet, getragen von Form und Bewegung, nicht von Helligkeit. Dann `peaks = true`. Sie hält es aus, wenn der Drop ausbleibt oder ohne Anlauf kommt, siehe „Einen Höhepunkt bauen“ in `docs/module.md`.
 - Dunkle Flächen lassen die hellen wirken. Farben sind gewählt und nicht der ganze Regenbogen auf einmal.
 - Der Körper verändert etwas, das zur Bewegung passt: auseinander macht größer, lehnen lenkt, drehen dreht. Lieber eine Verknüpfung, die man sofort versteht, als fünf.
 - Es ist etwas Eigenes und kein Abklatsch eines Vorbilds.

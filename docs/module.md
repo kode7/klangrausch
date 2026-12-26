@@ -102,6 +102,7 @@ Diese Werte bekommst du:
 | `rich`, `level`, `rays` | volle Fassung am PC, Bildqualität 0 bis 2, echte Spiegelungen gewünscht |
 | `mats` | alle Materialien in der Reihenfolge, in der sie entstanden sind |
 | `kept` | was `ahead()` und `once()` aufgehoben haben |
+| `gentle` | die Einstellung „Ruhige Fahrt“: Wem leicht übel wird, der bekommt weniger und langsamere Bewegung |
 | `grab`, `pull` | Drehung und Abstand durch die Hände, wie an einem Gummiband und um den halben Weg der Hand. In `step()` noch vom Bild davor, in `turned()` aktuell |
 | `spin`, `held` | Drehtempo und ob gerade jemand festhält |
 
@@ -298,6 +299,40 @@ Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im 
 `a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.
 
 Ohne Musik testen: `KR_WIDE=1 KR_BRIGHT=1 KR_TENSION=0 KR_DROP=0 tools/modul.sh bild mein-modul`. Mit `KR_SHOW=1` läuft alle sechs Sekunden ein Drop mit vollem Stimmungswechsel durch, das ist der strengste Blitztest.
+
+### Einen Höhepunkt bauen
+
+Der Drop ist der Moment, auf den die Musik hinläuft. Ein Visual bekommt dafür **eine** große Geste: Mit `tension` zieht sich etwas zusammen oder hält still, mit `drop` öffnet es sich. In den Quallen halten alle Tiere inne und sinken, dann schlagen sie zugleich. Bei den Chladni-Figuren sammelt sich der Sand auf wenigen Linien und wirbelt auf.
+
+Beides gleitet in eigene Werte und wird nicht direkt verwendet. So steht es in `chladni-figuren/sim.gd`, gekürzt:
+
+```gdscript
+var _hush := 0.0  # vor dem Drop: 1 ist der angehaltene Atem
+var _fell := Audio.drop
+var _fall := INF  # Sekunden seit dem letzten Drop
+var _air := 0.0  # wie viel Sand in der Luft ist
+
+func _follow_drop(dt: float) -> void:
+	# Ein Drop löst sofort. Bleibt er aus, lockert sich die Figur nur langsam.
+	var ease := 0.4 if Audio.tension > _hush else (0.3 if Audio.drop > 0.1 else 1.5)
+	_hush = lerpf(_hush, Audio.tension, 1.0 - exp(-dt / ease))
+	_fall += dt
+	if Audio.drop > _fell + 0.05:  # gesprungen, also ist gerade einer gefallen
+		_fall = 0.0
+	_fell = Audio.drop
+	_air = lerpf(_air, 1.0 - smoothstep(0.5, 2.6, _fall), 1.0 - exp(-dt / 0.12))
+```
+
+Worauf es ankommt:
+
+- **Form, Ort und Bewegung tragen die Geste, nicht die Helligkeit.** Auf Standbildern kurz vor und kurz nach dem Drop muss man sie ohne Erklärung erkennen. Weich beginnen, und den Raum um den Kopf nie ruckartig bewegen. Bei `gentle` schwächer.
+- **Der Drop kann ausbleiben.** Dann fällt `tension` in Zehntelsekunden auf 0, ohne dass `drop` springt. Nichts darf dabei zurückschnellen, und nichts darf sich aufstauen: Wer viele Dinge warten lässt, lässt sie danach einzeln weitermachen und nicht alle zugleich.
+- **Der Drop kann fast ohne Anlauf kommen**, etwa bei einem Radiosender, der nur 2 Sekunden voraus ist, und schon sechs Sekunden später der nächste. `drop` springt je nach Wucht auf 0.2 bis 1, deshalb den Sprung erkennen und keine feste Schwelle nehmen.
+- **Ohne Vorausschau bleiben beide auf 0.** Das Visual muss dann genauso gut aussehen.
+- **`peaks = true`** setzen, wenn die Geste den Drop wirklich trägt. Sonst wechselt die App gern genau auf den Drop zum nächsten Visual, und die Geste geht in der Überblendung unter.
+- Braucht etwas länger als acht Sekunden, frag `Audio.score.coming(Score.DROP, …)`. `trance` beginnt so zwölf Sekunden vorher mit der nächsten Form, damit sie am Drop fertig ist.
+
+`Body.groove` und `a_groove` sind der Höhepunkt, den der Nutzer selbst macht: Geht er im Takt mit, wird das Bild reicher. In den Quallen schlagen dann immer mehr Tiere gemeinsam, in der Partikelgalaxie öffnen und färben sich die Arme. Über mehrere Sekunden gleiten lassen, und immer etwas dazugeben: Wer still sitzt, sieht das Visual wie sonst. Prüfen mit `KR_BODY=2`, damit tanzt ein künstlicher Körper im Takt.
 
 ### Überblenden
 
