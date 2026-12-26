@@ -171,7 +171,8 @@ func turned(delta: float) -> void:
 		_place[i] = Vector4(at.x, at.y, at.z, j.size)
 		var crown := (grab * lean).normalized()
 		_crown[i] = Vector4(crown.x, crown.y, crown.z, j.squeeze)
-		_mood[i] = Vector4(j.light, smoothstep(0.25, 0.85, j.own), j.hand, j.stroke)
+		# Half the light, as from a hand that only moves, already warms them for all to see.
+		_mood[i] = Vector4(j.light, smoothstep(0.25, 0.85, j.own), smoothstep(0.0, 0.5, j.hand), j.stroke)
 		_drag[i] = Vector4(j.drag.x, j.drag.y, j.drag.z, there)
 
 	var turn := fposmod(_time / PAINT_TIME, PAINTS.size())
