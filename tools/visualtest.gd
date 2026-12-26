@@ -47,9 +47,85 @@ func go() -> void:
 	audio.set_process(false)
 	host = load("res://scripts/visuals.gd").new()
 	mirrors()
+	pace()
+	light()
+	squeeze()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
+
+
+## Whoever gets sick easily flies slowly, and no beat pushes.
+func pace() -> void:
+	var v := made("tunnel")
+	audio.energy = 0.7
+	var slowest := INF
+	var fastest := 0.0
+	for gentle: bool in [false, true]:
+		v.gentle = gentle
+		play(v, 8.0)
+		slowest = INF
+		fastest = 0.0
+		for n in 120:
+			audio.surge = 0.35 + 2.65 * exp(-4.0 * fposmod(n * DT * 2.0, 1.0))
+			var from: float = v._travel
+			play(v, DT)
+			var by := fposmod(v._travel - from, 1024.0) / DT
+			slowest = minf(slowest, by)
+			fastest = maxf(fastest, by)
+		expect("Tunnel: %s" % ("ruhige Fahrt ist langsam und gleichmäßig" if gentle else "sonst schiebt der Takt"),
+			(fastest < 2.0 and fastest - slowest < 0.05) if gentle else fastest > slowest * 1.8, "%.2f bis %.2f m/s" % [slowest, fastest])
+	v.gentle = false
+	audio.surge = 1.0
+	v.free()
+
+
+## Loud passages are the bright ones, and it takes a while from one to the other.
+func light() -> void:
+	var v := made("tunnel")
+	audio.energy = 0.68
+	play(v, 10.0)
+	var loud := uniform(v, "glow")
+	audio.energy = 0.42
+	var before := loud
+	var steepest := 0.0
+	play(v, 10.0, func(_t: float) -> void:
+		steepest = maxf(steepest, absf(uniform(v, "glow") - before) / DT)
+		before = uniform(v, "glow"))
+	expect("Tunnel: laut ist hell, die Pause dunkel", loud > 0.8 and uniform(v, "glow") < 0.3, "%.2f und %.2f" % [loud, uniform(v, "glow")])
+	audio.tension = 1.0
+	play(v, 6.0)
+	expect("Tunnel: vor dem Drop am dunkelsten", uniform(v, "glow") < 0.1, uniform(v, "glow"))
+	audio.tension = 0.0
+	audio.energy = 0.0
+	v.free()
+
+
+## Two fists that come together press the music down, one alone does not.
+func squeeze() -> void:
+	var v := made("strange-attractor")
+	var hold := func(apart: float, left: float, right: float, seconds: float) -> void:
+		play(v, seconds, func(_t: float) -> void:
+			var hands: Array[Dictionary] = []
+			for i in 2:
+				hands.append({"at": Vector3(apart * (i - 0.5), 1.4, -0.4), "basis": Basis.IDENTITY, "trigger": 0.0, "grip": [left, right][i]})
+			Body.feed({"at": Vector3(0, 1.6, 0), "basis": Basis.IDENTITY}, hands, Vector3(0, 1.6, 0), DT))
+	hold.call(0.6, 0.0, 0.0, 0.5)
+	hold.call(0.15, 0.0, 1.0, 1.0)
+	expect("Attractor: eine Faust allein dämpft nichts", audio.veil == 0.0, audio.veil)
+	hold.call(0.6, 0.0, 0.0, 0.5)
+	hold.call(0.6, 1.0, 1.0, 0.7)
+	expect("Attractor: zwei Fäuste, die stillhalten, auch nicht", audio.veil < 0.01 and not v.holding(0), audio.veil)
+	hold.call(0.2, 1.0, 1.0, 1.0)
+	expect("Attractor: zusammengedrückt klingt es wie unter Wasser", audio.veil > 0.95 and v.holding(0), audio.veil)
+	hold.call(0.2, 1.0, 0.0, 0.4)
+	expect("Attractor: losgelassen nach 0,4 s wieder offen", audio.veil < 0.08, audio.veil)
+	hold.call(0.6, 1.0, 1.0, 0.5)
+	hold.call(0.2, 1.0, 1.0, 1.0)
+	host._now = null  # another visual takes over
+	hold.call(0.2, 1.0, 1.0, 0.1)
+	v.free()
+	expect("Attractor: der Wechsel macht die Musik wieder frei", audio.veil == 0.0, audio.veil)
 
 
 ## They close in soon, and come and go where the music turns a page.

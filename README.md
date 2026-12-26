@@ -104,6 +104,7 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
+- `tools/visualtest.sh` prüft, was einzelne Visuals aus Musik und Händen machen
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
 - Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL
 

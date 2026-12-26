@@ -971,7 +971,8 @@ func _reach_in(delta: float) -> void:
 	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
 
 
-## A made-up body for tests that never stops moving and hammers on trigger and grip.
+## A made-up body for tests that never stops moving and hammers on trigger and grip, both hands in
+## turn, and every other two seconds both at once.
 func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> void:
 	if _robot == 0.0:
 		_robot_from = camera.position
@@ -984,7 +985,7 @@ func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> voi
 		var side := -1.0 if i == 0 else 1.0
 		body[i] = {"at": (head.at as Vector3) + Vector3(side * (0.32 + 0.24 * sin(t * 1.9)), -0.15 + 0.18 * sin(t * 1.4 + i * 2.0), -0.45 + 0.12 * sin(t * 1.6 + i)),
 			"basis": Basis.from_euler(Vector3(0.6 * sin(t * 1.5 + i), 0.6 * sin(t * 1.1 + i), 1.3 * sin(t * 2.6 + i * 1.7))),
-			"trigger": float(fposmod(t * 4.0 + i * 0.5, 1.0) < 0.5), "grip": float(fposmod(t * 3.3 + i * 0.5, 1.0) < 0.5)}
+			"trigger": float(fposmod(t * 4.0 + i * 0.5, 1.0) < 0.5), "grip": float(fposmod(t * 3.3 + i * (0.5 if fposmod(t, 4.0) < 2.0 else 0.0), 1.0) < 0.5)}
 
 
 func _grips(delta: float) -> void:
