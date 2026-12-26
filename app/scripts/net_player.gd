@@ -50,6 +50,7 @@ var _since := 0  # bytes that arrived since the last connection
 var _place := 0.0  # where that one began
 var _any := false  # sound has arrived
 var _dull := false  # nothing but silence so far
+var _hush := 0  # bytes of silence at the end of what has arrived
 var _cut := -1  # the server has hung up in the middle, after so many bytes
 var _refused := false
 var _end := -1  # how it will end, once that is known
@@ -150,12 +151,12 @@ func take_over(old: NetPlayer, to: float) -> void:
 		var cut := clampi(roundi((to - at) * AudioServer.get_mix_rate()) * FRAME, 0, part.size())
 		at += _seconds(part.size())
 		if cut > 0:
-			_past.append(part.slice(0, cut))
+			_past.append(part.slice(0, cut) if cut < part.size() else part)
 			_passed += cut
 		if cut < part.size():
-			_store.append(part.slice(cut))
+			_store.append(part.slice(cut) if cut > 0 else part)
 			_stored += part.size() - cut
-	for what: String in ["_pipe", "_split", "_said", "_since", "_place", "_any", "_cut", "_refused", "_end", "_tries", "_wait", "score", "clock", "level"]:
+	for what: String in ["_pipe", "_split", "_said", "_since", "_place", "_any", "_hush", "_cut", "_refused", "_end", "_tries", "_wait", "score", "clock", "level"]:
 		set(what, old.get(what))
 	old._pipe = {}
 	old._store.clear()
@@ -186,6 +187,7 @@ func close() -> void:
 	_passed = 0
 	_frames = 0
 	_any = false
+	_hush = 0
 	_tries = 0
 	_end = -1
 	_gathering = true
@@ -392,6 +394,8 @@ func _fetch() -> int:
 		_store.append(part)
 		_stored += part.size()
 		_any = true
+		var hushed := _last_silence(frames) * FRAME
+		_hush = hushed if hushed < part.size() else _hush + part.size()
 	return got
 
 
@@ -403,19 +407,25 @@ static func _first_sound(frames: PackedVector2Array) -> int:
 	return -1
 
 
+## How many frames at its end are silent.
+static func _last_silence(frames: PackedVector2Array) -> int:
+	var last := frames.size() - 1
+	while last >= 0 and absf(frames[last].x) < QUIET and absf(frames[last].y) < QUIET:
+		last -= 16
+	return frames.size() - 1 - maxi(last, -1)
+
+
 ## Many files end with seconds of nothing.
 func _leave_out_silence() -> void:
-	while not _store.is_empty():
-		var frames := _store[-1].to_vector2_array()
-		var last := frames.size() - 1
-		while last >= 0 and absf(frames[last].x) < QUIET and absf(frames[last].y) < QUIET:
-			last -= 4
-		_stored -= _store[-1].size()
-		_store[-1] = _store[-1].slice(0, (maxi(last, -1) + 1) * FRAME)
-		_stored += _store[-1].size()
-		if last >= 0:
-			break
-		_store.pop_back()
+	var cut := mini(_hush, _stored)
+	_stored -= cut
+	while cut > 0:
+		var size := _store[-1].size()
+		if size <= cut:
+			_store.pop_back()
+		else:
+			_store[-1] = _store[-1].slice(0, size - cut)
+		cut -= size
 
 
 func _feed() -> void:
