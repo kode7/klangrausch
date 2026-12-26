@@ -72,6 +72,7 @@ var _mouse_down := false
 var _mouse_press := 0  # frames a quick click still lasts
 var _wheel := 0  # frames of scrolling left, negative downwards
 var _intro: Intro  # while the opening runs
+var twin: SideBySide  # a picture for each eye, in the window
 var _intro_held := true  # a button held since before does not skip it
 
 
@@ -150,6 +151,7 @@ func _ready() -> void:
 		xr = null
 		camera.position.y = HEIGHT
 		_place_ui()
+		_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "sbs", false) == true)
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(
 			func(_p: String, _g: bool) -> void: Audio.scan())
@@ -174,6 +176,25 @@ func _ready() -> void:
 		_first_music()
 	else:
 		Audio.play_index(0)
+
+
+## For display glasses and 3D televisions, see side_by_side.gd.
+func _show_twin(on: bool) -> void:
+	if on == (twin != null):
+		return
+	if on:
+		twin = SideBySide.new(camera)
+		twin.depth = _cfg.get_value("fenster", "tiefe", 1.0)
+		add_child(twin)
+	else:
+		twin.queue_free()
+		twin = null
+	_last_look = -1.0
+
+
+## Whatever draws the visual at the moment.
+func _views() -> Array[Viewport]:
+	return [twin.eyes[0], twin.eyes[1]] if twin else [get_viewport()]
 
 
 ## In the window, for somebody who starts the app before the headset is connected.
@@ -1117,10 +1138,11 @@ func _govern(delta: float) -> void:
 ## Fills the GPU: adds a million particles at a time while the frame budget allows.
 func _govern_desktop(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("a_quality", [1.6, 2.0, 2.4][visuals.level])
-	var vp := get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var sim := visuals.sim
-	var draw := RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	var draw := 0.0
+	for view in _views():
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+		draw += RenderingServer.viewport_get_measured_render_time_gpu(view.get_viewport_rid())
 	_gpu_ms = lerpf(_gpu_ms, draw + (sim.gpu_ms if sim else 0.0), 0.08)
 	_frame_ms = lerpf(_frame_ms, delta * 1000.0, 0.08)
 	# Gas has no edges to smooth: spend those milliseconds on particles instead.
@@ -1130,8 +1152,9 @@ func _govern_desktop(delta: float) -> void:
 	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
 	if look != _last_look:
 		_last_look = look
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
-		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
+		for view in _views():
+			view.msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
+			view.scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta
 	if _govern_clock < 0.7:
