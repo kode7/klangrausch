@@ -2,9 +2,12 @@ extends Visual
 ## A forest of glowing jellyfish, with the listener floating in the middle of it. Each animal swims
 ## on its own: it squeezes its bell, shoots up, glides. A beat runs outwards through the forest, and
 ## whoever is rested answers it with a stroke. The light of a hand lures them, a grip turns the water.
+## Before a drop they all pause and sink a little; it falls, and they strike as one, while a slow
+## light spreads through the water from where the listener looks.
 
 const TOP := 6.5  # they leave the water here and come back as deep below
 const WAVE := 5.5  # metres per second at which a beat runs outwards
+const GLOW := 8.0  # seconds the light of a drop spreads and fades
 const PAINTS: Array[Array] = [
 	[Color(0.05, 0.55, 1.0), Color(0.85, 0.15, 0.80)],
 	[Color(0.45, 0.20, 1.0), Color(1.0, 0.35, 0.40)],
@@ -32,6 +35,9 @@ var _time := 0.0
 var _jellies: Array[Jelly] = []
 var _waves := PackedFloat32Array()
 var _last := 0.0
+var _hush := 0.0  # before a drop: 1 is a held breath
+var _fell := Audio.drop
+var _glows: Array[Vector4] = [Vector4(0, 0, -1, GLOW), Vector4(0, 0, -1, GLOW)]  # where each began, and how long ago
 var _place := PackedVector4Array()
 var _crown := PackedVector4Array()
 var _mood := PackedVector4Array()
@@ -59,6 +65,7 @@ func ahead() -> Dictionary:
 
 
 func build() -> void:
+	peaks = true
 	lasting = ["_time"]
 	settles = 0.9
 	mesh(ball(40.0), "water", -10)
@@ -120,6 +127,32 @@ func step(delta: float) -> void:
 				oldest = i
 		_waves[oldest] = 0.0
 	_last = Audio.beat
+	var ease := 0.4 if Audio.tension > _hush else (0.15 if Audio.drop > 0.1 else 1.2)
+	_hush = lerpf(_hush, Audio.tension, 1.0 - exp(-delta / ease))
+	for i in 2:
+		_glows[i].w += delta
+	if Audio.drop > _fell + 0.05:
+		_strike(Audio.drop)
+	_fell = Audio.drop
+
+
+## All of them at once, each from where its bell happens to be.
+func _strike(hard: float) -> void:
+	for j in _jellies:
+		j.stroke = 0.16 * (0.5 - sin(asin(1.0 - 2.0 * clampf(j.squeeze, 0.0, 1.0)) / 3.0))
+		j.rise += (0.4 if gentle else 1.0) * hard * sqrt(j.size)
+	var looks: Vector3 = Body.read("head.looks")
+	_glows.reverse()
+	_glows[0] = Vector4(looks.x, looks.y, looks.z, 0.0) if looks.length() > 0.5 else Vector4(0, 0, -1, 0)
+
+
+## How bright a drop makes it in this direction. The water has the same, see water.gdshader.
+func _glow(way: Vector3) -> float:
+	var sum := 0.0
+	for g in _glows:
+		var x := way.angle_to(Vector3(g.x, g.y, g.z)) - PI * g.w / GLOW
+		sum += smoothstep(0.5, 0.0, x) * smoothstep(-1.3, 0.0, x) * smoothstep(0.0, 1.0, g.w) * smoothstep(GLOW, GLOW * 0.4, g.w)
+	return sum
 
 
 ## Here `grab` is already the one of this frame.
@@ -135,24 +168,28 @@ func turned(delta: float) -> void:
 		var far := own.length()
 
 		# The stroke. A beat passing by wakes whoever has rested; without music they swim on slowly.
-		j.stroke += dt * 0.55 * slow * (0.55 + 0.9 * Audio.energy)
+		var waits := _hush > 0.15 and j.stroke > 0.75
+		if not waits:  # and nobody makes up for it, or they would all strike when no drop comes
+			j.stroke += dt * 0.55 * slow * (0.55 + 0.9 * Audio.energy)
 		var called := false
 		for w in _waves:
 			called = called or (w >= far and w - WAVE * delta < far)
-		if j.stroke > 1.5 or (called and j.stroke > 0.72):
+		if not waits and (j.stroke > 1.5 or (called and j.stroke > 0.72)):
 			j.stroke = 0.0
 		var goal := smoothstep(0.0, 0.16, j.stroke) * (1.0 - smoothstep(0.20, 0.75, j.stroke))
+		goal -= 0.4 * _hush  # they draw breath: wide open
 		j.squeeze += (goal - j.squeeze) * (1.0 - exp(-dt / 0.05))
 		if j.stroke < 0.18:
 			j.rise += dt * 2.6 * sqrt(j.size) * (0.7 + 0.6 * Audio.bass)
 		j.rise *= exp(-dt * 1.3)
-		j.y += (j.rise + 0.04) * dt
+		j.y += (j.rise + 0.04 - 0.30 * _hush) * dt
 		if j.y > TOP:
 			j.y -= 2.0 * TOP
 
 		# Light follows its part of the spectrum, but slowly: nothing here may flash.
 		var band := 2 + (i * 7) % 52
-		j.light += (clampf(Audio.bands[band] * 1.2, 0.0, 1.0) - j.light) * (1.0 - exp(-dt / 0.7))
+		var glow := _glow(grab * own)
+		j.light += (clampf(Audio.bands[band] * 1.2, 0.0, 1.0) + glow - j.light) * (1.0 - exp(-dt / 0.7))
 
 		# The light of a hand: they warm up first, then come nearer.
 		var to := (grab * own).normalized()
@@ -166,6 +203,7 @@ func turned(delta: float) -> void:
 		var at := grab * own
 		var lean := Vector3(sin(_time * 0.23 + j.own * 50.0) * 0.28, 1.0, cos(_time * 0.19 + j.own * 30.0) * 0.28)
 		var pull_back := (-spin.cross(at) * 0.55).limit_length(3.5 * j.size + 0.6) + grab * current * 0.9 * j.size
+		pull_back.y += 0.8 * j.size * _hush  # sinking, the threads float up
 		j.drag += (pull_back - j.drag) * (1.0 - exp(-dt / 0.45))
 		var there := smoothstep(TOP, TOP - 2.5, absf(j.y))
 		_place[i] = Vector4(at.x, at.y, at.z, j.size)
@@ -183,6 +221,7 @@ func turned(delta: float) -> void:
 		m.set_shader_parameter("clock", _time)
 		m.set_shader_parameter("tone_a", _rgb((paint[0] as Color).lerp(next[0], part)))
 		m.set_shader_parameter("tone_b", _rgb((paint[1] as Color).lerp(next[1], part)))
+	mats[0].set_shader_parameter("glows", _glows)
 	mats[1].set_shader_parameter("waves", _waves)
 	for m: ShaderMaterial in [mats[2], mats[3]]:
 		m.set_shader_parameter("place", _place)

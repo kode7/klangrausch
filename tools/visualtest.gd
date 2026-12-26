@@ -52,6 +52,7 @@ func go() -> void:
 	squeeze()
 	outlines()
 	sand()
+	jellies()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
@@ -181,6 +182,48 @@ func sand() -> void:
 	expect("Chladni: nichts davon springt", seen.leap < 0.15, seen.leap)
 	audio.drop = 0.0
 	sim.free()
+
+
+## Before a drop they pause with open bells and sink, then they all strike at once.
+func jellies() -> void:
+	var v := made("quallen")
+	audio.energy = 0.5
+	var seen := {}
+	var frame := func() -> void:
+		var before: Array = v._jellies.map(func(j: Object) -> Vector2: return Vector2(j.y, j.squeeze))
+		v.step(DT)
+		v.turned(DT)
+		var strike := 0
+		for i in before.size():
+			var j: Object = v._jellies[i]
+			seen.leap = maxf(seen.leap, absf(j.squeeze - before[i].y))
+			if absf(j.y - before[i].x) < 1.0 and (audio.tension == 0.0 or audio.tension > 0.2):
+				seen.sunk -= (j.y - before[i].x) / before.size()
+			strike += int(j.squeeze > 0.6)
+			seen.light = maxf(seen.light, absf(v._glow(Vector3(sin(i), 0, cos(i)))))
+		seen.most = maxf(seen.most, float(strike) / before.size())
+		if audio.tension > 0.6 and audio.drop == 0.0:
+			seen.least = minf(seen.least, float(strike) / before.size())
+	var clear := func() -> void: seen.merge({"leap": 0.0, "sunk": 0.0, "most": 0.0, "least": 1.0, "light": 0.0}, true)
+	clear.call()
+	for n in 600:
+		frame.call()
+	var usual: float = seen.leap
+	expect("Quallen: sonst schlägt jede für sich und steigt", seen.most < 0.5 and seen.sunk < 0.0, "%.2f zugleich" % seen.most)
+	clear.call()
+	drop(8.0, false, frame)
+	expect("Quallen: vor dem Drop ruhen alle und sinken", seen.least == 0.0 and seen.sunk > 0.2 and seen.sunk < 1.5, "%.2f m" % seen.sunk)
+	for n in 240:
+		frame.call()
+	expect("Quallen: kommt er nicht, schwimmen sie einfach weiter", seen.most < 0.7 and seen.light == 0.0, "%.2f zugleich" % seen.most)
+	for run: Array in [["mit Anlauf", 8.0], ["ohne Anlauf", 0.0], ["kurz danach", 3.0]]:
+		clear.call()
+		drop(run[1], true, frame)
+		expect("Quallen: Drop %s, alle schlagen zugleich, ohne Sprung" % run[0], seen.most > 0.85 and seen.leap < usual * 1.3 and seen.light > 0.3,
+			"%.2f zugleich, Ruck %.2f statt %.2f" % [seen.most, seen.leap, usual])
+	audio.drop = 0.0
+	audio.energy = 0.0
+	v.free()
 
 
 ## They close in soon, and come and go where the music turns a page.
