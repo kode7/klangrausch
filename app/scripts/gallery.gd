@@ -85,6 +85,8 @@ func _choose(n: int) -> void:
 	menu.trouble = ""
 	menu.looked_at = chosen
 	queue_redraw()
+	if menu.flat and menu.modules.has(_now()):  # the visual plays beside the leaf: it is its own preview
+		menu.module_viewed.emit(_now())
 
 
 func _now() -> Dictionary:

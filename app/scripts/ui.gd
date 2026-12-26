@@ -47,6 +47,13 @@ class Fold:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_child(content)
 		_lay()
+		content.minimum_size_changed.connect(_lay)  # what is inside may finish later, or change
+
+	## Without the gliding.
+	func throw_open() -> void:
+		open = true
+		_amount = 1.0
+		_lay()
 
 	func _process(delta: float) -> void:
 		var goal := 1.0 if open else 0.0
@@ -138,6 +145,45 @@ static func word_key(text: String, area: Vector2, action: Callable, size := 24) 
 	return key
 
 
+## A line of text for a real keyboard. Caret, selection, clipboard and accents come from LineEdit.
+static func typed_field(text: String, hint: String, changed: Callable, done: Callable, icon_name := "") -> LineEdit:
+	var look := Look.now
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.context_menu_enabled = false
+	e.custom_minimum_size = Vector2(200, 56)
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.add_theme_font_override("font", look.text)
+	e.add_theme_font_size_override("font_size", 26)
+	for part: Array in [["font_color", look.ink], ["font_placeholder_color", look.dim], ["caret_color", look.lit], ["selection_color", Color(look.lit2, 0.35)]]:
+		e.add_theme_color_override(part[0], part[1])
+	var pad := StyleBoxEmpty.new()
+	pad.content_margin_left = 62 if icon_name != "" else 20
+	pad.content_margin_right = 20
+	for state: String in ["normal", "focus", "read_only"]:
+		e.add_theme_stylebox_override(state, pad)
+	var back := Control.new()
+	back.show_behind_parent = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e.add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.draw.connect(func() -> void:
+		var on := float(e.has_focus())
+		var r := Rect2(Vector2(2, 2), back.size - Vector2(4, 4))
+		look.fill(back, r, look.tile, 10.0)
+		look.line(back, look.field(r, 10.0), look.faint.lerp(look.lit2, on), 1.5, on * 0.6)
+		if icon_name != "":
+			icon(back, icon_name, Vector2(32, 28), 11.0, look.dim.lerp(look.lit2, on), on))
+	e.focus_entered.connect(back.queue_redraw)
+	e.focus_exited.connect(back.queue_redraw)
+	e.text_changed.connect(changed)
+	e.text_submitted.connect(func(_said: String) -> void:
+		e.release_focus()
+		done.call())
+	return e
+
+
 ## Emits single characters, or "\b" / "\n", to `typed`. `done` is what the last key says.
 static func keyboard(typed: Callable, done := "Enter") -> VBoxContainer:
 	var box := column(6)
@@ -189,6 +235,14 @@ static func symbol(c: CanvasItem, what: String, at: Vector2, r: float, color: Co
 			c.draw_line(at + Vector2(-0.8, 0) * r, at + Vector2(0.8, 0) * r, color, 3.0, true)
 			if what == "plus":
 				c.draw_line(at + Vector2(0, -0.8) * r, at + Vector2(0, 0.8) * r, color, 3.0, true)
+		"speaker":
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-0.9, -0.38) * r, at + Vector2(-0.4, -0.38) * r, at + Vector2(0.15, -0.9) * r,
+				at + Vector2(0.15, 0.9) * r, at + Vector2(-0.4, 0.38) * r, at + Vector2(-0.9, 0.38) * r]), color)
+		"full", "small":  # the corners point out, or back in
+			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var tip := 1.0 if what == "full" else 0.35
+				var end := 0.35 if what == "full" else 1.0
+				c.draw_polyline(PackedVector2Array([at + s * Vector2(end, tip) * r, at + s * tip * r, at + s * Vector2(tip, end) * r]), color, 2.5, true)
 
 
 ## Pictograms of thin glowing tubes. Some live: the bars follow the music and the

@@ -3,6 +3,11 @@ extends Main
 ## The app under test: `-- --test-…`, `--shots` and `--flash` start it instead of Main, see start.gd.
 
 
+## The menu in space, as in the headset. The window has a test of its own: tools/windowtest.sh.
+func _at_desk() -> bool:
+	return false
+
+
 func _run_test(asked: PackedStringArray) -> bool:
 	if "--test-hands" in asked:
 		_test_hands.call_deferred()
@@ -14,8 +19,6 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_blend.call_deferred()
 	elif "--test-radio" in asked:
 		_test_radio.call_deferred()
-	elif "--test-mouse" in asked:
-		_test_mouse.call_deferred()
 	elif "--test-modules" in asked:
 		_test_modules.call_deferred()
 	elif "--test-audius" in asked:
@@ -255,55 +258,6 @@ func _test_modules() -> void:
 	await shelf.browse()
 	expect.call("Ohne Server: %s, Katalog bleibt" % said[-1], said.size() == 2 and shelf.catalog.size() == 5)
 	DirAccess.remove_absolute(shelf.info("kaleidoskop").at + "/module.json")
-	get_tree().quit()
-
-
-## Opens Audius and chooses a track with the mouse, as on a computer without a headset.
-func _test_mouse() -> void:
-	_auto = false
-	_frozen = true
-	var move := func(panel: Panel3D, k: Control) -> void:
-		var at := k.get_global_rect().get_center()
-		var e := InputEventMouseMotion.new()
-		e.position = camera.unproject_position(panel.global_transform
-			* (Vector3(at.x - panel._px.x * 0.5, panel._px.y - at.y, 0) * Panel3D.METRES))
-		Input.parse_input_event(e)
-		await get_tree().create_timer(0.2).timeout
-	var press := func(which: MouseButton) -> void:  # down and up at once, like a tap on a trackpad
-		for down: bool in [true, false]:
-			var e := InputEventMouseButton.new()
-			e.button_index = which
-			e.pressed = down
-			e.position = _mouse
-			Input.parse_input_event(e)
-		await get_tree().create_timer(1.0).timeout
-	var keys := func(panel: Panel3D) -> Array[Node]:
-		return panel._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
-			return (k as Control).is_visible_in_tree() and (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)
-	await get_tree().create_timer(1.0).timeout
-	await move.call(menu.dock, keys.call(menu.dock)[3])
-	await press.call(MOUSE_BUTTON_LEFT)
-	print("MAUSTEST %s: Musik geöffnet" % ["ok" if menu.section == 0 else "FEHLER"])
-	if not Audius.available():  # as on the headset alone
-		await move.call(menu.leaf, keys.call(menu.leaf)[0])
-		await press.call(MOUSE_BUTTON_LEFT)
-		await move.call(menu.leaf, keys.call(menu.leaf)[1])
-		await press.call(MOUSE_BUTTON_LEFT)
-		print("MAUSTEST %s: ohne ffmpeg nur eigene Musik, %d Titel, spielt %d" % ["ok" if menu._folds.size() == 1 and Audio.current == 0 else "FEHLER",
-			Audio.tracks.size(), Audio.current])
-		get_tree().quit()
-		return
-	await move.call(menu.leaf, keys.call(menu.leaf)[1])
-	await press.call(MOUSE_BUTTON_LEFT)
-	print("MAUSTEST %s: Audius geöffnet, %d Titel" % ["ok" if audius.list.size() > 0 else "FEHLER", audius.list.size()])
-	var table := menu._sheet.find_children("*", "Control", true, false).filter(func(k: Node) -> bool: return k is TrackTable)[0] as TrackTable
-	await move.call(menu.leaf, table._lines[2].get_child(0))
-	var roll := table.roll
-	await press.call(MOUSE_BUTTON_WHEEL_DOWN)
-	print("MAUSTEST %s: gescrollt um %d" % ["ok" if roll.scroll_vertical > 0 else "FEHLER", roll.scroll_vertical])
-	roll.scroll_vertical = 0
-	await press.call(MOUSE_BUTTON_LEFT)
-	print("MAUSTEST %s: Titel gewählt: %s" % ["ok" if audius.current.get("id", "") == audius.list[2].id else "FEHLER", audius.title()])
 	get_tree().quit()
 
 
@@ -1175,7 +1129,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	audius._sift_again()
 	# Filters.
 	await press.call(shelf.get_child(0).get_child(1))
-	expect.call("Filter offen, passen aufs Blatt", shelf.page == AudiusShelf.FILTER and shelf._body.get_child(0).get_combined_minimum_size().y <= AudiusShelf.BODY)
+	expect.call("Filter offen, passen aufs Blatt", shelf.page == AudiusShelf.FILTER and shelf._body.get_child(0).get_combined_minimum_size().y <= menu.body)
 	var rows: Array[Node] = shelf._body.get_child(0).get_children()  # time, length, tempo, plays, hearts, comments, keys
 	await press.call(rows[3].get_child(3))
 	expect.call("Ab 10.000 mal gehört: %d" % audius.list.size(), audius.list.size() > 0 and audius.list.size() < n and audius.list.all(func(t: Dictionary) -> bool: return t.plays >= 10000))

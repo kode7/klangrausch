@@ -1,0 +1,358 @@
+class_name Desk
+extends CanvasLayer
+## Klangrausch in a window: the visual fills it, the bar lies along the lower edge and the leaf of
+## the menu above it. Both leave when the mouse rests, and the pointer with them. Keys, full screen
+## and what is remembered of the window live here too. The mouse as a hand: mouse_hand.gd.
+
+signal travelled(by: int)  # to another visual
+signal kept(key: String, value: Variant)  # to be there again at the next start
+signal put_away(on: bool)  # the window is minimised: nobody sees anything
+
+const REST := 3.0  # seconds without the mouse until the bar leaves
+const LEAST := Vector2(1228, 800)  # what bar and leaf need, in pixels of the menu
+const DENSE := 0.7  # the menu is drawn for the headset, on a screen it may be smaller
+const GAP := 24.0
+const ABOVE := 296.0  # what stands above a table on the leaf
+const WIDE := 1680.0  # from here on the leaf lies to the left and leaves the visual free
+const HINTS := {"grab": "Ziehen: greifen", "light": "Rechte Taste: Licht", "near": "Mausrad: näher", "full": "Doppelklick: Vollbild"}
+const HINT_TIME := 25.0  # seconds, each time the app starts
+
+var menu: Menu
+var mouse := MouseHand.new()
+var bar: DeskBar
+var zoom := 1.0
+var _root := Control.new()
+var _back := ColorRect.new()  # the glass of the bar
+var _card := Card.new()
+var _hint := Card.new()
+var _can: Array = []  # the hints already followed
+var _hinted := 0.0
+var _shown := 1.0  # the bar: 0 gone, 1 there
+var _idle := 0.0
+var _stays := false  # M holds it
+var _sent := false  # M sent it away
+var _pointer := Vector2(-1, -1)  # outside
+var _heard := ""
+var _level := -1
+var _before := Window.MODE_WINDOWED
+var _frame := Rect2i()  # the window while it does not fill the screen
+var _away := false
+var _noted := {}  # what has been kept
+var _settled := {}  # what it was a moment ago
+var _clock := 0.0
+
+
+## `saved` is what was kept the last time.
+func open(m: Menu, saved: Dictionary) -> void:
+	menu = m
+	_noted = saved.duplicate()
+	zoom = clampf(saved.get("zoom", 1.0), 0.8, 1.6)
+	Audio.volume = saved.get("laut", 1.0)
+	_can.assign(saved.get("gekonnt", []))
+	_place_window(saved)
+	add_child(_root)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.material = ShaderMaterial.new()
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar = DeskBar.new(menu)
+	for c: Control in [_card, _hint, menu.leaf, _back, bar]:
+		_root.add_child(c)
+	bar.travelled.connect(travelled.emit)
+	bar.full_pressed.connect(turn_full)
+	_hint.centred = true
+	add_child(mouse)
+	visibility_changed.connect(func() -> void: mouse.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED)
+	mouse.clicked.connect(menu.fold_up)
+	mouse.double_clicked.connect(turn_full)
+	mouse.did.connect(_did)
+
+
+func _process(delta: float) -> void:
+	_fit()
+	_show_pointer(visible and _shown > 0.0)
+	if not visible:  # during the opening
+		return
+	var room := _root.size
+	_idle += delta
+	var needed := _stays or menu.section >= 0 or not menu.playing or bar.get_global_rect().has_point(_pointer)
+	var goal := 0.0 if _sent else 1.0 if needed or _idle < REST else 0.0
+	_shown = move_toward(_shown, goal, delta / (0.18 if goal > 0.0 else 0.4))
+	var eased := smoothstep(0.0, 1.0, _shown)
+	bar.size = Vector2(room.x, DeskBar.TALL)
+	bar.position = Vector2(0, room.y - DeskBar.TALL * eased)
+	bar.visible = _shown > 0.0
+	_back.visible = bar.visible
+	_back.position = bar.position - Vector2(0, PaneFlat.MARGIN)
+	_back.size = bar.size + Vector2(0, PaneFlat.MARGIN)
+	(_back.material as ShaderMaterial).set_shader_parameter("px", _back.size)
+	_place_leaf(room)
+	_tell(room, room.y - DeskBar.TALL * eased, delta)
+	_remember(delta)
+	if menu.level != _level:
+		_level = menu.level
+		var glass := PaneFlat.glass(_level > 0)
+		(_back.material as ShaderMaterial).shader = glass
+		(_back.material as ShaderMaterial).set_shader_parameter("bar", true)
+		menu.leaf.dress(glass)
+
+
+func _place_leaf(room: Vector2) -> void:
+	var free := room.x - Menu.W
+	menu.body = floorf(clampf(room.y - DeskBar.TALL - GAP * 2.0 - ABOVE, 240.0, 900.0))
+	menu.leaf.place(Vector2(GAP if room.x >= WIDE else free * 0.5, room.y - DeskBar.TALL - GAP + 20.0 * (1.0 - menu.leaf.fade)),
+		room.y - DeskBar.TALL - GAP * 2.0)
+
+
+func _show_pointer(on: bool) -> void:
+	var how := Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_HIDDEN
+	if Input.mouse_mode != how:
+		Input.mouse_mode = how
+
+
+# --- What is said over the visual
+
+## A new track is announced when the bar is not there to show it.
+func _tell(room: Vector2, floor_y: float, delta: float) -> void:
+	if menu.playing and menu.heard() != _heard:
+		_heard = menu.heard()
+		if _shown < 0.5:
+			_card.say([menu.title, menu.over, menu.seen()], 5.0)
+	_card.position = Vector2(48, floor_y - 40.0)
+	var left := HINTS.keys().filter(func(what: String) -> bool: return what not in _can)
+	if _hinted < HINT_TIME and not left.is_empty() and menu.section < 0 and _shown == 1.0:
+		_hinted += delta
+		_hint.say(["      ".join(left.map(func(what: String) -> String: return HINTS[what]))], 0.1)
+	_hint.position = Vector2(room.x * 0.5, floor_y - 34.0)
+
+
+func _did(what: String) -> void:
+	if what not in _can:
+		_can.append(what)
+
+
+## Words over the visual, the lowest at its position. They come and go softly.
+class Card:
+	extends Control
+	var centred := false
+	var _lines: Array = []
+	var _left := 0.0
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		modulate.a = 0.0
+
+	func say(lines: Array, seconds: float) -> void:
+		_left = seconds
+		lines = lines.filter(func(s: String) -> bool: return s != "")
+		if lines != _lines:
+			_lines = lines
+			queue_redraw()
+
+	func _process(delta: float) -> void:
+		_left -= delta
+		modulate.a = move_toward(modulate.a, 1.0 if _left > 0.0 else 0.0, delta / (0.5 if _left > 0.0 else 1.2))
+		visible = modulate.a > 0.0 or _left > 0.0
+
+	func _draw() -> void:
+		var look := Look.now
+		var y := 0.0
+		for i in range(_lines.size() - 1, -1, -1):
+			var first := i == 0 and _lines.size() > 1
+			var points := 44 if first else 26
+			var font := look.title if first else look.text
+			var at := Vector2(-look.wide(_lines[i], points, font) * 0.5 if centred else 0.0, y)
+			draw_string_outline(font, at, _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, points, 14, Color("0a0618", 0.8))
+			if first:
+				look.shine(self, at, _lines[i], points, look.lit, font)
+			else:
+				look.write(self, at, _lines[i], points, look.lit2 if i == 2 else look.ink, font)
+			y -= points * 1.35
+
+
+# --- Mouse and keys
+
+func _input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e is InputEventMouseMotion:
+		if e.position.distance_to(_pointer) > 1.0 and not mouse.busy():  # who grabs the visual wants to see it
+			_stir()
+		_pointer = e.position
+	elif e is InputEventMouseButton and e.pressed:
+		var writing := get_viewport().gui_get_focus_owner()
+		if writing and not writing.get_global_rect().has_point(e.position):
+			writing.release_focus()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		_pointer = Vector2(-1, -1)
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_keep_now()
+
+
+func _stir() -> void:
+	_idle = 0.0
+	_sent = false
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	var k := e as InputEventKey
+	if not visible or not k.pressed or not _obey(k):
+		return
+	get_viewport().set_input_as_handled()
+
+
+## True if the key means something.
+func _obey(k: InputEventKey) -> bool:
+	if k.ctrl_pressed or k.meta_pressed:
+		return not k.echo and _obey_with_ctrl(k.keycode)
+	match k.keycode:  # these two go on while they are held
+		KEY_UP: bar.louder(DeskBar.STEP)
+		KEY_DOWN: bar.louder(-DeskBar.STEP)
+		_: return not k.echo and _obey_once(k)
+	_stir()
+	return true
+
+
+func _obey_with_ctrl(key: Key) -> bool:
+	match key:
+		KEY_F: menu.search()
+		KEY_PLUS, KEY_EQUAL, KEY_KP_ADD: _zoom_to(zoom + 0.1)
+		KEY_MINUS, KEY_KP_SUBTRACT: _zoom_to(zoom - 0.1)
+		KEY_0, KEY_KP_0: _zoom_to(1.0)
+		_: return false
+	_stir()
+	return true
+
+
+func _obey_once(k: InputEventKey) -> bool:
+	var stirs := true
+	match k.keycode:
+		KEY_SPACE, KEY_MEDIAPLAY: menu.play_pressed.emit()
+		KEY_LEFT, KEY_RIGHT:
+			var way := 1 if k.keycode == KEY_RIGHT else -1
+			if k.shift_pressed:
+				bar.seek(Audio.where() + 10.0 * way)
+			else:
+				travelled.emit(way)
+		KEY_N, KEY_MEDIANEXT: menu.skipped.emit(1)
+		KEY_P, KEY_MEDIAPREVIOUS: menu.skipped.emit(-1)
+		KEY_0: Audio.muted = not Audio.muted
+		KEY_1, KEY_2, KEY_3: menu.choose(k.keycode - KEY_1)
+		KEY_H: menu.show_keys()
+		KEY_A:
+			menu.auto_set.emit(not menu.auto)
+			_card.say(["Automatisch weiter: %s" % ("aus" if menu.auto else "an")], 2.0)
+		KEY_HOME: mouse.look_ahead()
+		KEY_F, KEY_F11:
+			turn_full()
+			stirs = false
+		KEY_ESCAPE:
+			if menu.section >= 0:
+				menu.fold_up()
+			elif _full():
+				turn_full()
+			stirs = false
+		KEY_M:
+			_hold_or_send()
+			return true
+		_:
+			if k.unicode != 47:  # the slash lies elsewhere on every keyboard
+				return false
+			menu.search()
+	if stirs:
+		_stir()
+	return true
+
+
+## Holds the bar, or sends it away until the mouse moves.
+func _hold_or_send() -> void:
+	_sent = _shown > 0.5
+	_stays = not _sent
+	if _sent:
+		menu.fold_up()
+
+
+# --- The window
+
+func _full() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+func turn_full() -> void:
+	var w := get_window()
+	if _full():
+		w.mode = _before
+	else:
+		_before = w.mode
+		w.mode = Window.MODE_FULLSCREEN
+	_did("full")
+
+
+func _zoom_to(to: float) -> void:
+	zoom = clampf(snappedf(to, 0.1), 0.8, 1.6)
+	_card.say(["Größe %d %%" % roundi(zoom * 100.0)], 1.5)
+
+
+## How much finer than usual the screen is. KR_UI says it for tests.
+func _density() -> float:
+	if OS.has_environment("KR_UI"):
+		return float(OS.get_environment("KR_UI"))
+	var screen := get_window().current_screen
+	if OS.get_name() == "Windows":  # there it is told as dots per inch
+		return clampf(DisplayServer.screen_get_dpi(screen) / 96.0, 1.0, 3.0)
+	return DisplayServer.screen_get_scale(screen)
+
+
+## Bar and leaf in a readable size, and never larger than there is room.
+func _fit() -> void:
+	var w := get_window()
+	var scale := minf(DENSE * _density() * zoom, minf(w.size.x / LEAST.x, w.size.y / LEAST.y))
+	if scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):
+		w.content_scale_factor = scale
+
+
+func _place_window(saved: Dictionary) -> void:
+	var w := get_window()
+	var density := _density()
+	w.min_size = Vector2i(LEAST * DENSE * density)
+	var first := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
+	if w.size != first or DisplayServer.get_name() == "headless":
+		return  # somebody asked for a size at the start
+	var here: Rect2i = saved.get("rahmen", Rect2i())
+	if here.size == Vector2i.ZERO or not range(DisplayServer.get_screen_count()).any(func(i: int) -> bool:
+			return DisplayServer.screen_get_usable_rect(i).grow(8).encloses(here)):
+		var free := DisplayServer.screen_get_usable_rect(w.current_screen)
+		here.size = Vector2i(Vector2(first) * density).min(free.size)
+		here.position = free.position + (free.size - here.size) / 2
+	w.size = here.size
+	w.position = here.position
+	if saved.get("voll", false) == true:
+		turn_full()
+
+
+## Written down once it has been the same for a second, not while something is being pulled.
+func _remember(delta: float) -> void:
+	_clock += delta
+	if _clock < 1.0:
+		return
+	_clock = 0.0
+	var w := get_window()
+	if _away != (w.mode == Window.MODE_MINIMIZED):
+		_away = not _away
+		put_away.emit(_away)
+	if w.mode == Window.MODE_WINDOWED:
+		_frame = Rect2i(w.position, w.size)
+	var now := {"laut": Audio.volume, "zoom": zoom, "gekonnt": _can.duplicate(), "rahmen": _frame, "voll": _full()}
+	if now == _settled:
+		_keep_now()
+	_settled = now
+
+
+func _keep_now() -> void:
+	for key: String in _settled:
+		if _noted.get(key) != _settled[key]:
+			_noted[key] = _settled[key]
+			kept.emit(key, _settled[key])

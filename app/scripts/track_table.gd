@@ -34,10 +34,7 @@ func _init(s: AudiusShelf) -> void:
 	roll.offset_right = -BAR
 	_inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roll.add_child(_inside)
-	for n in ceili(AudiusShelf.BODY / LINE) + 2:
-		_shows.append(-1)
-		_lines.append(_line(n))
-		_inside.add_child(_lines[n])
+	_enough_lines()
 	_foot = menu._note("Musik von audius.co. Es gelten die Bedingungen und Datenschutzhinweise unter audius.co/legal")
 	_inside.add_child(_foot)
 	var said := menu._key(Vector2.ZERO, func(k: UI.Tap) -> void:
@@ -55,7 +52,16 @@ func _init(s: AudiusShelf) -> void:
 	side.add_child(_arrow(1))
 
 
+## As many as fit into the table, which grows with the window.
+func _enough_lines() -> void:
+	for n in range(_lines.size(), ceili(menu.body / LINE) + 2):
+		_shows.append(-1)
+		_lines.append(_line(n))
+		_inside.add_child(_lines[n])
+
+
 func _process(delta: float) -> void:
+	_enough_lines()
 	var n := audius.list.size()
 	var which := hash([audius.asked, audius.order, audius.upwards, audius.sieve])
 	if _shown != which:

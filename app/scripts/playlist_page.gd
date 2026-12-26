@@ -6,6 +6,7 @@ extends VBoxContainer
 
 var menu: Menu
 var _naming: UI.Fold
+var _line: LineEdit  # for its name, in the window
 var _genres: UI.Fold
 var _tracks: UI.Fold
 var _gone: UI.Tap
@@ -18,8 +19,13 @@ func _init(m: Menu) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_head())
 	var pad := UI.column(8)
-	pad.add_child(menu.field(func() -> String: return _list().name, "Name der Playlist"))
-	pad.add_child(UI.keyboard(_typed, "Fertig"))
+	if menu.flat:
+		_line = UI.typed_field(_list().name, "Name der Playlist", func(what: String) -> void: menu.list_set.emit("name", what), _name_done)
+		_line.max_length = Playlists.LONGEST
+		pad.add_child(_line)
+	else:
+		pad.add_child(menu.field(func() -> String: return _list().name, "Name der Playlist"))
+		pad.add_child(UI.keyboard(_typed, "Fertig"))
 	_naming = UI.Fold.new(UI.inset(pad, 0, 14))
 	add_child(_naming)
 	add_child(_choice("Reihenfolge", [["Wie auf der Linie", "shuffle", false], ["Zufällig", "shuffle", true]]))
@@ -96,6 +102,10 @@ func _word(wide: float, text: Callable, icon: String, action: Callable) -> UI.Ta
 
 func _name() -> void:
 	_naming.open = true
+	if _line:
+		_naming.throw_open()
+		_line.grab_focus()
+		_line.select_all()
 
 
 func _name_done() -> void:

@@ -4,7 +4,6 @@ extends VBoxContainer
 ## a table, a keyboard or the filters.
 
 enum { LIST, SEARCH, FILTER }
-const BODY := 416.0
 const HEAD := 34.0  # titles of the columns
 const COLUMNS: Array[Array] = [["plays", "Gehört", 98.0], ["hearts", "Herzen", 88.0], ["comments", "Komm.", 78.0],
 	["bpm", "BPM", 62.0], ["seconds", "Länge", 90.0], ["date", "Datum", 104.0]]
@@ -13,6 +12,7 @@ var menu: Menu
 var audius: Audius
 var page := LIST
 var table: TrackTable
+var field: Control
 var _fresh := false  # the first letter replaces the last search
 var _body := Control.new()
 
@@ -23,7 +23,8 @@ func _init(m: Menu) -> void:
 	add_theme_constant_override("separation", 10)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var top := UI.row(8)
-	top.add_child(_field())
+	field = _typed_field() if menu.flat else _field()
+	top.add_child(field)
 	top.add_child(_filter_key())
 	add_child(top)
 	var pills := UI.row(8)
@@ -35,10 +36,14 @@ func _init(m: Menu) -> void:
 			audius.browse(i)
 			turn(LIST)))
 	add_child(pills)
-	_body.custom_minimum_size.y = BODY
+	_body.custom_minimum_size.y = menu.body
 	_body.clip_contents = true
 	add_child(_body)
 	turn(LIST)
+
+
+func _process(_delta: float) -> void:
+	_body.custom_minimum_size.y = menu.body
 
 
 ## To the tracks, the keyboard or the filters.
@@ -58,6 +63,13 @@ func turn(to: int) -> void:
 
 
 # --- Search
+
+func _typed_field() -> Control:
+	return UI.typed_field(audius.words, "Titel oder Künstler suchen", func(what: String) -> void: audius.words = what.left(80), func() -> void:
+		if audius.words.strip_edges() != "":
+			audius.search()
+			turn(LIST), "search")
+
 
 func _field() -> UI.Tap:
 	var k := menu._key(Vector2(200, 56), func(k: UI.Tap) -> void:
