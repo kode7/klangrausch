@@ -85,6 +85,7 @@ Diese Werte setzt du in `build()`:
 | Wert | Bedeutung |
 | --- | --- |
 | `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. Unter 1 gibt es keine Kantenglättung an Dreiecken, dünne Linien brauchen also 1 |
+| `edges` | `true`: Kanten entstehen erst im Shader, wie bei Kugeln aus Raymarching. Dann glättet ein Filter (SMAA) das fertige Bild. In der Brille bisher aus. Nicht für dünne Linien und Punkte |
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
 | `whole` | `true`: Die Hände drehen das ganze Visual. Sonst drehen die Shader selbst mit `grab` |
 | `pinned` | dieser Teil bleibt an seinem Platz und dreht sich um die eigene Mitte |

@@ -287,6 +287,13 @@ func render_scale() -> float:
 	return least
 
 
+## Do outlines have to be smoothed in the finished picture? While warming up in the first round.
+func edges() -> bool:
+	if not warmed_up():
+		return _warm < ids.size()
+	return (_now != null and _now.edges) or (_old != null and _old.edges)
+
+
 ## Has the visual come to an end of its own? Null if it has none.
 func ended() -> Variant:
 	return _now.ended() if _now and _now.tells else null

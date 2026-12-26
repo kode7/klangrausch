@@ -17,6 +17,7 @@ var kept := {}  # shaders and meshes that outlive the visual, so that no switch 
 
 # --- Chosen in build()
 var sharpness := 1.0  # share of the full resolution it needs; soft pictures get by with less
+var edges := false  # its outlines arise in the shader, where only a filter over the finished picture can smooth them
 var lasting: Array[String] = []  # numbers that go on where they were when the visual comes back
 var whole := false  # the hands turn all of it; otherwise the shaders do it with `grab`
 var pinned: Node3D  # this part stays where it is and turns around its own middle, like a globe

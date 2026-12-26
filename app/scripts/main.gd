@@ -7,6 +7,7 @@ const AUTO_SECONDS := 45.0
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
 const CONFIG := "user://klangrausch.cfg"
+const EDGES_IN_HEADSET := false  # smoothing of Visual.edges, not yet tried with two eyes
 
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -1129,9 +1130,11 @@ func _govern_desktop(delta: float) -> void:
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
 	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 or filter else Viewport.MSAA_4X
 	if look != _last_look:
 		_last_look = look
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
 		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta

@@ -13,6 +13,7 @@ var _wide := 0.84  # from the middle to each ball; louder music drives them apar
 
 
 func build() -> void:
+	edges = true
 	settles = 1.2
 	pinned = mesh(ball(14.0), "metaballs")
 	pinned.position = Vector3(0, 0, -2.5)

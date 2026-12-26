@@ -50,6 +50,7 @@ func go() -> void:
 	pace()
 	light()
 	squeeze()
+	outlines()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
@@ -126,6 +127,17 @@ func squeeze() -> void:
 	hold.call(0.2, 1.0, 1.0, 0.1)
 	v.free()
 	expect("Attractor: der Wechsel macht die Musik wieder frei", audio.veil == 0.0, audio.veil)
+
+
+## Only what draws its outlines in the shader asks for the filter over the picture.
+func outlines() -> void:
+	host._warm = host._warm_goal
+	var wanted := {"metaballs": true, "kaleidoskop": true, "fraktal": true, "strange-attractor": false, "tunnel": false}
+	for id: String in wanted:
+		var v := made(id)
+		expect("Kantenglättung: %s" % id, host.edges() == wanted[id], host.edges())
+		v.free()
+	host._now = null
 
 
 ## They close in soon, and come and go where the music turns a page.

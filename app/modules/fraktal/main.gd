@@ -15,6 +15,7 @@ var _part := Audio.part
 
 func build() -> void:
 	sharpness = 0.7 if rich else 1.0
+	edges = true
 	mesh(ball(40.0), "fractal")
 
 
