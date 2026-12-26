@@ -73,6 +73,7 @@ var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
 var _mouse_down := false
 var _mouse_press := 0  # frames a quick click still lasts
 var _wheel := 0  # frames of scrolling left, negative downwards
+var _notice: Notice  # before the very first picture
 var _intro: Intro  # while the opening runs
 var _intro_held := true  # a button held since before does not skip it
 
@@ -116,6 +117,7 @@ func _ready() -> void:
 	_glows.knows = {"hand": _cfg.get_value("gesten", "gekonnt", false) == true, "button": _cfg.get_value("gesten", "taste gekonnt", false) == true}
 	_pulse.level = clampi(_cfg.get_value("haende", "puls", 1), 0, 2)
 	menu.knock = _pulse.level
+	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
 	add_child(_glows)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
@@ -167,13 +169,16 @@ func _ready() -> void:
 		OnWindows.register()
 		if not xr and OS.get_name() != "Android":
 			_miss_headset()
+	var warned: bool = Intro.wanted() and shots.is_empty() and not _cfg.get_value("hinweis", "gelesen", false)
+	if warned:
+		await _forewarn()
 	if not opening and not "--test-intro" in shots and not "--test-opening" in shots and not "--test-stereo" in shots:
 		_first_visual()
 	if _run_test(shots):
 		pass
 	elif opening:
 		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
-		_open()
+		_open(warned)
 	elif shots.is_empty():
 		_first_music()
 		if xr:
@@ -249,16 +254,33 @@ func _note_genre() -> void:
 		_keep("musik", "genre", Audius.SHELVES[_genre][0])
 
 
+func _forewarn() -> void:
+	_put_menu_away()
+	_notice = Notice.new(xr != null)
+	_notice.touched.connect(menu.touched.emit)
+	ui_root.add_child(_notice)
+	var calm: bool = await _notice.answered
+	menu.gentle_set.emit(calm)
+	_keep("hinweis", "gelesen", true)
+	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
+	_notice.queue_free()
+	_notice = null
+	for i in 2:
+		rays[i].visible = false
+		dots[i].visible = false
+
+
 ## The opening, once everything is loaded and the headset is on somebody's head. SteamVR
-## covers the first seconds with its own loading picture, so it has to be in front for a while.
-func _open() -> void:
+## covers the first seconds with its own loading picture, so it has to be in front for a while,
+## unless somebody is known to be `there`.
+func _open(there := false) -> void:
 	_put_menu_away()
 	_intro = Intro.new(visuals.rich)
 	_intro.visible = false
 	_intro.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(_intro)
 	var patience := Time.get_ticks_msec() + 20000
-	var since := Time.get_ticks_msec()
+	var since := Time.get_ticks_msec() - (4000 if there else 0)
 	while not visuals.warmed_up() or (xr and Time.get_ticks_msec() - since < 4000):
 		if xr and not (_placed and _watched()) and (Time.get_ticks_msec() < patience or _taken_off()):
 			since = Time.get_ticks_msec()
@@ -425,6 +447,9 @@ func _wire_menu() -> void:
 		_pulse.level = i
 		menu.knock = i
 		_keep("haende", "puls", i))
+	menu.gentle_set.connect(func(on: bool) -> void:
+		Visual.gentle = on
+		_keep("fahrt", "ruhig", on))
 	menu.gesture_changed.connect(func(action: String) -> void:
 		gestures.change(action)
 		_keep("gesten", action, gestures.uses[action]))
@@ -680,8 +705,8 @@ func _place_ui() -> void:
 func _on_button(action: String, hand := 0) -> void:
 	if gestures.bare[hand]:
 		return
-	if _intro:
-		return  # there every button skips, see _during_intro
+	if _intro or _notice:
+		return  # there every button skips, see _during_intro; here one of two is asked for
 	match action:
 		"by_button", "menu_button":
 			_log_event("Menü umgeschaltet durch " + action)
@@ -733,7 +758,7 @@ func _process(delta: float) -> void:
 	_check_quit()
 	if xr:
 		_sense(delta)
-	_glows.follow(gestures, _held_things(), ui_open, _intro != null, camera.global_transform, delta)
+	_glows.follow(gestures, _held_things(), ui_open or _notice != null, _intro != null, camera.global_transform, delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()
@@ -746,6 +771,12 @@ func _process(delta: float) -> void:
 			else _centre(visuals.global_position, camera.global_position, visuals.roam() if _standing and _steady > 1.5 else 0.0, delta)
 	elif not xr:
 		visuals.position.y = HEIGHT
+	if _notice:
+		if xr and _notice.lost(camera.global_transform, gestures.bare[0] or gestures.bare[1], delta):
+			_place_ui()
+		_pointers()
+		_govern(delta)
+		return
 	if _intro:
 		_during_intro(delta)
 		_reach_in(delta)
@@ -858,17 +889,18 @@ func _grip_pull(i: int) -> float:
 
 
 func _pointers() -> void:
+	var open := ui_open or _notice != null
 	var states: Array[Dictionary] = []
 	for i in 2:
 		var c := hands[i]
-		states.append({"active": xr != null and ui_open and c.get_is_active(),
+		states.append({"active": xr != null and open and c.get_is_active(),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
 			"pressed": _trigger(i), "touch": false})
 		var was := _poke[i]
 		_poke[i] = 0
 		if not states[i].active or not gestures.bare[i]:
 			continue
-		for target: Panel3D in menu.targets():
+		for target: Panel3D in _panes():
 			var near := target.poke(gestures.tips[i], was)
 			if near > 0:
 				_poke[i] = near
@@ -877,11 +909,11 @@ func _pointers() -> void:
 				if _poke[1 - i] < 2:
 					_lead = i
 				break
-	if xr == null and ui_open and _mouse.x >= 0.0:
+	if xr == null and open and _mouse.x >= 0.0:
 		states[1] = {"active": true, "from": camera.project_ray_origin(_mouse), "dir": camera.project_ray_normal(_mouse),
 			"pressed": _mouse_down or _mouse_press > 0, "touch": false}
 		_mouse_press = maxi(_mouse_press - 1, 0)
-		if _wheel != 0:
+		if _wheel != 0 and not _notice:
 			menu.leaf.wheel(-24.0 * signi(_wheel))
 			_wheel -= signi(_wheel)
 	_point_with(states)
@@ -920,12 +952,16 @@ func _point_with(states: Array[Dictionary]) -> void:
 		if not h.active or i != _lead:
 			continue
 		var hit := -1.0
-		for target: Node3D in menu.targets():
+		for target: Node3D in _panes():
 			if hit > 0.0:
 				target.leave()
 				continue
 			hit = target.point(h.from, h.dir, h.pressed)
 		_draw_ray(i, h, hit)
+
+
+func _panes() -> Array:
+	return [_notice] if _notice else menu.targets()
 
 
 func _draw_ray(i: int, h: Dictionary, hit: float) -> void:
@@ -1248,7 +1284,7 @@ func _govern_desktop(delta: float) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.is_pressed():
+	if not e.is_pressed() or _notice:
 		return
 	if _intro:
 		_intro.skip()

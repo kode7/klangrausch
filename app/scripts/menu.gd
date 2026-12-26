@@ -18,6 +18,7 @@ signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
 signal pulse_set(i: int)
+signal gentle_set(on: bool)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
 signal list_started(i: int)  # playlists
 signal list_set(key: String, value: Variant)
@@ -794,6 +795,8 @@ func _settings() -> Control:
 		null, func() -> void: standing_set.emit(not standing)))
 	col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
 		null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
+	col.add_child(_setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
+		null, func() -> void: gentle_set.emit(not Visual.gentle)))
 	var help := _fold(UI.inset(_help(), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "", help))
 	col.add_child(help)

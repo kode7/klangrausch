@@ -28,6 +28,8 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_ui.call_deferred()
 	elif "--test-long" in asked:
 		_test_long.call_deferred()
+	elif "--test-notice" in asked:
+		_test_notice.call_deferred()
 	elif "--test-menu" in asked:
 		_test_menu.call_deferred()
 	elif "--flash" in asked:
@@ -488,6 +490,63 @@ func _test_pointer() -> void:
 		_point_with(pair)
 		await get_tree().process_frame
 	print("ZEIGERTEST %s: Handwechsel -> %s" % ["ok" if log == (["Stärke druck", "Stärke klick", "Play druck", "Play klick"] as Array[String]) else "FEHLER", log])
+	get_tree().quit()
+
+
+## The question before the very first picture, answered with the mouse, a ray and a fingertip.
+func _test_notice() -> void:
+	_frozen = true
+	_place_ui()
+	var key := func(n: int) -> BaseButton: return _notice.find_children("*", "BaseButton", true, false)[n]
+	var spot := func(n: int) -> Vector3:
+		var at: Vector2 = (key.call(n) as Control).get_global_rect().get_center()
+		return _notice.global_transform * (Vector3(at.x - Notice.AREA.x * 0.5, Notice.AREA.y - at.y, 0) * Panel3D.METRES)
+	var tell := func(what: String, good: bool) -> void: print("HINWEISTEST %s: %s" % ["ok" if good else "FEHLER", what])
+	_forewarn()
+	await get_tree().create_timer(0.8).timeout
+	if OS.has_environment("SHOT_DIR"):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("hinweis.png"))
+	_on_button("by_button")
+	tell.call("kein Menü, auch nicht auf Knopfdruck", _notice != null and not menu.visible and not ui_open)
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = camera.unproject_position(spot.call(1))
+		Input.parse_input_event(e)
+	await get_tree().create_timer(0.5).timeout
+	tell.call("Maus auf „Lieber ruhig“", _notice == null and not dots[1].visible and Visual.gentle and _cfg.get_value("fahrt", "ruhig") and _cfg.get_value("hinweis", "gelesen"))
+	set_process(false)  # from here on the hands are made up
+	_forewarn()
+	await get_tree().create_timer(0.3).timeout
+	var eye := camera.global_position
+	var at: Vector3 = spot.call(0)
+	for frame in 20:
+		if _notice:
+			_point_with([{"active": false, "pressed": false}, {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": frame > 5 and frame < 12}] as Array[Dictionary])
+		await get_tree().process_frame
+	tell.call("Strahl auf „Los“", _notice == null and not Visual.gentle)
+	_forewarn()
+	await get_tree().create_timer(0.3).timeout
+	at = spot.call(1)
+	var out := _notice.global_basis.z.normalized()
+	var was := 0
+	for frame in 30:  # a finger comes from the front, touches and leaves again
+		if _notice:
+			var tip := at + out * absf(frame - 15.0) * 0.004
+			was = _notice.poke(tip, was)
+			_point_with([{"active": false, "pressed": false}, {"active": was > 0, "from": tip + out * 0.1, "dir": -out, "pressed": was == 2, "touch": true}] as Array[Dictionary])
+		await get_tree().process_frame
+	tell.call("Fingerspitze auf „Lieber ruhig“", _notice == null and Visual.gentle)
+	_forewarn()
+	await get_tree().process_frame
+	var there := camera.global_transform
+	var turned := there.rotated_local(Vector3.UP, 1.5)
+	var still := _notice.lost(there, false, 5.0)
+	var glance := _notice.lost(turned, false, 0.5)
+	tell.call("kommt nach, wenn man wegsieht oder die Hände wechselt", not still and not glance and _notice.lost(turned, false, 0.6)
+		and not _notice.lost(there, false, 0.1) and _notice.lost(there, true, 0.1))
 	get_tree().quit()
 
 
@@ -1121,6 +1180,12 @@ func _test_clicks() -> void:
 	await click.call(menu.leaf, middle.call(ruler[5]))
 	expect.call("Haltung: Stehen", _standing)
 	await click.call(menu.leaf, middle.call(ruler[6]))
+	expect.call("Puls in den Händen: kräftig", _pulse.level == 2 and menu.knock == 2)
+	await click.call(menu.leaf, middle.call(ruler[7]))
+	expect.call("Ruhige Fahrt an", Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[7]))
+	expect.call("Ruhige Fahrt aus", not Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[8]))
 	await wait.call()
 	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	ruler = keys.call()
@@ -1128,11 +1193,13 @@ func _test_clicks() -> void:
 	await wait.call()
 	expect.call("Handgesten passen aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
 	ruler = keys.call()
-	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap"}
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap", "back": "pinky"}
+	await click.call(menu.leaf, middle.call(ruler[-3]))
 	expect.call("Geste abgeschaltet, dann die nächste freie", gestures.uses.next == "")
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	await click.call(menu.leaf, middle.call(ruler[-3]))
 	expect.call("Ringfinger", gestures.uses.next == "ring")
+	await click.call(menu.leaf, middle.call(ruler[-2]))
+	expect.call("Zurück nimmt das Klatschen, das jetzt frei ist", gestures.uses.back == "clap")
 	await click.call(menu.leaf, middle.call(ruler[-1]))
 	expect.call("Beenden", done[-1] == "beenden")
 	dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:

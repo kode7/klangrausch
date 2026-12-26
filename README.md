@@ -88,7 +88,9 @@ Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wir
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
+
+Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. Dasselbe steht unter *Einstellungen → Ruhige Fahrt* und gilt sofort: sanftere Kurven, nichts rast vorbei.
 
 ## Menü
 
