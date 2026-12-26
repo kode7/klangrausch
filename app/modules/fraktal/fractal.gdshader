@@ -94,7 +94,7 @@ void fragment() {
 		vec3 m = normalize(e.xyy * bulb(q + e.xyy, turns, a) + e.yyx * bulb(q + e.yyx, turns, a)
 			+ e.yxy * bulb(q + e.yxy, turns, a) + e.xxx * bulb(q + e.xxx, turns, a));
 		vec3 base = pal(sqrt(trap) * 0.9 + a_phase * 0.05 + shift);
-		float key = max(dot(m, normalize(mix(aim(vec3(0.5, 0.8, 0.6)), -look + vec3(-0.35, 0.55, 0.0), mirror))), 0.0);
+		float key = max(dot(m, normalize(mix(aim(vec3(0.5, 0.8, 0.6)), -look + vec3(-0.35, 0.55, 0.0), min(mirror * 2.5, 1.0)))), 0.0);
 		float rim = 1.0 - max(dot(m, -look), 0.0);
 		rim *= rim;
 		c = base * (0.10 + 0.75 * key) * (0.3 + 0.7 * hit) * (0.7 + 0.5 * a_calm);
