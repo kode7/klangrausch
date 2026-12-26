@@ -4,6 +4,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_dis
 uniform sampler2D pos_tex : filter_nearest, repeat_disable;
 uniform sampler2D look_tex : filter_nearest, repeat_disable;
 uniform float gain = 1.0;
+uniform float dance = 0.0;  // the listener moves along
+uniform vec4 core;  // where the gas gathers before a drop, and how much of it is there
 instance uniform int chunk = 0;
 varying flat vec3 tint;
 // Three curated colour pairs, cross-faded over minutes. No muddy greens.
@@ -33,13 +35,16 @@ void vertex() {
 		trio(vec3(0.0, 0.62, 0.85), vec3(0.95, 0.10, 0.45), vec3(0.05, 0.80, 0.60), slow), mixer);
 	vec3 warm = mix(trio(vec3(1.0, 0.16, 0.50), vec3(1.0, 0.42, 0.08), vec3(0.55, 0.30, 1.0), slow),
 		trio(vec3(1.0, 0.52, 0.12), vec3(1.0, 0.78, 0.35), vec3(0.95, 0.35, 0.75), slow), mixer);
-	vec3 c = mix(cold, warm, smoothstep(0.25, 1.3, hot + k.z * 0.35));
+	vec3 c = mix(cold, warm, smoothstep(0.25, 1.3, hot + k.z * 0.35 + 0.4 * dance * fract(k.y * 7.3)));
+	c = max(mix(vec3(dot(c, vec3(0.30, 0.50, 0.20))), c, 1.0 + 0.5 * dance), vec3(0.0));
 	c = c * (0.24 + 0.62 * hot) + vec3(1.0, 0.8, 0.6) * hot * hot * hot * 0.06;
 	c *= 1.0 + 0.25 * k.z * exp(-age);
 	// Hand-made gas keeps a clear colour instead of burning out to white.
 	vec3 mine = mix(vec3(0.10, 0.45, 1.0), vec3(1.0, 0.22, 0.45), smoothstep(0.15, 0.65, k.y));
 	c = mix(c, mine * (0.10 + 0.10 * min(age, 2.0)), own);
 	tint = c * life * smoothstep(mix(0.35, 0.15, own), mix(1.1, 0.4, own), d) * min(px * px / (dot_px * dot_px), 0.45) * gain * (0.75 + 0.35 * a_calm);
+	vec3 in_core = p.xyz - core.xyz;
+	tint /= 1.0 + core.w * (3.2 + 6.0 * exp(-dot(in_core, in_core) * 1.2));  // so close together it would be nothing but white
 	if (mix_side != 0.0) {
 		float f = share_of(p.xyz, 0.4);
 		tint *= f * f;

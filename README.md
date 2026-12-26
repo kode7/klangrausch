@@ -152,7 +152,7 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
 - `tools/ridetest.sh` misst, wie schnell und wie weich der Lichtrenner seinen Fahrer dreht
-- `tools/formtest.sh` spielt Trance, Fadenspiel und Funkenflug laute, leise und neue Teile vor und prüft, was sie daraus machen
+- `tools/formtest.sh` spielt Trance, Fadenspiel, Funkenflug und Supernova laute, leise und neue Teile und Drops vor und prüft, was sie daraus machen
 - `tools/visualtest.sh` prüft, was einzelne Visuals aus Musik und Händen machen
 - `tools/menutest.sh` klickt alles durch, `tools/uitest.sh` macht Bilder nach `shots/ui_*.png`
 - Schriften in `app/fonts` (M PLUS 1, Chakra Petch, Tilt Neon), alle unter der OFL

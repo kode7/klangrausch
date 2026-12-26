@@ -2,6 +2,10 @@ extends GpuSim
 ## Supernova: a GPU fluid (stable fluids with vorticity confinement) carrying the particles.
 
 const DOMAIN := 10.0
+const FAR := 2.7  # metres from the listener to where the gas gathers before a drop
+const DISC := Vector3(0.25, 0.75, 0.61)  # axis of the disc it forms there, tilted towards the listener
+const REACH := 5.0  # metres the ring runs when the drop falls
+const RUN := 2.2  # seconds in which it covers two thirds of that
 const GRIDS: Array[Vector2i] = [Vector2i(96, 12), Vector2i(128, 16), Vector2i(160, 24)]  # cells along each side; rounds of pressure, even: the result ends in prs[0]
 
 static var _relief := 0  # steps down because the graphics card could not keep up
@@ -24,16 +28,24 @@ var _seen_beats := 0
 var _burst_i := 0
 var _since_burst := 9.0
 var _share := PackedFloat32Array()
+var _core := Vector3(0, 0, -FAR)  # where the gas gathers
+var _drawn := 0.0  # how strongly
+var _gathered := 0.0  # how much of it is there by now
+var _fallen := Audio.drop
+var _wave := 99.0  # seconds since the last drop
+var _hard := 0.0  # and how much had gathered for it
+var _moved := MAX_CHUNKS  # chunks that took part in the last picture
+var _dance := 0.0  # the listener moves along: then there is more of it, and more colour
 
 
 func _init() -> void:
 	draw_shader = "nova"
-	params_size = 16 * 59
+	params_size = 16 * 62
 	render_scale = 0.72
 	brightness = 4.0
 	_share.resize(12)
 	for i in 4:
-		_bursts.append({"p": Vector3.FORWARD, "d": Vector3.UP, "t": 9.0, "h": 0.0})
+		_bursts.append({"p": Vector3.FORWARD, "d": Vector3.UP, "t": 9.0, "h": 0.0, "last": 0.25})
 
 
 func _build() -> void:
@@ -126,8 +138,41 @@ func _dispatch(list: int, n: int) -> void:
 	_run(list, "fluid_particles", "particles", 4096 / 64, CHUNK / 4096 * n / 4, 1)
 
 
+## With the tension the gas is drawn together in front of the listener, and a drop throws it apart.
+## Without any notice there is only a soft wave through what is there.
+func _gather(dt: float) -> void:
+	_drawn = lerpf(_drawn, Audio.tension * (0.5 if Visual.gentle else 1.0), 1.0 - exp(-dt / 0.3))
+	_gathered = lerpf(_gathered, _drawn, 1.0 - exp(-dt / (1.0 if _drawn > _gathered else 2.5)))
+	if _drawn < 0.02 and Body.on("head.looks"):
+		var looks := global_basis.inverse() * (Body.read("head.looks") as Vector3)
+		looks.y = clampf(looks.y, -0.3, 0.3)
+		if Vector2(looks.x, looks.z).length() > 0.3:
+			_core = looks.normalized() * FAR
+	_wave += dt
+	if Audio.drop > _fallen + 0.2:
+		_wave = 0.0
+		_hard = clampf(0.3 + _gathered * 1.2, 0.0, 1.0) * Audio.drop * (0.6 if Visual.gentle else 1.0)
+		_rise()
+	_fallen = Audio.drop
+	_dance = lerpf(_dance, Body.groove, 1.0 - exp(-dt / 2.5))
+	_mat.set_shader_parameter("dance", _dance)
+	_mat.set_shader_parameter("core", Vector4(_core.x, _core.y, _core.z, maxf(_drawn, _gathered)))
+
+
+## Two plumes go up on both sides of the core, and nothing else for a while.
+func _rise() -> void:
+	var side := _core.cross(Vector3.UP).normalized()
+	for i in 2:
+		_burst_i = (_burst_i + 1) % 4
+		var to := side * (i * 2.0 - 1.0)
+		_bursts[_burst_i] = {"p": _core + to * 0.7 + Vector3.DOWN * 0.7, "d": (Vector3.UP + to * 0.25).normalized(),
+			"t": 0.0, "h": 0.15 + 0.5 * i, "last": 0.9}
+	_since_burst = -1.5
+
+
 func _pack(dt: float) -> PackedByteArray:
 	_watch(dt)
+	_gather(dt)
 	var f := PackedFloat32Array([dt, _time, Audio.beat, Audio.energy,
 		Audio.bass, Audio.mid, Audio.treb, 0.0, _grid.x, DOMAIN, _frame, 7.0 * _grid.x / 160.0])  # eddies as strong on every grid
 	var ph := Audio.phase
@@ -145,9 +190,9 @@ func _pack(dt: float) -> PackedByteArray:
 		var p := Vector3(cos(a) * r, 1.5 * sin(ph * 0.17 + i * 2.1), sin(a) * r)
 		var tangent := Vector3(-sin(a), 0, cos(a)) * turn
 		var d := (tangent + Vector3.UP * sin(ph * 0.4 + i) * 0.9
-			- p.normalized() * 0.5 * cos(ph * 0.31 + i * 0.7)).normalized() * (3.0 + 42.0 * e * gentle * (0.55 + 0.9 * gentle * Audio.beat))
+			- p.normalized() * 0.5 * cos(ph * 0.31 + i * 0.7)).normalized() * (3.0 + 42.0 * e * gentle * (0.55 + 0.9 * gentle * Audio.beat)) * (1.0 - 0.6 * _drawn)
 		sum += 0.10 + _share[i]  # light follows slowly, only the push is instant
-		f.append_array([p.x, p.y, p.z, 0.30, d.x, d.y, d.z, sum, i / 12.0 * 0.75, e, 0, 0])
+		f.append_array([p.x, p.y, p.z, 0.30 + 0.4 * _drawn + 0.2 * _dance, d.x, d.y, d.z, sum, i / 12.0 * 0.75, e, 0, 0])
 	# Beats fire one of four strong plumes, never more than about one a second.
 	_since_burst += dt
 	var on_beat := Audio.beat_count != _seen_beats
@@ -162,11 +207,17 @@ func _pack(dt: float) -> PackedByteArray:
 			- (b.p as Vector3).normalized() * 0.3).normalized()
 		b.t = 0.0
 		b.h = randf()
+		b.last = 0.25
 	for b in _bursts:
 		b.t += dt
-		var k := exp(-float(b.t) * 4.0)
-		var d: Vector3 = b.d * 70.0 * gentle * k
+		var k := exp(-float(b.t) / b.last)
+		var d: Vector3 = b.d * 70.0 * gentle * k * (0.25 / b.last)
 		sum += 0.7 * k
-		f.append_array([b.p.x, b.p.y, b.p.z, 0.36, d.x, d.y, d.z, sum, b.h, k * 2.0, 0, 0])
+		f.append_array([b.p.x, b.p.y, b.p.z, 0.36 + 0.2 * _dance, d.x, d.y, d.z, sum, b.h, k * 2.0, 0, 0])
 	f.append_array(_pack_hands(4.5, 9.0, 34.0))
+	var axis := DISC.normalized().rotated(Vector3.UP, atan2(-_core.x, -_core.z))
+	var run := REACH * exp(-_wave / RUN) / RUN * smoothstep(0.0, 0.15, _wave) * _hard
+	f.append_array([_core.x, _core.y, _core.z, _drawn, axis.x, axis.y, axis.z, REACH * (1.0 - exp(-_wave / RUN)), run * 1.15, run * 0.4,
+		_moved * CHUNK / 4096, 0])
+	_moved = chunks
 	return f.to_byte_array()

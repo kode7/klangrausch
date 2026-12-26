@@ -12,6 +12,21 @@ vec3 flow(vec3 p) { return textureLod(vel, p / u.c.y + 0.5, 0.0).xyz; }
 vec3 fine(vec3 p, float t) {
 	return vec3(sin(p.y * 9.1 + t) + cos(p.z * 13.7 - t * 1.3), sin(p.z * 8.3 - t * 0.9) + cos(p.x * 14.9 + t), sin(p.x * 10.3 + t * 1.1) + cos(p.y * 12.1 - t));
 }
+// Before a drop the gas gathers in a turning disc, and when it falls a ring runs out from there.
+// The flow `v` cannot do that by itself, it keeps its volume.
+vec3 driven(vec3 p, vec3 v, out float swept) {
+	vec3 d = p - u.core.xyz, n = u.disc.xyz;
+	float l = length(d) + 1e-3, off = dot(d, n), x = (l - u.disc.w) / 0.45;
+	float close = exp(-x * x);
+	v *= 1.0 - 0.8 * max(u.core.w * exp(-l * l * 0.25), min(u.wave.x, 1.0) * close);  // eddies would tear both
+	swept = mix(u.wave.x, u.wave.y, smoothstep(0.12, 0.45, abs(off) / l)) * close;
+	vec3 w = u.core.w * (-1.2 * d * smoothstep(0.1, 0.8, l) - 1.5 * n * off + 1.7 * exp(-0.6 * l) * cross(n, d) / l)
+		+ d / l * swept;
+	// Around the listener's head, not through it.
+	float r = length(p);
+	vec3 away = p / max(r, 0.05);
+	return v + w + away * max(-dot(w, away), 0.0) * smoothstep(1.7, 0.9, r);
+}
 void main() {
 	ivec2 i = ivec2(gl_GlobalInvocationID.xy);
 	vec4 p = imageLoad(pos, i), k = imageLoad(look, i);
@@ -19,6 +34,7 @@ void main() {
 	s = uint(i.x) * 1973u + uint(i.y) * 9277699u + uint(u.c.z) * 26699u;
 	rnd();
 	p.w -= dt;
+	if (float(i.y) >= u.wave.z && k.w > 0.0) p.w = 0.0;  // where it lies is long out of date
 	if (p.w <= 0.0 || any(greaterThan(abs(p.xyz), vec3(u.c.y * 0.47)))) {
 		bool first = k.w == 0.0;
 		float pick = rnd() * u.em[15 * 3 + 1].w;
@@ -42,7 +58,11 @@ void main() {
 	v = flow(p.xyz + v * dt * 0.5);
 	float sp = length(v);
 	v += fine(p.xyz, u.a.y * 0.7) * (0.012 + 0.05 * sp * (0.4 + u.b.z));
-	p.xyz += v * dt;
+	float swept;
+	vec3 w = driven(p.xyz, v, swept);
+	sp += 0.12 * length(w - v);
+	if (k.z < 2.5) k.z = max(k.z, min(1.3 * swept, 2.4));  // the ring glows
+	p.xyz += w * dt;
 	k.x = mix(k.x, sp, 1.0 - exp(-dt * 0.9));
 	imageStore(pos, i, p);
 	imageStore(look, i, k);

@@ -23,6 +23,7 @@ func go() -> void:
 	trance()
 	threads()
 	story()
+	gas()
 	quit(bad)
 
 
@@ -109,3 +110,48 @@ func story() -> void:
 	expect("ein Titel, nur am Anfang", titles == 0)
 	v.host.free()
 	v.free()
+
+
+## Music that rises towards a drop for eight seconds, as audio.gd tells it. `falls`: and then it comes.
+func rise(each: Callable, falls: bool) -> void:
+	for n in int(8.0 / DT):
+		audio.tension = pow(n * DT / 8.0, 2.0)
+		each.call()
+	audio.drop = 1.0 if falls else audio.drop
+	each.call()
+	for n in int(5.0 / DT):
+		audio.tension *= exp(-DT / 0.15)
+		audio.drop *= exp(-DT / 2.5)
+		each.call()
+
+
+## The gas gathers before a drop and is thrown apart by it, and only by it. Without the graphics card.
+func gas() -> void:
+	var sim: Node3D = load("res://modules/supernova/sim.gd").new()
+	sim._mat = ShaderMaterial.new()
+	var most := [0.0]
+	var each := func() -> void:
+		sim._gather(DT)
+		most[0] = maxf(most[0], sim._gathered)
+	rise(each, false)
+	expect("Supernova sammelt sich vor einem Drop", most[0] > 0.6, "%.2f" % most[0])
+	expect("ein abgesagter Drop wirft nichts auseinander", sim._wave > 90.0)
+	expect("und es löst sich wieder", sim._drawn < 0.01 and sim._gathered < 0.2, "%.2f" % sim._gathered)
+	rise(each, true)
+	expect("ein Drop mit Anlauf trifft voll", sim._hard > 0.95 and sim._wave < 5.1, "%.2f" % sim._hard)
+	audio.drop = 0.0
+	for n in int(20.0 / DT):
+		each.call()
+	audio.drop = 1.0
+	each.call()
+	expect("ein plötzlicher nur sanft", sim._hard < 0.35, "%.2f" % sim._hard)
+	audio.drop = 0.0
+	load("res://scripts/body.gd").groove = 1.0
+	var slow := 0.0
+	for n in int(8.0 / DT):
+		each.call()
+		if n == int(1.0 / DT):
+			slow = sim._dance
+	expect("wer mittanzt, macht die Wolke langsam größer", slow < 0.4 and sim._dance > 0.9, "%.2f nach 1 s, %.2f nach 8 s" % [slow, sim._dance])
+	load("res://scripts/body.gd").groove = 0.0
+	sim.free()
