@@ -1077,7 +1077,7 @@ func _reach_in(delta: float) -> void:
 		# A hand that merely moves already leaves some light, without any button. It lingers, so that
 		# it does not flicker with a hand that swings to and fro.
 		h.stir = 0.0 if taken or not live else maxf(h.stir - delta * 0.6, smoothstep(0.25, 1.4, (h.v_from as Vector3).length() + 0.15 * (h.v_to as Vector3).length()))
-		visuals.shine(i, to - visuals.global_position, maxf(h.grab, 0.5 * h.stir), delta)
+		visuals.shine(i, to - visuals.global_position, maxf(h.grab, visuals.hand_light() * h.stir), delta)
 	if ui_open or (xr != null and _taken_off()):
 		head = {}
 	Body.feed(head, body, visuals.global_position, delta)

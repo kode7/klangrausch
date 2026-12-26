@@ -362,6 +362,10 @@ func feels_grip() -> bool:
 	return _now != null and _now.feels_grip
 
 
+func hand_light() -> float:
+	return _now.hand_light if _now else 0.0
+
+
 func claims(what: String, hand: int) -> bool:
 	return _now != null and _now.claims(what, hand)
 

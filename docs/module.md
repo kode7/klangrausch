@@ -88,6 +88,7 @@ Diese Werte setzt du in `build()`:
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
 | `whole` | `true`: Die Hände drehen das ganze Visual. Sonst drehen die Shader selbst mit `grab` |
 | `pinned` | dieser Teil bleibt an seinem Platz und dreht sich um die eigene Mitte |
+| `hand_light` | wie stark das Handlicht einer Hand wird, die sich nur bewegt, sonst 0.5. Kleiner setzen, wenn der Blitztest mit `KR_BODY=2` nicht hält |
 | `roam` | wie viele Meter man sich im Stehmodus von der Mitte entfernen kann, bevor das Visual mitkommt, sonst 2. Kleiner setzen, wenn es von der Seite zerfällt. Prüfen mit `KR_HEAD=1.1,-0.35,-0.9` vor dem Bildtest |
 | `settles` | wie schnell ein Schubs der Hände ausläuft |
 
@@ -131,7 +132,7 @@ Meistens reichen Verknüpfungen, siehe „Der Körper steuert“. Für mehr:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `host.lamps[i]` | das Handlicht: `xyz` ist die Richtung, in die die Hand zeigt, `w` die geglättete Stärke. Mit gedrücktem Trigger bis 1, bei einer Hand, die sich nur bewegt, bis 0.5 |
+| `host.lamps[i]` | das Handlicht: `xyz` ist die Richtung, in die die Hand zeigt, `w` die geglättete Stärke. Mit gedrücktem Trigger bis 1, bei einer Hand, die sich nur bewegt, bis `hand_light` |
 | `host.grips[i]` | ob der Griff gedrückt ist |
 | `GpuSim.hands` | Strahl jeder Hand: `from`, `to`, `on`, und `grab` für den Trigger. Kann leer sein |
 | `host.leading(self)` | falsch, wenn das Visual gerade verschwindet. Dann nicht mehr auf Hände reagieren |

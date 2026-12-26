@@ -3,10 +3,10 @@
 	"name": "Fadenspiel",
 	"description": "Gerade Fäden knüpfen sich zu immer neuen Figuren, mal hell auf dunkel, mal dunkel auf hell.",
 	"author": "kode7",
-	"version": "1.0.0",
-	"published": "2026-12-25",
+	"version": "1.1.0",
+	"published": "2026-12-26",
 	"expires": null,
-	"api": 1,
+	"api": 3,
 	"engine": "4.8",
 	"needs": []
 }
