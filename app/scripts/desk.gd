@@ -8,6 +8,7 @@ signal travelled(by: int)  # to another visual
 signal twin_asked(on: bool)  # a picture for each eye
 signal kept(key: String, value: Variant)  # to be there again at the next start
 signal put_away(on: bool)  # the window is minimised or covered: nobody sees anything
+signal brought(paths: PackedStringArray)  # files or folders, dropped or chosen
 
 const REST := 3.0  # seconds without the mouse until the bar leaves
 const LEAST := Vector2(1228, 800)  # what bar and leaf need, in pixels of the menu
@@ -45,6 +46,7 @@ var _away := false
 var _noted := {}  # what has been kept
 var _settled := {}  # what it was a moment ago
 var _clock := 0.0
+var _files: FileDialog
 
 
 ## `saved` is what was kept the last time.
@@ -72,6 +74,8 @@ func open(m: Menu, saved: Dictionary) -> void:
 	mouse.clicked.connect(menu.fold_up)
 	mouse.double_clicked.connect(turn_full)
 	mouse.did.connect(_did)
+	get_window().files_dropped.connect(brought.emit)
+	menu.files_wanted.connect(open_files)
 
 
 func _process(delta: float) -> void:
@@ -121,6 +125,42 @@ func _show_pointer(on: bool) -> void:
 		Input.mouse_mode = how
 
 
+## The system's own dialog. It cannot offer files and folders at the same time.
+func open_files(folder := false) -> void:
+	if asks:
+		return
+	if _files == null:
+		_make_files()
+	_files.title = "Ordner mit Musik öffnen" if folder else "Musik öffnen"
+	_files.file_mode = FileDialog.FILE_MODE_OPEN_DIR if folder else FileDialog.FILE_MODE_OPEN_FILES
+	asks = true
+	_files.popup_centered_ratio(0.7)
+
+
+func _make_files() -> void:
+	_files = FileDialog.new()
+	_files.use_native_dialog = true
+	_files.access = FileDialog.ACCESS_FILESYSTEM
+	_files.current_dir = Audio.music_dir()
+	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else [])
+	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), "Musik")
+	_files.canceled.connect(func() -> void: asks = false)
+	_files.files_selected.connect(_chosen)
+	_files.dir_selected.connect(func(path: String) -> void: _chosen([path]))
+	add_child(_files)
+
+
+func _chosen(paths: PackedStringArray) -> void:
+	asks = false
+	brought.emit(paths)
+
+
+## A line over the visual. With a leaf open the leaf has to say it.
+func tell(what: String) -> void:
+	_stir()
+	_card.say([what.replace("\n", ".  ")], 5.0)
+
+
 ## When everything ends.
 func leave(seconds: float) -> void:
 	create_tween().tween_property(_root, "modulate:a", 0.0, seconds)
@@ -132,7 +172,7 @@ func leave(seconds: float) -> void:
 func _tell(room: Vector2, floor_y: float, delta: float) -> void:
 	if menu.playing and menu.heard() != _heard:
 		_heard = menu.heard()
-		if _shown < 0.5:
+		if _shown < 0.5 and not _card.busy():
 			_card.say([menu.title, menu.over, menu.seen()], 5.0)
 	_card.position = Vector2(48, floor_y - 40.0)
 	var left := HINTS.keys().filter(func(what: String) -> bool: return what not in _can)
@@ -164,6 +204,9 @@ class Card:
 		if lines != _lines:
 			_lines = lines
 			queue_redraw()
+
+	func busy() -> bool:
+		return _left > 0.0
 
 	func _process(delta: float) -> void:
 		_left -= delta
@@ -224,7 +267,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 ## True if the key means something.
 func _obey(k: InputEventKey) -> bool:
 	if k.ctrl_pressed or k.meta_pressed:
-		return not k.echo and _obey_with_ctrl(k.keycode)
+		return not k.echo and _obey_with_ctrl(k)
 	match k.keycode:  # these two go on while they are held
 		KEY_UP: bar.louder(DeskBar.STEP)
 		KEY_DOWN: bar.louder(-DeskBar.STEP)
@@ -233,9 +276,10 @@ func _obey(k: InputEventKey) -> bool:
 	return true
 
 
-func _obey_with_ctrl(key: Key) -> bool:
-	match key:
+func _obey_with_ctrl(k: InputEventKey) -> bool:
+	match k.keycode:
 		KEY_F: menu.search()
+		KEY_O: open_files(k.shift_pressed)
 		KEY_PLUS, KEY_EQUAL, KEY_KP_ADD: _zoom_to(zoom + 0.1)
 		KEY_MINUS, KEY_KP_SUBTRACT: _zoom_to(zoom - 0.1)
 		KEY_0, KEY_KP_0: _zoom_to(1.0)

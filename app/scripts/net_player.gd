@@ -360,11 +360,16 @@ func _understand(line: String) -> void:
 		_cut = _since
 	elif line.contains("Server returned 4") and not line.contains("429") or line.contains("Invalid data found"):
 		_refused = true
-	elif _length == 0.0 and line.strip_edges().begins_with("Duration: "):
-		var t := line.get_slice("Duration: ", 1).get_slice(",", 0).split_floats(":")
-		if t.size() == 3:
-			_length = t[0] * 3600.0 + t[1] * 60.0 + t[2]
+	elif _length == 0.0:
+		_length = duration(line)
 	told.emit(line)
+
+
+## The seconds a file lasts, if this line tells it, else 0.
+static func duration(line: String) -> float:
+	line = line.strip_edges()
+	var t := line.trim_prefix("Duration: ").get_slice(",", 0).split_floats(":")
+	return t[0] * 3600.0 + t[1] * 60.0 + t[2] if line.begins_with("Duration: ") and t.size() == 3 else 0.0
 
 
 ## A third of a second at most per frame: fast enough to get ahead, and never a hitch.

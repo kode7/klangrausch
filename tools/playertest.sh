@@ -21,5 +21,5 @@ run() {  # each part with its own server, since one of them fails on purpose
     | grep -E "PLAYERTEST|SCRIPT|at: .*\.gd"
   kill $server; wait $server 2>/dev/null
 }
-for part in ${@:-follow jump broken level own ear}; do run $part & jobs+=($!); done; wait "${jobs[@]}"
+for part in ${@:-follow jump broken level own ear opening}; do run $part & jobs+=($!); done; wait "${jobs[@]}"
 rm -rf "$DIR"

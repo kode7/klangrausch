@@ -1,7 +1,8 @@
 #!/bin/bash
-# The app in a window, as somebody without a headset has it: mouse, keys, bar, four sizes. A window
-# opens for about two minutes. Pictures: shots/window_*.png
-# RM=gl_compatibility tries it with the renderer for old graphics cards.
+# The app in a window, as somebody without a headset has it: mouse, keys, bar, files of one's own, four
+# sizes. Needs ffmpeg. A window opens for about two minutes. Pictures: shots/window_*.png
+# RM=gl_compatibility tries it with the renderer for old graphics cards. With names of steps, such as
+# `windowtest.sh files window`, only those are tried.
 cd "$(dirname "$0")/.."
 G=.tools/godot/Godot.app/Contents/MacOS/Godot
 BAD=$(timeout 60 $G --headless --path app --import 2>&1 | grep -A2 -E "SCRIPT ERROR|SHADER ERROR")
@@ -11,10 +12,20 @@ mkdir -p shots
 PORT=${PORT:-8947}
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory app/demo >/dev/null 2>&1 &
 SERVER=$!
-trap 'kill $SERVER' EXIT
 # Settings of its own, always fresh. The folder stays, for the shaders in it take long.
 export HOME="$PWD/build/windowtest"; mkdir -p "$HOME"; find "$HOME" -name "klangrausch.cfg" -delete
-KR_SONG="http://127.0.0.1:$PORT/klangrausch_demo.mp3" KR_UI=1 KR_INTRO=1 KR_AUDIUS="$PWD/tools/audius_probe.json" SHOT_DIR="$PWD/shots" \
+export MUSIC=$(mktemp -d)
+trap 'kill $SERVER; wait $SERVER 2>/dev/null; rm -rf "$MUSIC"' EXIT
+# Files to be dropped: two with tags, one without, one that is no music, a note, and a set of 22 minutes.
+mkdir "$MUSIC/Ordner"
+song() { ffmpeg -v error -y -stream_loop -1 -i app/demo/klangrausch_demo.mp3 -t "$2" -map_metadata -1 "${@:3}" "$MUSIC/$1"; }
+song "1 eins.mp3" 30 -c copy -metadata title="Über den Dächern" -metadata artist="Die Probe" &
+song "Ordner/2.flac" 45 -metadata title="Zweites Stück" -metadata artist="Björk & Söhne" &
+song "Ordner/3 ohne Namen.m4a" 40 &
+song "set.mp3" 1320 -c copy -metadata title="Langes Set" &
+echo "kein Ton" | tee "$MUSIC/Ordner/kaputt.mp3" > "$MUSIC/zettel.txt"
+wait $(jobs -p | grep -v $SERVER)
+ONLY="$*" KR_SONG="http://127.0.0.1:$PORT/klangrausch_demo.mp3" KR_UI=1 KR_INTRO=1 KR_AUDIUS="$PWD/tools/audius_probe.json" SHOT_DIR="$PWD/shots" \
 	timeout 240 $G --path app --xr-mode off --rendering-method "${RM:-forward_plus}" --audio-driver Dummy --resolution 1280x800 --script "$PWD/tools/windowtest.gd" 2>&1 | grep -E "FENSTERTEST|SCRIPT|at: "
 END=${PIPESTATUS[0]}
 [ "$END" -lt 124 ] || echo "FENSTERTEST FEHLER: abgebrochen mit Status $END"

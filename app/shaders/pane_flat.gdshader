@@ -41,5 +41,5 @@ void fragment() {
 #ifdef GLASS
 	back += textureLod(stage, SCREEN_UV, 5.0).rgb * 0.18;
 #endif
-	COLOR = vec4(back * body + tube, max(body, clamp(max(tube.r, max(tube.g, tube.b)) * 0.5, 0.0, 1.0))) * fade;
+	COLOR = vec4(back * body + tube, max(body, clamp(max(tube.r, max(tube.g, tube.b)) * 0.5, 0.0, 1.0))) * fade * COLOR.a;  // COLOR comes with the modulate of all parents
 }

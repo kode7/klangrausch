@@ -2,7 +2,8 @@ class_name TrackTable
 extends Control
 ## The tracks of Audius, one to a line. Only the lines in sight exist: they wander along as the
 ## list rolls. It rolls by pulling, with the stick, with the arrows on the right, or by pressing
-## on the bar between them.
+## on the bar between them. What is below under "Which tracks" is another one for own files, see
+## own_shelf.gd.
 
 const LINE := 58.0
 const LEFT := 58.0  # room for the rank
@@ -10,7 +11,6 @@ const KEEP := 56.0  # the key that puts a track into the playlist
 const BAR := 58.0
 const FOOT := 44.0
 
-var shelf: AudiusShelf
 var menu: Menu
 var audius: Audius
 var roll := ScrollContainer.new()
@@ -23,10 +23,9 @@ var _at := 0.0
 var _shown := 0  # tells one list from another
 
 
-func _init(s: AudiusShelf) -> void:
-	shelf = s
-	menu = s.menu
-	audius = s.audius
+func _init(m: Menu) -> void:
+	menu = m
+	audius = m.audius
 	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	roll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(roll)
@@ -35,10 +34,10 @@ func _init(s: AudiusShelf) -> void:
 	_inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roll.add_child(_inside)
 	_enough_lines()
-	_foot = menu._note("Musik von audius.co. Es gelten die Bedingungen und Datenschutzhinweise unter audius.co/legal")
+	_foot = menu._note(_below())
 	_inside.add_child(_foot)
 	var said := menu._key(Vector2.ZERO, func(k: UI.Tap) -> void:
-		Look.now.write(k, Vector2(0, k.size.y * 0.5), audius.note, 25, Look.now.dim, Look.now.text, k.size.x, HORIZONTAL_ALIGNMENT_CENTER))
+		Look.now.write(k, Vector2(0, k.size.y * 0.5), _instead(), 25, Look.now.dim, Look.now.text, k.size.x, HORIZONTAL_ALIGNMENT_CENTER))
 	said.alive = true
 	said.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(said)
@@ -62,8 +61,8 @@ func _enough_lines() -> void:
 
 func _process(delta: float) -> void:
 	_enough_lines()
-	var n := audius.list.size()
-	var which := hash([audius.asked, audius.order, audius.upwards, audius.sieve])
+	var n := _count()
+	var which := _which()
 	if _shown != which:
 		_shown = which
 		_goal = -1.0
@@ -88,7 +87,7 @@ func _process(delta: float) -> void:
 		line.position = Vector2(0, i * LINE)
 		line.size = Vector2(_inside.size.x, LINE)
 	if first + _lines.size() * 2 > n:
-		audius.further()
+		_near_end()
 
 
 ## Rolls by so many lines, gently.
@@ -141,24 +140,18 @@ func _bar() -> UI.Tap:
 
 
 func _line(n: int) -> Control:
-	var k := menu._key(Vector2(200, LINE), _paint.bind(n), func() -> void:
+	var k := menu._key(Vector2(200, LINE), func(k: UI.Tap) -> void:
+		if _shows[n] >= 0 and _shows[n] < _count():
+			_paint(k, _shows[n]), func() -> void:
 		if _shows[n] >= 0:
-			menu.picked.emit({"audius": _shows[n]}))
+			_choose(_shows[n]))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.alive = true
 	var keep := menu._key(Vector2(KEEP, LINE), func(k: UI.Tap) -> void:
-		if _shows[n] < 0 or _shows[n] >= audius.list.size():
-			return
-		var look := Look.now
-		var c := k.size * 0.5
-		k.chosen = audius.list[_shows[n]].id in menu.playlists.now.tracks
-		look.ring(k, c, 17.0, look.faint.lerp(look.lit2, maxf(k.heat, k.on * 0.7)), 1.5, k.heat)
-		if k.chosen and audius.shelf != Audius.KEPT and k.heat < 0.5:
-			UI.icon(k, "check", c, 9.0, look.lit2, 0.4)
-		else:
-			UI.symbol(k, "minus" if k.chosen else "plus", c, 7.0, look.dim.lerp(look.ink, k.heat)), func() -> void:
+		if _shows[n] >= 0 and _shows[n] < _count():
+			_paint_keep(k, _shows[n]), func() -> void:
 		if _shows[n] >= 0:
-			menu.track_kept.emit(audius.list[_shows[n]].id))
+			_keep(_shows[n]))
 	keep.alive = true
 	var line := UI.row(0)
 	line.add_child(k)
@@ -166,20 +159,55 @@ func _line(n: int) -> Control:
 	return line
 
 
-func _paint(k: UI.Tap, n: int) -> void:
-	var i := _shows[n]
-	if i < 0 or i >= audius.list.size():
-		return
+# --- Which tracks
+
+func _count() -> int:
+	return audius.list.size()
+
+
+## Another number, another list: it begins at the top.
+func _which() -> int:
+	return hash([audius.asked, audius.order, audius.upwards, audius.sieve])
+
+
+func _near_end() -> void:
+	audius.further()
+
+
+## Stands there while the list is empty.
+func _instead() -> String:
+	return audius.note
+
+
+## Stands under the last one.
+func _below() -> String:
+	return "Musik von audius.co. Es gelten die Bedingungen und Datenschutzhinweise unter audius.co/legal"
+
+
+func _choose(i: int) -> void:
+	menu.picked.emit({"audius": i})
+
+
+func _keep(i: int) -> void:
+	menu.track_kept.emit(audius.list[i].id)
+
+
+func _paint_keep(k: UI.Tap, i: int) -> void:
+	var look := Look.now
+	var c := k.size * 0.5
+	k.chosen = audius.list[i].id in menu.playlists.now.tracks
+	look.ring(k, c, 17.0, look.faint.lerp(look.lit2, maxf(k.heat, k.on * 0.7)), 1.5, k.heat)
+	if k.chosen and audius.shelf != Audius.KEPT and k.heat < 0.5:
+		UI.icon(k, "check", c, 9.0, look.lit2, 0.4)
+	else:
+		UI.symbol(k, "minus" if k.chosen else "plus", c, 7.0, look.dim.lerp(look.ink, k.heat))
+
+
+func _paint(k: UI.Tap, i: int) -> void:
 	var look := Look.now
 	var t := audius.list[i]
 	k.chosen = audius.current.get("id", "") == t.id
-	look.fill(k, Rect2(0, 2, k.size.x, k.size.y - 4), Color(look.tile_hot, k.heat), 10.0)
-	k.draw_rect(Rect2(8, k.size.y - 1, k.size.x - 16, 1), look.faint)
-	if k.chosen:
-		menu.pulse(k, Vector2(15, 39))
-	else:
-		var rank := str(i + 1)
-		look.write(k, Vector2(42.0 - look.wide(rank, 22), 37), rank, 22, look.dim)
+	_paint_line(k, i)
 	var x := k.size.x
 	for c in range(AudiusShelf.COLUMNS.size() - 1, -1, -1):
 		var what: String = AudiusShelf.COLUMNS[c][0]
@@ -187,10 +215,29 @@ func _paint(k: UI.Tap, n: int) -> void:
 		var sorted := audius.order == what
 		look.write(k, Vector2(x - 14.0 - look.wide(text, 22), 37), text, 22, look.lit2 if sorted else look.dim)
 		x -= AudiusShelf.COLUMNS[c][2]
-	var room := x - LEFT - 8.0
-	look.write(k, Vector2(LEFT, 26), look.fit(t.title, 24, look.strong if k.chosen else look.text, room), 24,
-		look.lit2 if k.chosen else look.ink, look.strong if k.chosen else look.text)
-	look.write(k, Vector2(LEFT, 50), look.fit(t.artist, 22, look.text, room), 22, look.dim)
+	_paint_names(k, t.title, t.artist, x - LEFT - 8.0)
+
+
+# --- Drawing
+
+## Its number, or that it is the one being played.
+func _paint_line(k: UI.Tap, i: int) -> void:
+	var look := Look.now
+	look.fill(k, Rect2(0, 2, k.size.x, k.size.y - 4), Color(look.tile_hot, k.heat), 10.0)
+	k.draw_rect(Rect2(8, k.size.y - 1, k.size.x - 16, 1), look.faint)
+	if k.chosen:
+		menu.pulse(k, Vector2(15, 39))
+	else:
+		var rank := str(i + 1)
+		look.write(k, Vector2(42.0 - look.wide(rank, 22), 37), rank, 22, look.dim)
+
+
+func _paint_names(k: UI.Tap, title: String, artist: String, room: float, dull := false) -> void:
+	var look := Look.now
+	var font := look.strong if k.chosen else look.text
+	look.write(k, Vector2(LEFT, 26 if artist != "" else 37), look.fit(title, 24, font, room), 24,
+		look.dim if dull else look.lit2 if k.chosen else look.ink, font)
+	look.write(k, Vector2(LEFT, 50), look.fit(artist, 22, look.text, room), 22, look.dim)
 
 
 ## A number as people write it.

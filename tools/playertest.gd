@@ -237,6 +237,22 @@ func _own() -> void:
 	expect("Was keine Musik ist, wird genannt und übergangen: %s" % [names], names == ["9", "Nicht lesbar: 9", "10"] and audio.net.url.ends_with("10.opus"))
 
 
+## The first track loads while the opening plays.
+func _opening() -> void:
+	audio.play_opening(AudioStreamWAV.load_from_file(OS.get_environment("DIR") + "/one.wav"))  # 8.7 seconds with sound
+	await wait(1.0)
+	audio.play_net(site + "/two.wav", 40.0)
+	await until(func() -> bool: return audio.player.get_playback_position() > 7.0, 9.0)
+	expect("Der erste Titel ist geladen (%.0f s) und noch nicht zu hören" % audio.deck.next.ahead(),
+		audio.deck.asked and audio.deck.next.ready_to_start() and not audio.net.is_open() and audio.player.playing and audio.clock.time > 5.0)
+	audio.end_opening()
+	var from := heard.size()
+	await until(func() -> bool: return not audio.seeking(), 3.0)
+	await wait(1.0)
+	expect("Vorspann vorbei: längste Stille %.2f s, der Titel steht bei %.1f s" % [hole(from, heard.size()), audio.where()],
+		hole(from, heard.size()) < 0.1 and absf(audio.where() - 2.2) < 0.4 and not audio.player.playing)
+
+
 func _ear() -> void:
 	audio.play_net(site + "/two.wav", 40.0)
 	await until(func() -> bool: return audio.net.position() > 5.0, 9.0)

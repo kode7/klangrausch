@@ -1,7 +1,9 @@
 class_name LastTime
 extends Node
-## What was on when the app was last used, so that it goes on with that. Of Audius only the number
-## of the track is kept, see audius.gd, and the place only in long sets: a song begins anew.
+## What was on when the app was last used, so that it goes on with that. A file of the listener's own
+## does not replace the station or the track: the headset plays no files and goes on with those.
+## Of Audius only the number of the track is kept, see audius.gd, and the place only in long sets: a
+## song begins anew.
 
 const SECTION := "zuletzt"
 const LONG := 1200.0  # seconds from which on a track counts as a set
@@ -9,7 +11,8 @@ const LONG := 1200.0  # seconds from which on a track counts as a set
 var station := ""
 var track := ""
 var genre := ""  # where it came from, and where it goes on
-var place := 0.0
+var file := ""  # one of the listener's own, in the window
+var place := 0.0  # in the file, or else in the track
 var visual := ""
 var asking := false
 
@@ -31,33 +34,43 @@ func read(cfg: ConfigFile) -> void:
 	station = word.call("sender")
 	track = word.call("titel")
 	genre = word.call("genre")
+	file = word.call("datei")
 	visual = word.call("visual")
 	place = maxf(number.call("stelle", 0.0), 0.0)
 
 
 func write(cfg: ConfigFile) -> void:
-	for pair: Array in [["sender", station], ["titel", track], ["genre", genre], ["stelle", place], ["visual", visual]]:
+	for pair: Array in [["sender", station], ["titel", track], ["genre", genre], ["datei", file], ["stelle", place], ["visual", visual]]:
 		cfg.set_value(SECTION, pair[0], pair[1])
 
 
 ## Looks at what is on now. True when it is worth saving: something else plays, or a minute has passed.
 func note(radio: Radio, audius: Audius, shown: String, delta: float) -> bool:
-	var before := [station, track, genre]
+	var before := [station, track, genre, file]
 	if radio.current >= 0:
 		station = Radio.STATIONS[radio.current][0]
 		track = ""
+		file = ""
 		place = 0.0
 	elif not audius.current.is_empty():
 		station = ""
 		track = audius.current.id
-		var here := snappedf(Audio.where(), 1.0)
-		place = here if audius.current.seconds >= LONG and here < audius.current.seconds - 60.0 else 0.0
+		file = ""
+		place = _place_in(audius.current.seconds)
+	elif Audio.own_current >= 0:
+		file = Audio.own[Audio.own_current]
+		place = _place_in(Audio.length())
 	visual = shown
 	_clock += delta
-	if before == [station, track, genre] and _clock < 60.0:
+	if before == [station, track, genre, file] and _clock < 60.0:
 		return false
 	_clock = 0.0
 	return true
+
+
+func _place_in(seconds: float) -> float:
+	var here := snappedf(Audio.where(), 1.0)
+	return here if seconds >= LONG and here < seconds - 60.0 else 0.0
 
 
 ## Asks Audius about the track, for its name and length may not be kept.
