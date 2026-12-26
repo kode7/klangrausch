@@ -53,6 +53,106 @@ func made(d: Dummy, sources: Array, formula := Callable()) -> Link:
 	return Link.new(d, PackedStringArray(sources), formula)
 
 
+## How much of it counts as going along with the music, after twelve seconds. `move` gets the
+## time and sets head, turn and at.
+func grooves(bpm: float, move: Callable, sure := 0.9) -> float:
+	var g := Groove.new()
+	var last := 0.0
+	var mean := 0.0
+	for n in 12 * 90:
+		var t := n * DT
+		head = Vector3(0, 1.6, 0)
+		turn = Basis.IDENTITY
+		at = [Vector3(-0.2, 1.0, -0.2), Vector3(0.2, 1.0, -0.2)]
+		move.call(t)
+		for i in 2:
+			at[i] += Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.0004  # as the cameras see it
+		var hands: Array[Dictionary] = [{"at": at[0], "basis": bases[0]}, {"at": at[1], "basis": bases[1]}]
+		last = g.follow({"at": head, "basis": turn}, hands, t * bpm / 60.0, 60.0 / bpm, sure, DT)
+		mean += last / 360.0 if n >= 8 * 90 else 0.0
+	return mean
+
+
+func _dance() -> void:
+	seed(4)
+	for bpm: float in [80.0, 120.0, 174.0]:
+		var w := bpm / 60.0 * TAU
+		var nod := func(speed: float, deep: float) -> Callable:
+			return func(t: float) -> void:
+				turn = Basis(Vector3.RIGHT, deep * sin(t * w * speed + 1.0))
+				head += Vector3(0, 0.05 * deep * cos(t * w * speed), 0)
+		var in_time := [grooves(bpm, nod.call(1.0, 0.12)),
+			grooves(bpm, func(t: float) -> void: head.y += 0.015 * sin(t * w + 2.0)),
+			grooves(bpm, func(t: float) -> void: head.x += 0.05 * sin(t * w * 0.5)),
+			grooves(bpm, func(t: float) -> void: at[1] += Vector3(0.10, 0.12, 0) * sin(t * w * 0.5 + 0.7))]
+		expect("%d Schläge: im Takt nicken, wippen, wiegen, eine Hand schwingen" % bpm, in_time.min() > 0.75, in_time)
+		var aim := [0.0, Vector3.ZERO, Vector3.ZERO]  # until when, where to, where now
+		var off := [grooves(bpm, nod.call(1.27, 0.12)), grooves(bpm, nod.call(0.8, 0.12)),
+			grooves(bpm, func(t: float) -> void: at[1] += Vector3(0.10, 0.12, 0) * sin(t * w * 0.68)),
+			grooves(bpm, func(t: float) -> void:
+				if t > aim[0] or t == 0.0:
+					aim.assign([t + randf_range(0.25, 1.2), Vector3(randfn(0, 0.15), randfn(0, 0.15), randfn(0, 0.1)), aim[2] if t > 0.0 else Vector3.ZERO])
+				aim[2] = (aim[2] as Vector3).lerp(aim[1], 1.0 - exp(-DT * 8.0))
+				at[0] += aim[2])]
+		expect("%d Schläge: neben dem Takt nicken, Hand schwingen, herumfuchteln" % bpm, off.max() < 0.25, off)  # a little by chance is fine
+	var late := [0.0, 1.0, 1.0]  # beat, how late and how deep this time
+	var human := grooves(120.0, func(t: float) -> void:
+		if floorf(t * 2.0 + 0.5) != late[0]:  # while the head is up
+			late.assign([floorf(t * 2.0 + 0.5), randf_range(-0.06, 0.06), randf_range(0.6, 1.4)])
+		head.y -= 0.02 * late[2] * pow(maxf(cos((t - late[1]) * 2.0 * TAU), 0.0), 2.0))
+	expect("wippt ungenau, mal tiefer, mal flacher, bis zu 60 ms daneben", human > 0.6, human)
+	var still := grooves(120.0, func(t: float) -> void:
+		head += Vector3(0.002 * sin(t * 1.5), 0.0008 * sin(t * 12.6), 0)
+		at[0].y += 0.003 * sin(t * 12.6))
+	expect("still, nur Atmen und Zittern", still < 0.05, still)
+	var walk := func(t: float) -> void:  # up and down the room, two steps a second just like the music
+		var there := 1.2 * sin(t * 0.7)
+		head += Vector3(there, 0.02 * sin(t * 2.0 * TAU), 0)
+		for i in 2:
+			at[i] += Vector3(there, 0, 0.15 * sin(t * TAU + i * PI))
+	expect("Umhergehen, zufällig im Tempo der Musik", grooves(120.0, walk) < 0.2, grooves(120.0, walk))
+	expect("ohne sicheren Takt zählt nichts", grooves(120.0, func(t: float) -> void: head.y += 0.03 * sin(t * 2.0 * TAU), 0.2) < 0.02)
+	head = Vector3(0, 1.6, 0)
+	turn = Basis.IDENTITY
+	at = [Vector3(-0.3, 1.4, -0.4), Vector3(0.3, 1.4, -0.4)]
+	press = [0.0, 0.0]
+
+
+func _busy() -> void:
+	var low: Array[Vector3] = [Vector3(-0.2, 0.9, -0.2), Vector3(0.2, 0.9, -0.2)]
+	at = low.duplicate()
+	press = [0.0, 0.0]
+	play([], 3.0)
+	expect("Hände im Schoß: nicht beschäftigt", not Body.busy())
+	press[0] = 1.0
+	play([], 0.1)
+	var pressing := Body.busy()
+	press[0] = 0.0
+	play([], 1.0)
+	var just := Body.busy()
+	play([], 1.0)
+	expect("drückt: beschäftigt, kurz danach noch, dann nicht mehr", pressing and just and not Body.busy())
+	at[1].y = 1.3
+	play([], 1.0)
+	expect("eine Hand erhoben: beschäftigt", Body.busy())
+	at = low.duplicate()
+	play([], 4.0)
+	var calm := not Body.busy()
+	play([], 1.0, func(t: float) -> void: at[1] = low[1] + Vector3(0.2 * sin(t * 6.0), 0, 0))
+	expect("schwenkt die Hand unten: beschäftigt", calm and Body.busy())
+	at = low.duplicate()
+	play([], 4.0)
+	at[1].x += 0.05
+	play([], 0.2)
+	expect("ein Zucken nicht", not Body.busy())
+	there = false
+	play([], 2.0)
+	expect("Hände außer Sicht: nicht beschäftigt", not Body.busy())
+	there = true
+	at = [Vector3(-0.3, 1.4, -0.4), Vector3(0.3, 1.4, -0.4)]
+	play([], 0.5)
+
+
 func _init() -> void:
 	feed()
 	feed()
@@ -187,6 +287,9 @@ func _init() -> void:
 		at = [Vector3(-0.3 * cos(a), 1.4 - 0.3 * sin(a), -0.4), Vector3(0.3 * cos(a), 1.4 + 0.3 * sin(a), -0.4)]
 		way[0] += d.place.z * DT)
 	expect("dreht sich so weit wie die Hände", close(way[0], 1.2, 0.05), way[0])
+
+	_dance()
+	_busy()
 
 	# Mistakes are told and hurt nobody.
 	d.size = 0.5
