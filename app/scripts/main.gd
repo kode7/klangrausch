@@ -6,6 +6,7 @@ extends Node3D
 const HEIGHT := 1.6
 const MENU_SECONDS := 6.0
 const CONFIG := "user://klangrausch.cfg"
+const EDGES_IN_HEADSET := false  # smoothing of Visual.edges, not yet tried with two eyes
 
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -999,7 +1000,8 @@ func _reach_in(delta: float) -> void:
 	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
 
 
-## A made-up body for tests that never stops moving and hammers on trigger and grip.
+## A made-up body for tests that never stops moving and hammers on trigger and grip, both hands in
+## turn, and every other two seconds both at once.
 func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> void:
 	if _robot == 0.0:
 		_robot_from = camera.position
@@ -1012,7 +1014,7 @@ func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> voi
 		var side := -1.0 if i == 0 else 1.0
 		body[i] = {"at": (head.at as Vector3) + Vector3(side * (0.32 + 0.24 * sin(t * 1.9)), -0.15 + 0.18 * sin(t * 1.4 + i * 2.0), -0.45 + 0.12 * sin(t * 1.6 + i)),
 			"basis": Basis.from_euler(Vector3(0.6 * sin(t * 1.5 + i), 0.6 * sin(t * 1.1 + i), 1.3 * sin(t * 2.6 + i * 1.7))),
-			"trigger": float(fposmod(t * 4.0 + i * 0.5, 1.0) < 0.5), "grip": float(fposmod(t * 3.3 + i * 0.5, 1.0) < 0.5)}
+			"trigger": float(fposmod(t * 4.0 + i * 0.5, 1.0) < 0.5), "grip": float(fposmod(t * 3.3 + i * (0.5 if fposmod(t, 4.0) < 2.0 else 0.0), 1.0) < 0.5)}
 
 
 func _grips(delta: float) -> void:
@@ -1156,9 +1158,11 @@ func _govern_desktop(delta: float) -> void:
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
 	var look := minf(base * [0.75, 1.0, 1.2][visuals.level], 1.0)
+	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if filter else Viewport.SCREEN_SPACE_AA_DISABLED
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 or filter else Viewport.MSAA_4X
 	if look != _last_look:
 		_last_look = look
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED if base < 1.0 else Viewport.MSAA_4X
 		get_viewport().scaling_3d_scale = look if xr else (look * float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta

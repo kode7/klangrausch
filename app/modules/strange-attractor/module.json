@@ -1,10 +1,10 @@
 {
 	"id": "strange-attractor",
 	"name": "Strange Attractor",
-	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen. Weite Klänge lassen ihn wachsen, vor einem Drop zieht er sich zusammen.",
+	"description": "Die Bahnen von Lorenz und Aizawa gehen ineinander über. Du hältst den Ball zwischen deinen Händen: Auseinander wird er riesig, zusammen klein, und er dreht sich mit ihnen. Schließ beide Fäuste und drück ihn zusammen, dann klingt die Musik wie unter Wasser. Weite Klänge lassen ihn wachsen, vor einem Drop zieht er sich zusammen.",
 	"author": "kode7",
-	"version": "1.3.0",
-	"published": "2026-12-25",
+	"version": "1.4.0",
+	"published": "2026-12-26",
 	"expires": null,
 	"api": 3,
 	"engine": "4.8",

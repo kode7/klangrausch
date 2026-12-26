@@ -3,7 +3,8 @@ extends Visual
 ## between them: apart they draw it out, together they press it small, and it turns with them.
 ## It stays an arm's length beyond the hands, so that it keeps its depth. Let go, it stays
 ## where it is, and one can walk around it. Open sounds let it grow, before a drop it draws
-## together, and when that falls it bursts into the other shape.
+## together, and when that falls it bursts into the other shape. Whoever closes both fists around
+## it and squeezes, squeezes the music too: it sounds as if under water until they let go.
 
 const FAR := 1.5  # metres from the listener to its middle
 const REACH := 1.5  # its radius as the mesh is made
@@ -15,6 +16,8 @@ var _place := Vector3(0, 0, -FAR)
 var _room := 1.0  # the music widens and narrows it on top of the hands
 var _burst := 0.0  # how far drops have pushed it from one shape to the other
 var _turning := Vector3.ZERO  # with the hands, radians per second
+var _gripped := 0.0  # metres between the hands when both had closed, 0 while they are open
+var _squeezed := 0.0
 
 
 ## Half a second of arithmetic.
@@ -38,6 +41,7 @@ func build() -> void:
 		return head + middle.normalized() * FAR) \
 		.only("hands.raised").only(_aims).smooth(0.2).to("_place")
 	link("hands.spin").only("hands.raised").unless_held().back().smooth(0.07).to("_turning")
+	link("hands.apart").then(_squeeze).only(_both_closed).back().smooth(0.13).to("_squeezed")
 
 
 ## Do the hands show a direction at all?
@@ -46,7 +50,33 @@ func _aims() -> float:
 	return smoothstep(0.15, 0.35, Vector2(middle.x, middle.z).length())
 
 
+func _both_closed() -> float:
+	return float(minf(Body.read("left.grip"), Body.read("right.grip")) > 0.6)
+
+
+## How far the hands have come together since they closed, 0 to 1. The last centimetres are
+## taken up by the fists themselves.
+func _squeeze(apart: float) -> float:
+	if _gripped == 0.0:
+		_gripped = apart
+	return smoothstep(_gripped - 0.04, minf(_gripped - 0.1, clampf(_gripped * 0.4, 0.14, 0.3)), apart)
+
+
+## A squeeze is no wish for the menu, which both grips open otherwise.
+func holding(_hand: int) -> bool:
+	return _squeezed > 0.05 and _both_closed() > 0.0
+
+
+func _exit_tree() -> void:
+	Audio.veil = 0.0
+
+
 func step(delta: float) -> void:
+	if _both_closed() == 0.0:
+		_gripped = 0.0
+	if not host.leading(self):
+		_squeezed *= exp(-delta / 0.13)
+	Audio.veil = _squeezed
 	var goal := lerpf(0.78, 1.26, Audio.wide) * (1.0 - 0.24 * Audio.tension) * (1.0 + 0.18 * Audio.drop)
 	goal = minf(goal, 1.28)  # not into the listener's face
 	_room = lerpf(_room, goal, 1.0 - exp(-delta / 0.35))
@@ -77,23 +107,33 @@ func _attractor_mesh() -> ArrayMesh:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
-	var custom := PackedFloat32Array()
+	var other := PackedFloat32Array()
+	var next_a := PackedFloat32Array()
+	var next_b := PackedFloat32Array()
 	for i in n:
+		var p := a[mini(i + 1, n - 1)]
+		var q := b[mini(i + 1, n - 1)]
 		for c in CORNERS:
 			v.append(a[i])
 			uv.append(c)
 			uv2.append(Vector2(float(i) / n, 0))
-			custom.append_array([b[i].x, b[i].y, b[i].z])
+			other.append_array([b[i].x, b[i].y, b[i].z])
+			next_a.append_array([p.x, p.y, p.z])
+			next_b.append_array([q.x, q.y, q.z])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
-	arr[Mesh.ARRAY_CUSTOM0] = custom
+	arr[Mesh.ARRAY_CUSTOM0] = other
+	arr[Mesh.ARRAY_CUSTOM1] = next_a
+	arr[Mesh.ARRAY_CUSTOM2] = next_b
 	arr[Mesh.ARRAY_INDEX] = quad_indices(n)
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
-		Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
 	return m
 
 

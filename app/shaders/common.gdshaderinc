@@ -41,14 +41,17 @@ vec3 display(vec3 c) {
 }
 // Colour as it suits the sound: deep and muted when it is dark, light tints when it is bright.
 // Call it on the finished colour, before display(). In between it changes nothing.
+// `white` is how much white comes in with bright sounds. Glowing things that lie on top of each
+// other add up to white anyway: give them less than the usual 0.17.
 // (New names in this file must not occur in any module: theirs would stop compiling.)
-vec3 attuned(vec3 c) {
+vec3 attuned(vec3 c, float white) {
 	float b = a_bright * 2.0 - 1.0;
 	float grey = dot(c, vec3(0.30, 0.50, 0.20)), top = max(c.r, max(c.g, c.b));
 	vec3 deep = mix(c, grey * vec3(0.62, 0.60, 1.15), 0.45) * 0.52;
-	vec3 light = mix(c, vec3(top) * vec3(1.0, 0.97, 0.94), 0.17) * 1.2;
+	vec3 light = mix(c, vec3(top) * vec3(1.0, 0.97, 0.94), white) * 1.2;
 	return b < 0.0 ? mix(c, deep, -b) : mix(c, light, b);
 }
+vec3 attuned(vec3 c) { return attuned(c, 0.17); }
 vec3 pal(float t) { return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67))); }
 // 1 at x = 0 and gone at 2. Never write it with pow(): of a negative number that is undefined,
 // and on AMD whole shapes vanish.

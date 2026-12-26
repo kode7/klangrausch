@@ -26,7 +26,7 @@ func _init() -> void:
 	draw_shader = "galaxy_stars"
 	params_size = 16 * 33
 	render_scale = 0.9
-	brightness = 4.4
+	brightness = 3.4
 	transform = Transform3D(Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.BACK, 0.16), Vector3(0, -0.75, -3.3))
 
 

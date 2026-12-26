@@ -85,7 +85,8 @@ Diese Werte setzt du in `build()`:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. Unter 1 gibt es keine Kantenglättung, dünne Linien brauchen also 1 |
+| `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. Unter 1 gibt es keine Kantenglättung an Dreiecken, dünne Linien brauchen also 1 |
+| `edges` | `true`: Kanten entstehen erst im Shader, wie bei Kugeln aus Raymarching. Dann glättet ein Filter (SMAA) das fertige Bild. In der Brille bisher aus. Nicht für dünne Linien und Punkte |
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
 | `peaks` | `true`, wenn das Visual selbst sichtbar auf Drops antwortet. Dann wechselt die App nicht kurz davor, sondern erst danach |
 | `whole` | `true`: Die Hände drehen das ganze Visual. Sonst drehen die Shader selbst mit `grab` |
@@ -287,6 +288,7 @@ Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im 
 | `a_bright` | 0 dunkel, 1 hell |
 | `a_groove` | wie sehr Kopf und Hände im Takt mitgehen, 0 bis 1. Darf das Bild reicher machen, nie nötig sein |
 | `attuned(farbe)` | passt die fertige Farbe an `a_bright` an: dunkel und gedämpft oder hell und leicht. Direkt vor `display()` aufrufen |
+| `attuned(farbe, weiß)` | dasselbe mit eigenem Weißanteil bei hellem Klang, sonst 0.17. Was leuchtet und sich überlagert, nimmt weniger, etwa 0.05, sonst wird es weiß |
 
 `a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.
 

@@ -17,6 +17,7 @@ uniform float coil = 0.0;  // and wound up by the swing of it, radians per metre
 uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
 uniform float room = 1.0;  // how wide it is
 uniform vec2 ripple = vec2(0.0);  // the wave of the last snare: how far it has come, how high it is
+uniform float glow = 0.5;  // how loud it has been lately, 0..1: loud passages are the bright ones
 const float even_out = 0.88;  // with less, the patterns flash as they rush by
 const float W = 0.006135923;  // TAU / 1024
 const float R = 2.75;
@@ -53,7 +54,7 @@ vec3 yarn(float k) {
 const int FRET[8] = { 0, 255, 129, 189, 165, 180, 132, 252 };
 float knot(vec2 c) { ivec2 i = ivec2(mod(c, 8.0)); return float((FRET[i.y] >> (7 - i.x)) & 1); }
 // 0 in the darkest stretches, 1 in the brightest.
-float day(float s) { return smoothstep(0.18, 0.82, 0.5 + 0.34 * sin(s * W * 8.0) + 0.16 * sin(s * W * 19.0 + 1.0) + 0.5 * (a_bright - 0.5)); }
+float day(float s) { return smoothstep(0.18, 0.82, 0.5 + 0.16 * sin(s * W * 8.0) + 0.08 * sin(s * W * 19.0 + 1.0) + 0.3 * (a_bright - 0.5) + 0.8 * (glow - 0.5)); }
 
 vec3 zones(float s) {
 	float z = fract(s / 256.0) * 3.0;
@@ -62,9 +63,14 @@ vec3 zones(float s) {
 }
 vec2 centre_at(float z) { return way(travel - z) - course.xy + course.zw * z + steer * 0.6 * (sqrt(z * z + 25.0) - 5.0); }
 
+// What is narrower than about two pixels would only flicker: there its average takes over.
+// `grain`: metres of wall under one pixel, which sees it at a slant.
+float told(float width, float grain) { return smoothstep(1.3, 3.2, width / grain); }
 // The wall: height above its base, glow of the lines, number of the yarn, and how much
-// of the surface is painted at all.
-vec4 wall(vec2 q, float s, float dist, float fine) {
+// of the surface is painted at all. `mixed` is 1 where its yarns can no longer be told apart.
+vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
+	float grain = (dist * dist + R * R) * pixel / R;
+	mixed = 0.0;
 	float round_it = atan(q.x, -q.y), a = round_it + roll + coil * min(dist, 30.0);
 	vec3 w = zones(s);
 	float soft = 0.05 + 0.012 * dist, seen = smoothstep(40.0, 14.0, dist);
@@ -84,9 +90,13 @@ vec4 wall(vec2 q, float s, float dist, float fine) {
 		float d = r * (1.0 + (big ? 0.13 : 0.2) * cos(th * (big ? 8.0 : 5.0)) * smoothstep(0.03, 0.2, r));
 		float b = d * 15.0 - clock * 0.22;
 		float line = abs(fract(b) - 0.5) * 2.0;
-		o.x += w.x * (0.40 * smoothstep(0.52, 0.0, d) + 0.055 * (1.0 - line) * seen + 0.10 * exp(-r * r * 160.0));
-		o.y += w.x * (smoothstep(1.0 - 2.2 * soft, 1.0, line) * seen + 0.7 * exp(-r * r * 220.0));
-		if (w.x == most) o.z = floor(b) + floor(own * 8.0);
+		float clear = told(big ? 0.133 : 0.076, grain);
+		o.x += w.x * (0.40 * smoothstep(0.52, 0.0, d) + 0.055 * (1.0 - line) * seen * clear + 0.10 * exp(-r * r * 160.0));
+		o.y += w.x * (smoothstep(1.0 - 2.2 * soft, 1.0, line) * seen * clear + 0.7 * exp(-r * r * 220.0));
+		if (w.x == most) {
+			o.z = floor(b) + floor(own * 8.0);
+			mixed = 1.0 - clear;
+		}
 	}
 	if (w.y > 0.01) {
 		vec2 u = vec2(a / TAU * 12.0, s * 0.75);
@@ -99,17 +109,25 @@ vec4 wall(vec2 q, float s, float dist, float fine) {
 			d = eye_of ? d : 1.0 - d;
 			float b = d * 12.0 - (eye_of ? clock * 0.25 : 0.0);
 			float line = abs(fract(b) - 0.5) * 2.0;
-			o.x += w.y * ((eye_of ? 0.36 : 0.12) * (1.0 - d * 1.6) + 0.045 * (1.0 - line) * seen);
-			o.y += w.y * (smoothstep(1.0 - 2.4 * soft, 1.0, line) * seen + 0.8 * smoothstep(0.07, 0.02, d));
-			if (w.y == most) o.z = floor(b) + own + (eye_of ? 0.0 : 3.0);
+			float clear = told(0.11, grain);
+			o.x += w.y * ((eye_of ? 0.36 : 0.12) * (1.0 - d * 1.6) + 0.045 * (1.0 - line) * seen * clear);
+			o.y += w.y * (smoothstep(1.0 - 2.4 * soft, 1.0, line) * seen * clear + 0.8 * smoothstep(0.07, 0.02, d));
+			if (w.y == most) {
+				o.z = floor(b) + own + (eye_of ? 0.0 : 3.0);
+				mixed = 1.0 - clear;
+			}
 		} else {
 			// Frets run one way in one row and mirrored in the next.
 			vec2 c = vec2(row < 1.5 ? f.x + 0.5 : 0.5 - f.x, row < 1.5 ? f.y + 0.5 : 0.5 - f.y) * 8.0 - 0.5;
 			vec2 i = floor(c), k = smoothstep(0.5 - soft * 1.6, 0.5 + soft * 1.6, c - i);
 			float v = mix(mix(knot(i), knot(i + vec2(1, 0)), k.x), mix(knot(i + vec2(0, 1)), knot(i + vec2(1, 1)), k.x), k.y);
-			o.x += w.y * 0.26 * v;
-			o.y += w.y * (1.0 - smoothstep(0.0, 0.5, abs(v - 0.5))) * 0.9 * seen;
-			if (w.y == most) o.z = v > 0.5 ? row * 2.0 + mod(floor(u.y / 3.0), 3.0) : 6.0 + row;
+			float clear = told(0.167, grain);
+			o.x += w.y * 0.26 * mix(0.5, v, clear);
+			o.y += w.y * (1.0 - smoothstep(0.0, 0.5, abs(v - 0.5))) * 0.9 * seen * clear;
+			if (w.y == most) {
+				o.z = v > 0.5 ? row * 2.0 + mod(floor(u.y / 3.0), 3.0) : 6.0 + row;
+				mixed = 1.0 - clear;
+			}
 		}
 	}
 	if (w.z > 0.01) {
@@ -127,11 +145,14 @@ vec4 wall(vec2 q, float s, float dist, float fine) {
 		float thick = smoothstep(0.10 + soft * 0.3, 0.075 - soft * 0.1, d);
 		float thin = smoothstep(0.022 + soft * 0.2, 0.0, abs(d - 0.17)) + smoothstep(0.022 + soft * 0.2, 0.0, abs(d - 0.25));
 		float dots = smoothstep(0.05, 0.02, abs(min(d1, d2) - 0.12)) * step(min(d1, d2), 0.3);
-		o.x += w.z * (0.24 * thick + 0.07 * thin * seen + 0.05 * dots);
-		o.y += w.z * (smoothstep(0.03 + soft * 0.3, 0.0, abs(d - 0.088)) + thin * 0.55 + dots * 0.5) * seen;
+		float clear = told(0.30, grain);
+		thin *= told(0.06, grain);
+		o.x += w.z * (0.24 * mix(0.3, thick, clear) + 0.07 * thin * seen + 0.05 * dots * clear);
+		o.y += w.z * (smoothstep(0.03 + soft * 0.3, 0.0, abs(d - 0.088)) * clear + thin * 0.55 + dots * 0.5 * clear) * seen;
 		if (w.z == most) {
 			o.z = thick > 0.5 ? floor(u.y / 16.0) + 1.0 : (d1 < d2 ? 6.0 : 0.0);
-			o.w = thick > 0.5 ? 1.0 : 0.35;
+			o.w = mix(0.55, thick > 0.5 ? 1.0 : 0.35, clear);
+			mixed = 1.0 - clear;
 		}
 	}
 	float song = textureLod(history, vec2(abs(round_it) / PI * 0.86 + 0.02, clamp(dist / 48.0, 0.0, 0.98)), 0.0).r;
@@ -141,30 +162,32 @@ vec4 wall(vec2 q, float s, float dist, float fine) {
 	o.y *= (0.35 + 0.9 * spec_calm(abs(round_it) / PI * 0.8)) * smoothstep(44.0, 15.0, dist);
 	return o;
 }
-float gap(vec3 p, float fine) {
+float gap(vec3 p, float pixel) {
 	vec2 q = p.xy - centre_at(p.z);
-	return (R - wall(q, travel - p.z, abs(p.z), fine).x) * room - length(q);
+	float mixed;
+	return (R - wall(q, travel - p.z, abs(p.z), pixel, mixed).x) * room - length(q);
 }
 void fragment() {
 	if (gone(WHERE)) discard;
 	vec3 rd = normalize(at - eye);
-	float t = 0.9, px = 0.0011, d = 0.0;
+	float t = 0.9, px = 0.0011, d = 0.0, pixel = 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 	for (float i = 0.0; i < steps * fineness(); i++) {
-		d = gap(eye + rd * t, smoothstep(16.0, 5.0, t));
+		d = gap(eye + rd * t, pixel);
 		if (d < px * t || t > 62.0) break;
 		t += d * 0.58 + 0.0015 * t;
 	}
 	vec3 p = eye + rd * t;
-	float fine = smoothstep(16.0, 5.0, t), e = max(0.010, 0.0030 * t);
+	float e = max(0.010, 0.0030 * t), mixed;
 	vec2 q = p.xy - centre_at(p.z);
 	float s = travel - p.z;
-	vec4 w = wall(q, s, abs(p.z), fine);
+	vec4 w = wall(q, s, abs(p.z), pixel, mixed);
 	float light = day(s);
-	vec3 n = normalize(vec3(gap(p + vec3(e, 0, 0), fine), gap(p + vec3(0, e, 0), fine), gap(p + vec3(0, 0, e), fine)) - gap(p, fine));
+	vec3 n = normalize(vec3(gap(p + vec3(e, 0, 0), pixel), gap(p + vec3(0, e, 0), pixel), gap(p + vec3(0, 0, e), pixel)) - gap(p, pixel));
 	float face = clamp(-dot(n, rd), 0.0, 1.0);
 
 	float tone = s * W * 6.0 / TAU + clock * 0.013;
-	vec3 paint = mix(yarn(w.z + floor(s / 64.0) * 3.0), hue(tone + 0.1), smoothstep(12.0, 30.0, t));
+	vec3 paint = mix(yarn(w.z + floor(s / 64.0) * 3.0), mix(vec3(0.65, 0.46, 0.45), hue(tone + 0.1), 0.5), mixed);
+	paint = mix(paint, hue(tone + 0.1), smoothstep(12.0, 30.0, t));
 	paint = mix(paint * paint * vec3(0.5, 0.4, 1.0), paint, light);  // night colours are deep
 	vec3 key = mix(hue(tone), paint, 0.85), other = hue(tone + 0.42);
 	// A lamp flies a few metres ahead (and one behind), so the relief casts form.
@@ -217,6 +240,6 @@ void fragment() {
 		float size = (0.007 + 0.0012 * ts) * (1.0 + 0.5 * a_hat);
 		c += mix(other, vec3(1.0), 0.5) * exp(-dot(f, f) / (size * size)) * 0.9 * smoothstep(34.0, 14.0, ts) * smoothstep(rare, rare + 0.06, hs);
 	}
-	c = attuned(c);
+	c = attuned(c * mix(0.7, 1.12, glow));
 	ALBEDO = display(c / (1.0 + c * 0.38) * 0.95 * share_of(WHERE, glowing(c)));
 }

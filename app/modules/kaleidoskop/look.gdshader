@@ -3,7 +3,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/common.gdshaderinc"
 // Mirrors folded in 3D. The pattern is a relief: each eye looks along its own ray until it
 // meets the surface, whose bright lines stand out as ridges metres in front of the dark.
-const float NEAR = 2.4, FAR = 6.4;
+const float NEAR = 2.4, FAR = 4.8;
 uniform float outer = 0.0;  // how far the left hand has turned the mirrors, in radians
 uniform float inner = 0.0;  // and the right one
 varying vec3 at;
@@ -46,9 +46,9 @@ void fragment() {
 	if (a_quality > 1.5) {
 		float b = dot(eye, ray), c = dot(eye, eye);
 		// Even steps in 1/r: that is even steps across the pattern, so no thin ridge is jumped.
-		float before = 0.0, t = 0.0;
-		for (float i = 0.0; i <= 28.0; i++) {
-			float shell = 1.0 / mix(1.0 / NEAR, 1.0 / FAR, i / 28.0);
+		float before = 0.0, t = 0.0, steps = floor(40.0 * fineness());
+		for (float i = 0.0; i <= steps; i++) {
+			float shell = 1.0 / mix(1.0 / NEAR, 1.0 / FAR, i / steps);
 			before = t;
 			t = -b + sqrt(max(b * b - c + shell * shell, 0.0));
 			vec3 p = eye + ray * t;

@@ -1,0 +1,163 @@
+extends SceneTree
+## What single visuals do with the music and the hands, without a window; see tools/visualtest.sh.
+## `Audio` is not there yet when this script is translated, so nothing here is named that needs it.
+
+const DT := 1.0 / 60.0
+
+var bad := 0
+var host: Node3D
+var audio: Node
+
+
+func expect(what: String, good: bool, seen: Variant = null) -> void:
+	print("VISUALTEST %s: %s%s" % ["ok" if good else "FEHLER", what, "" if seen == null else " (" + str(seen) + ")"])
+	bad += int(not good)
+
+
+func made(id: String) -> Node3D:
+	var v: Node3D = load("res://modules/%s/main.gd" % id).new()
+	v.host = host
+	v.rich = true
+	host._now = v
+	root.add_child(v)
+	v.build()
+	return v
+
+
+## Runs it for so many seconds; `each` is called before every step with the time.
+func play(v: Node3D, seconds: float, each := Callable()) -> void:
+	for n in ceili(seconds / DT):
+		if each.is_valid():
+			each.call(n * DT)
+		for l in v.links:
+			l.follow(DT)
+		v.step(DT)
+
+
+func uniform(v: Node3D, name: String) -> float:
+	return v.mats[0].get_shader_parameter(name)
+
+
+func _init() -> void:
+	go.call_deferred()
+
+
+func go() -> void:
+	audio = root.get_node("Audio")
+	audio.set_process(false)
+	host = load("res://scripts/visuals.gd").new()
+	mirrors()
+	pace()
+	light()
+	squeeze()
+	outlines()
+	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
+	host.free()
+	quit(int(bad > 0))
+
+
+## Whoever gets sick easily flies slowly, and no beat pushes.
+func pace() -> void:
+	var v := made("tunnel")
+	audio.energy = 0.7
+	var slowest := INF
+	var fastest := 0.0
+	for gentle: bool in [false, true]:
+		v.gentle = gentle
+		play(v, 8.0)
+		slowest = INF
+		fastest = 0.0
+		for n in 120:
+			audio.surge = 0.35 + 2.65 * exp(-4.0 * fposmod(n * DT * 2.0, 1.0))
+			var from: float = v._travel
+			play(v, DT)
+			var by := fposmod(v._travel - from, 1024.0) / DT
+			slowest = minf(slowest, by)
+			fastest = maxf(fastest, by)
+		expect("Tunnel: %s" % ("ruhige Fahrt ist langsam und gleichmäßig" if gentle else "sonst schiebt der Takt"),
+			(fastest < 2.0 and fastest - slowest < 0.05) if gentle else fastest > slowest * 1.8, "%.2f bis %.2f m/s" % [slowest, fastest])
+	v.gentle = false
+	audio.surge = 1.0
+	v.free()
+
+
+## Loud passages are the bright ones, and it takes a while from one to the other.
+func light() -> void:
+	var v := made("tunnel")
+	audio.energy = 0.68
+	play(v, 10.0)
+	var loud := uniform(v, "glow")
+	audio.energy = 0.42
+	var before := loud
+	var steepest := 0.0
+	play(v, 10.0, func(_t: float) -> void:
+		steepest = maxf(steepest, absf(uniform(v, "glow") - before) / DT)
+		before = uniform(v, "glow"))
+	expect("Tunnel: laut ist hell, die Pause dunkel", loud > 0.8 and uniform(v, "glow") < 0.3, "%.2f und %.2f" % [loud, uniform(v, "glow")])
+	audio.tension = 1.0
+	play(v, 6.0)
+	expect("Tunnel: vor dem Drop am dunkelsten", uniform(v, "glow") < 0.1, uniform(v, "glow"))
+	audio.tension = 0.0
+	audio.energy = 0.0
+	v.free()
+
+
+## Two fists that come together press the music down, one alone does not.
+func squeeze() -> void:
+	var v := made("strange-attractor")
+	var hold := func(apart: float, left: float, right: float, seconds: float) -> void:
+		play(v, seconds, func(_t: float) -> void:
+			var hands: Array[Dictionary] = []
+			for i in 2:
+				hands.append({"at": Vector3(apart * (i - 0.5), 1.4, -0.4), "basis": Basis.IDENTITY, "trigger": 0.0, "grip": [left, right][i]})
+			Body.feed({"at": Vector3(0, 1.6, 0), "basis": Basis.IDENTITY}, hands, Vector3(0, 1.6, 0), DT))
+	hold.call(0.6, 0.0, 0.0, 0.5)
+	hold.call(0.15, 0.0, 1.0, 1.0)
+	expect("Attractor: eine Faust allein dämpft nichts", audio.veil == 0.0, audio.veil)
+	hold.call(0.6, 0.0, 0.0, 0.5)
+	hold.call(0.6, 1.0, 1.0, 0.7)
+	expect("Attractor: zwei Fäuste, die stillhalten, auch nicht", audio.veil < 0.01 and not v.holding(0), audio.veil)
+	hold.call(0.2, 1.0, 1.0, 1.0)
+	expect("Attractor: zusammengedrückt klingt es wie unter Wasser", audio.veil > 0.95 and v.holding(0), audio.veil)
+	hold.call(0.2, 1.0, 0.0, 0.4)
+	expect("Attractor: losgelassen nach 0,4 s wieder offen", audio.veil < 0.08, audio.veil)
+	hold.call(0.6, 1.0, 1.0, 0.5)
+	hold.call(0.2, 1.0, 1.0, 1.0)
+	host._now = null  # another visual takes over
+	hold.call(0.2, 1.0, 1.0, 0.1)
+	v.free()
+	expect("Attractor: der Wechsel macht die Musik wieder frei", audio.veil == 0.0, audio.veil)
+
+
+## Only what draws its outlines in the shader asks for the filter over the picture.
+func outlines() -> void:
+	host._warm = host._warm_goal
+	var wanted := {"metaballs": true, "kaleidoskop": true, "fraktal": true, "strange-attractor": false, "tunnel": false}
+	for id: String in wanted:
+		var v := made(id)
+		expect("Kantenglättung: %s" % id, host.edges() == wanted[id], host.edges())
+		v.free()
+	host._now = null
+
+
+## They close in soon, and come and go where the music turns a page.
+func mirrors() -> void:
+	var v := made("fraktal")
+	play(v, 3.5)
+	expect("Fraktal: erst die Kugel allein", uniform(v, "mirror") == 0.0)
+	play(v, 8.5)
+	expect("Fraktal: Spiegel nach 12 s da", uniform(v, "mirror") == 1.0, uniform(v, "mirror"))
+	audio.part += 1
+	play(v, 1.0)
+	expect("Fraktal: ein Abschnitt gleich danach schickt sie nicht fort", uniform(v, "mirror") == 1.0)
+	play(v, 18.0)
+	audio.part += 1
+	play(v, 11.0)
+	expect("Fraktal: der nächste Abschnitt schon", uniform(v, "mirror") == 0.0, uniform(v, "mirror"))
+	play(v, 2.0)
+	audio.part += 1
+	play(v, 8.0)
+	expect("Fraktal: und der übernächste holt sie zurück", uniform(v, "mirror") == 1.0, uniform(v, "mirror"))
+	play(v, 70.0)
+	expect("Fraktal: ohne Abschnitte gehen sie von allein", uniform(v, "mirror") == 0.0, uniform(v, "mirror"))
+	v.free()

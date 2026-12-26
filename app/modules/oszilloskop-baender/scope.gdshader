@@ -30,5 +30,6 @@ void vertex() {
 }
 void fragment() {
 	float k = floor(g.y * N) / N;
-	ALBEDO = display(pal(k * 0.7 + g.x * 0.5 + a_phase * 0.04) * (0.14 + 0.66 * e) * share_of(WHERE, 0.5));
+	// Whole turns of the colours along the ribbon, or its two ends would not match.
+	ALBEDO = display(pal(k * 0.7 + g.x * 1.0 + a_phase * 0.04) * (0.14 + 0.66 * e) * share_of(WHERE, 0.5));
 }
