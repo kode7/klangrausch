@@ -20,6 +20,7 @@ var next: NetPlayer  # loads, or is just coming in
 var asked := false  # something else is wanted than what is heard: a skip, a jump, or what broke off
 var place := 0.0  # where in it
 var refused := {}  # what cannot be had
+var held := false  # what is wanted loads, but is not to be heard yet
 
 var _long := 0.0
 var _same := false
@@ -138,7 +139,7 @@ func _process(delta: float) -> void:
 			_patience = AGAIN
 			soon.emit()
 	elif asked:
-		if next.ready_to_start() or not net.is_open():
+		if not held and (next.ready_to_start() or not net.is_open()):
 			_switch(HOP if _same else QUICK, net.stream_paused)
 	elif _meet:
 		if next.fader >= 0.5:

@@ -587,7 +587,6 @@ func _test_menu() -> void:
 
 ## The opening as at a real start: once to its end, once skipped with a key.
 func _test_opening() -> void:
-	Audio.opening_over.connect(Audio.play_index.bind(0))
 	for skipped: bool in [false, true]:
 		_open()
 		var began := Time.get_ticks_msec()

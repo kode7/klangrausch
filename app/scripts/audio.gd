@@ -260,9 +260,10 @@ func _make_way(seconds: float) -> void:
 		_going.tween_callback(player.stop)
 
 
-## The opening's own sound.
+## The opening's own sound. What is chosen meanwhile loads, and is heard when the opening is over.
 func play_opening(stream: AudioStream) -> void:
 	_opening = true
+	deck.held = true
 	source = Source.LOCAL
 	current = -1
 	_own = -1
@@ -430,6 +431,7 @@ func _after(step: int) -> int:
 func end_opening() -> void:
 	if _opening:
 		_opening = false
+		deck.held = false
 		player.stop()
 		opening_over.emit()
 

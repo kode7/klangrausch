@@ -196,7 +196,6 @@ func _ready() -> void:
 	elif not brought.is_empty():
 		_go_on(brought)
 	elif opening:
-		Audio.opening_over.connect(_first_music, CONNECT_ONE_SHOT)
 		_open(warned)
 	elif shots.is_empty():
 		_first_music()
@@ -376,7 +375,10 @@ func _first_music() -> void:
 	if station >= 0 and Radio.available():
 		_pick({"radio": station})
 	elif not Audius.available() or not await _play_asked(true):
-		Audio.play_index(0)
+		if Audio.deck.held:
+			await Audio.opening_over
+		if not _has_music():
+			Audio.play_index(0)
 
 
 func _note_genre() -> void:
@@ -437,6 +439,7 @@ func _open(there := false) -> void:
 	_intro.visible = true
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
 	_intro.begin(true)
+	_first_music()
 
 
 func _put_menu_away() -> void:
