@@ -13,6 +13,7 @@ const WAVE := 128
 const PHRASE := 32  # beats; dance music builds everything from blocks of that length
 const MIN_HZ := 35.0
 const MAX_HZ := 14000.0
+const LAG := 0.03  # seconds until a stroke shows in the spectrum
 const EXTENSIONS := ["mp3", "ogg", "wav"]
 
 var source := Source.LOCAL
@@ -46,6 +47,7 @@ var bright := 0.5  # dark .. bright
 var surge := 1.0  # speed factor: races on the beat, rests before the next; averages 1
 var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
+var latency := 0.0  # seconds from the mixer to the ear, as far as the system knows
 var part := 0  # counts the sections of the track: goes up where the music turns a page
 var own: Array[String] = []  # files the listener has chosen
 # What is heard. It is measured before that, so the visuals dance on when it is quiet or silent.
@@ -64,6 +66,11 @@ var history: ImageTexture
 
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _capture: AudioEffectCapture
+var _asked := INF  # seconds since the system was asked for the latency
+var _recent := PackedVector2Array()  # samples that were mixed last
+var _unread := PackedVector2Array()  # of a file, still to be written down
+var _spectra: Array[Array] = []  # when, and the bands: those that are not heard yet
+var _now := 0.0
 var _low_slow := 0.0
 var _rise_avg := 0.02
 var _cooldown := 0.0
@@ -274,6 +281,7 @@ func _begin(at := 0.0) -> void:
 	clock.reset()
 	clock.time = at
 	_fed = at
+	_unread.clear()
 	_seen = at
 	_judged = 0.0
 	_page = NAN
@@ -291,11 +299,22 @@ static func sane(v: float, instead: float, what: String) -> float:
 	return instead
 
 
+## Seconds of the track that reach the ear just now. The mixer works in blocks and ahead of time.
+func _heard() -> float:
+	return (net.position() if net.is_open() else _fed) + AudioServer.get_time_since_last_mix() - latency
+
+
 func _process(delta: float) -> void:
+	_asked += delta
+	if _asked > 1.0:  # not every time, some systems take long to answer
+		_asked = 0.0
+		latency = clampf(sane(AudioServer.get_output_latency(), 0.0, "latency"), 0.0, 0.5)
 	var target := PackedFloat32Array()
 	target.resize(BANDS)
 	match source:
-		Source.LOCAL: _read_local(target)
+		Source.LOCAL:
+			_read_local(target)
+			target = _when_heard(target, delta)
 		Source.SYNTH: _read_synth(target, delta)
 	energy = sane(energy, 0.0, "energy")
 	calm = sane(calm, 0.0, "calm")
@@ -353,7 +372,7 @@ func _count(delta: float) -> void:
 		if not sounding():
 			clock.reset()
 		clock.lead = offset
-		var heard := net.position() if net.is_open() else _fed
+		var heard := _heard()
 		if sounding():
 			score.work(heard, AudioServer.get_mix_rate(), net.ahead())
 			clock.advance(delta, heard, score)
@@ -548,21 +567,44 @@ func _publish(delta: float) -> void:
 
 
 func _read_local(target: PackedFloat32Array) -> void:
-	var available := _capture.get_frames_available()
 	if not sounding():
 		wave.fill(0.0)
+		_recent.clear()
 		_capture.clear_buffer()
 		return
 	_read_bands(target, _spectrum)
-	if available >= 1024:
-		var frames := _capture.get_buffer(available)
-		if not net.is_open():
-			score.feed(frames)
-			_fed += frames.size() / AudioServer.get_mix_rate()
-		var start := frames.size() - 1024
-		for i in WAVE:
-			var f := frames[start + i * 8]
-			wave[i] = clampf((f.x + f.y) * 0.75, -1.0, 1.0)
+	var frames := _capture.get_buffer(_capture.get_frames_available())
+	_recent.append_array(frames)
+	if not net.is_open():
+		_fed += frames.size() / AudioServer.get_mix_rate()
+		_unread.append_array(frames)
+		if _unread.size() >= 1024:
+			score.feed(_unread)
+			_unread = PackedVector2Array()
+	_read_wave()
+
+
+## The last 1024 samples that were heard. In between two blocks of the mixer they move on with the time.
+func _read_wave() -> void:
+	var late := int(maxf(latency - offset - AudioServer.get_time_since_last_mix(), 0.0) * AudioServer.get_mix_rate())
+	var from := _recent.size() - late - 1024
+	if from < 0:
+		return
+	for i in WAVE:
+		var f := _recent[from + i * 8]
+		wave[i] = clampf((f.x + f.y) * 0.75, -1.0, 1.0)
+	if from > 48000:
+		_recent = _recent.slice(from)
+
+
+## Keeps the bands back until their sound is heard, or as long as the listener wants. They cannot come
+## earlier than they are.
+func _when_heard(target: PackedFloat32Array, delta: float) -> PackedFloat32Array:
+	_now += delta
+	_spectra.append([_now, target])
+	while _spectra.size() > 1 and _spectra[1][0] <= _now - maxf(latency - offset - LAG, 0.0):
+		_spectra.pop_front()
+	return _spectra[0][1]
 
 
 func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerInstance) -> void:

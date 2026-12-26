@@ -220,11 +220,40 @@ func _place(places: PackedVector2Array, wall: float) -> float:
 	return mean.y + (wall - mean.x) * up / along
 
 
+## The picture waits until the sound is heard, and longer if the listener wants it later.
+func _shift() -> void:
+	audio.latency = 0.1
+	var shown := []
+	for late: float in [0.0, 0.2, -0.3]:
+		audio.offset = -late
+		audio._spectra.clear()
+		var i := 0
+		while audio._when_heard(PackedFloat32Array([i]), 0.01)[0] < 100.0:
+			i += 1
+		shown.append((i - 100) * 10)
+	expect("Bänder bei Versatz 0, 200 und -300 ms: %s ms später" % [shown], absi(shown[0] - 70) < 15 and absi(shown[1] - 270) < 15 and shown[2] == 0)
+	var rate := AudioServer.get_mix_rate()
+	audio._recent.resize(int(rate))
+	for i in audio._recent.size():
+		audio._recent[i] = Vector2.ONE * i / rate / 1.5  # the wave is then the time itself
+	audio.offset = -0.2
+	audio._read_wave()
+	var due: float = 1.0 - 0.3 + AudioServer.get_time_since_last_mix()
+	expect("Wellenform endet bei %.3f s statt %.3f s" % [audio.wave[127], due], absf(audio.wave[127] - due) < 0.003)
+	audio._recent.clear()
+	audio._spectra.clear()
+
+
 ## Plays it, and notes when each value jumps.
 func _heard(from_net: bool) -> void:
 	audio = root.get_node("Audio")
 	Engine.max_fps = 90
 	await process_frame
+	_shift()
+	# The driver used here reports no latency, so say there was one. And the listener wants it even later.
+	audio._asked = -INF
+	audio.latency = 0.1
+	audio.offset = -0.05
 	var path := OS.get_environment("SITE") + "/piece.wav" if from_net else OS.get_environment("PIECE")
 	var t0 := Time.get_ticks_msec()
 	if from_net:
@@ -244,10 +273,11 @@ func _heard(from_net: bool) -> void:
 		await process_frame
 		slowest = maxf(slowest, (Time.get_ticks_usec() - last) / 1000.0)
 		last = Time.get_ticks_usec()
-		var now: float = audio.net.position() if from_net else audio._fed
-		if now > 0.0 and began < 0.0:
+		var mixed: float = audio.net.position() if from_net else audio._fed
+		if mixed > 0.0 and began < 0.0:
 			began = (Time.get_ticks_msec() - t0) / 1000.0
 		var wall := (Time.get_ticks_usec() - t0 * 1000) / 1e6
+		var now := mixed + AudioServer.get_time_since_last_mix() - 0.15
 		if now > 0.0:
 			places.append(Vector2(wall, now))
 		var values := [audio.kick, audio.snare, audio.hat]
@@ -270,8 +300,8 @@ func _heard(from_net: bool) -> void:
 	for k in 3:
 		if from_net:
 			_compare(kinds[k][0], kinds[k][1].filter(func(t: float) -> bool: return t > 0.3 and t < LONG - 2.0), got[k], 0.035)
-		elif k == 0:  # nobody looks ahead: seen when it is there
-			_compare(kinds[k][0], kinds[k][1].filter(func(t: float) -> bool: return t > 1.0 and t < LONG - 2.0), got[k], 0.09)
+		elif k == 0:  # nobody looks ahead: seen when it is there, and this driver mixes 93 ms at once
+			_compare(kinds[k][0], kinds[k][1].filter(func(t: float) -> bool: return t > 1.0 and t < LONG - 2.0), got[k], 0.13)
 	var a: Dictionary = said[7.0]
 	var b: Dictionary = said[12.0]
 	var c: Dictionary = said[23.0]
