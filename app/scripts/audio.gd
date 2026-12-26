@@ -10,8 +10,10 @@ signal opening_over  # time for the first music
 enum Source { LOCAL, SYNTH }
 const BANDS := 64
 const WAVE := 128
+const PHRASE := 32  # beats; dance music builds everything from blocks of that length
 const MIN_HZ := 35.0
 const MAX_HZ := 14000.0
+const LAG := 0.03  # seconds until a stroke shows in the spectrum
 const EXTENSIONS := ["mp3", "ogg", "wav"]
 const MORE := ["flac", "m4a", "aac", "opus", "oga"]  # with ffmpeg
 const SKIP := 0.3  # seconds in which a file makes way for something else
@@ -52,6 +54,7 @@ var bright := 0.5  # dark .. bright
 var surge := 1.0  # speed factor: races on the beat, rests before the next; averages 1
 var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
+var latency := 0.0  # seconds from the mixer to the ear, as far as the system knows
 var part := 0  # counts the sections of the track: goes up where the music turns a page
 var own: Array[String] = []  # files the listener has chosen
 # What is heard. It is measured before that, so the visuals dance on when it is quiet or silent.
@@ -81,6 +84,11 @@ var history: ImageTexture
 
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _capture: AudioEffectCapture
+var _asked := INF  # seconds since the system was asked for the latency
+var _recent := PackedVector2Array()  # samples that were mixed last
+var _unread := PackedVector2Array()  # of a file, still to be written down
+var _spectra: Array[Array] = []  # when, and the bands: those that are not heard yet
+var _now := 0.0
 var _low_slow := 0.0
 var _rise_avg := 0.02
 var _cooldown := 0.0
@@ -96,6 +104,9 @@ var _seen := 0.0  # strokes up to here have been shown
 var _pad_goal := 0.0
 var _usual := Vector3(0.5, 0.5, -20.0)  # width, brightness and loudness of this track so far
 var _judged := 0.0  # seconds it was listened to for that
+var _page := NAN  # the beat that phrases are counted from
+var _phrases := 0  # since then
+var _turned := 0.0  # seconds since `part` went up
 var _groups := [[0, 7, 0.05, 0.0, 0.02, 0.0], [30, 46, 0.03, 0.0, 0.02, 0.0], [54, 64, 0.02, 0.0, 0.02, 0.0]]  # bands, least rise, slow, usual rise, rest
 
 
@@ -404,7 +415,9 @@ func _begin(at: float, with: NetPlayer = null, same := false) -> void:
 	clock.position = beats
 	clock.time = at
 	_fed = at
+	_unread.clear()
 	_seen = at
+	_page = NAN
 	if not same:
 		_judged = 0.0
 
@@ -437,12 +450,23 @@ static func sane(v: float, instead: float, what: String) -> float:
 	return instead
 
 
+## Seconds of the track that reach the ear just now. The mixer works in blocks and ahead of time.
+func _heard() -> float:
+	return (net.position() if net.is_open() else _fed) + AudioServer.get_time_since_last_mix() - latency
+
+
 func _process(delta: float) -> void:
 	_tend(delta)
+	_asked += delta
+	if _asked > 1.0:  # not every time, some systems take long to answer
+		_asked = 0.0
+		latency = clampf(sane(AudioServer.get_output_latency(), 0.0, "latency"), 0.0, 0.5)
 	var target := PackedFloat32Array()
 	target.resize(BANDS)
 	match source:
-		Source.LOCAL: _read_local(target)
+		Source.LOCAL:
+			_read_local(target)
+			target = _when_heard(target, delta)
 		Source.SYNTH: _read_synth(target, delta)
 	energy = sane(energy, 0.0, "energy")
 	calm = sane(calm, 0.0, "calm")
@@ -474,6 +498,8 @@ func _process(delta: float) -> void:
 	_cooldown -= delta
 	_count(delta)
 	_look_ahead(delta, target)
+	_turn_pages(delta)
+	beat *= exp(-delta * 4.5)
 	var due := rise > maxf(0.05, _rise_avg * 1.6)
 	if clock.confidence > 0.35:  # counting along beats waiting for the kick
 		due = floori(clock.position) != _ticks
@@ -484,7 +510,6 @@ func _process(delta: float) -> void:
 		_cooldown = 0.26
 	_low_slow = lerpf(_low_slow, low, 1.0 - exp(-delta * 10.0))
 	_rise_avg = lerpf(_rise_avg, rise, 1.0 - exp(-delta * 1.5))
-	beat *= exp(-delta * 4.5)
 	# Integrated speed: louder music runs faster without ever jumping.
 	phase = fmod(phase + delta * (0.25 + energy * 1.6) * surge, 3600.0)
 	_publish(delta)
@@ -499,7 +524,7 @@ func _count(delta: float) -> void:
 		if not sounding():
 			clock.reset()
 		clock.lead = offset
-		var heard := net.position() if net.is_open() else _fed
+		var heard := _heard()
 		if sounding():
 			score.work(heard, AudioServer.get_mix_rate(), net.ahead())
 			clock.advance(delta, heard, score)
@@ -556,15 +581,61 @@ func _look_ahead(delta: float, target: PackedFloat32Array) -> void:
 	bright = sane(lerpf(bright, clampf(mood.y, 0.0, 1.0), 1.0 - exp(-delta / 2.4)), 0.5, "bright")
 
 
+## Beats until the next section begins: where a phrase ends, or at the drop if one is due by then.
+## INF without a steady beat.
+func phrase() -> float:
+	if clock.confidence <= 0.35 or is_nan(_page):
+		return INF
+	var rest := PHRASE - fposmod(clock.position - _page, PHRASE)
+	var fall := _till_drop()
+	return fall if fall < rest + 8.0 else rest
+
+
+func _till_drop() -> float:
+	return score.coming(Score.DROP, clock.time + offset) / clock.period
+
+
+## Counts phrases from the last drop on, and until there is one from the beginning of the track.
+func _turn_pages(delta: float) -> void:
+	_turned += delta
+	if clock.confidence <= 0.35:
+		return
+	if is_nan(_page):
+		_page = roundf(clock.position - clock.time / clock.period)
+		_phrases = floori((clock.position - _page) / PHRASE)
+	var n := floori((clock.position - _page) / PHRASE)
+	if n > _phrases:
+		_phrases = n
+		if _turned > 4.0:
+			_turn()
+
+
+func _turn() -> void:
+	if _till_drop() >= 8.0:  # or else the drop turns the page
+		part += 1
+		_turned = 0.0
+
+
 func _strike(what: int, hard: float) -> void:
+	# The bass between two beats is easily taken for a drum, and a soft drum on the beat for bass.
+	var on := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period < 0.06
+	if what in [Score.KICK, Score.THUMP] and not score.is_deep(clock.time + offset - 4.0, clock.time + offset + 0.5):
+		hard *= 0.35  # somebody speaks
 	match what:
-		Score.KICK:
-			# The bass between two beats is easily taken for a drum.
-			var beside := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period
-			kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or beside < 0.06 else 0.5))
+		Score.KICK: kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or on else 0.5))
+		Score.THUMP: kick = maxf(kick, hard if clock.confidence >= 0.5 and on else 0.0)
 		Score.SNARE: snare = maxf(snare, hard)
 		Score.HAT: hat = maxf(hat, hard)
-		Score.DROP: drop = maxf(drop, hard)
+		Score.PAD:  # mostly it begins with a phrase, which counts already
+			var rest := phrase()
+			if hard > 0.3 and _turned > 8.0 and (rest == INF or rest > 8.0 and rest < PHRASE - 8.0):
+				_turn()
+		Score.DROP:
+			drop = maxf(drop, hard)
+			_page = roundf(clock.position)
+			_phrases = 0
+			part += 1
+			_turned = 0.0
 
 
 ## Nothing is known ahead: a stroke is then a sudden rise in its own bands, seen when it is there.
@@ -585,6 +656,7 @@ func _strike_live(delta: float, target: PackedFloat32Array) -> void:
 
 ## For pictures and measurements: a plain beat, and a mood from outside.
 func _act() -> void:
+	var fell := drop > 0.0
 	var x := _synth_t / _synth_gap
 	kick = exp(-fposmod(x, 1.0) * _synth_gap * 7.0)
 	snare = exp(-fposmod(x - 1.0, 2.0) * _synth_gap * 9.0)
@@ -599,6 +671,8 @@ func _act() -> void:
 	if OS.has_environment("KR_SHOW"):  # a drop every six seconds, and the mood from one end to the other
 		var t := fposmod(_synth_t, 6.0)
 		tension = pow(t / 3.0, 2.0) if t < 3.0 else exp(-(t - 3.0) * 6.7)
+		if t >= 3.0 and not fell:
+			part += 1
 		drop = exp(-(t - 3.0) / 2.5) if t >= 3.0 else 0.0
 		wide = 0.5 - 0.5 * cos(t / 6.0 * TAU)
 		bright = wide
@@ -647,21 +721,44 @@ func _publish(delta: float) -> void:
 
 
 func _read_local(target: PackedFloat32Array) -> void:
-	var available := _capture.get_frames_available()
 	if not sounding():
 		wave.fill(0.0)
+		_recent.clear()
 		_capture.clear_buffer()
 		return
 	_read_bands(target, _spectrum)
-	if available >= 1024:
-		var frames := _capture.get_buffer(available)
-		if not net.is_open():
-			score.feed(frames)
-			_fed += frames.size() / AudioServer.get_mix_rate()
-		var start := frames.size() - 1024
-		for i in WAVE:
-			var f := frames[start + i * 8]
-			wave[i] = clampf((f.x + f.y) * 1.3, -1.0, 1.0)
+	var frames := _capture.get_buffer(_capture.get_frames_available())
+	_recent.append_array(frames)
+	if not net.is_open():
+		_fed += frames.size() / AudioServer.get_mix_rate()
+		_unread.append_array(frames)
+		if _unread.size() >= 1024:
+			score.feed(_unread)
+			_unread = PackedVector2Array()
+	_read_wave()
+
+
+## The last 1024 samples that were heard. In between two blocks of the mixer they move on with the time.
+func _read_wave() -> void:
+	var late := int(maxf(latency - offset - AudioServer.get_time_since_last_mix(), 0.0) * AudioServer.get_mix_rate())
+	var from := _recent.size() - late - 1024
+	if from < 0:
+		return
+	for i in WAVE:
+		var f := _recent[from + i * 8]
+		wave[i] = clampf((f.x + f.y) * 1.3, -1.0, 1.0)
+	if from > 48000:
+		_recent = _recent.slice(from)
+
+
+## Keeps the bands back until their sound is heard, or as long as the listener wants. They cannot come
+## earlier than they are.
+func _when_heard(target: PackedFloat32Array, delta: float) -> PackedFloat32Array:
+	_now += delta
+	_spectra.append([_now, target])
+	while _spectra.size() > 1 and _spectra[1][0] <= _now - maxf(latency - offset - LAG, 0.0):
+		_spectra.pop_front()
+	return _spectra[0][1]
 
 
 func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerInstance) -> void:

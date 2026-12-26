@@ -11,13 +11,16 @@ const NEED := 12  # hops after a stroke that are needed at least to judge it
 const LEFT := 200  # hops around it that it is compared with
 const BLOCK := 10  # hops for one value of width and brightness
 const FLOOR := -80.0  # decibels
-enum { KICK, SNARE, HAT, PAD, DROP }
+enum { KICK, SNARE, HAT, PAD, DROP, THUMP }
 # For each drum: its band; how much a jump in which band counts; decibels it takes; what share of the
 # strongest around here; how near the loudest its sound has to stay, and over which hops; hops till the next.
 const KINDS: Array[Dictionary] = [
 	{"what": KICK, "band": 0, "mix": [1.0, 1.0, 1.0, 0.5], "least": 5.0, "share": 0.7, "near": 8.0, "over": Vector2i(1, 5), "gap": 14},
 	{"what": SNARE, "band": 2, "mix": [0.0, 0.5, 1.0, 0.7], "least": 6.0, "share": 0.7, "near": 6.0, "over": Vector2i(2, 7), "gap": 14},
 	{"what": HAT, "band": 3, "mix": [0.0, 0.0, 0.0, 1.0], "least": 5.0, "share": 0.5, "near": 24.0, "over": Vector2i(0, 3), "gap": 7},
+	# A snare makes the bass drum below it jump twice as high, the others then look small. Whatever
+	# thumps in the lows alone is written down too, but only counts on the beat (audio.gd).
+	{"what": THUMP, "band": 0, "mix": [1.0, 0.3, 0.0, 0.0], "least": 5.0, "share": 0.5, "near": 10.0, "over": Vector2i(1, 5), "gap": 14},
 ]
 
 var threaded := true
@@ -25,7 +28,9 @@ var start := 0.0  # where in the track the first sample came from
 var until := 0.0  # up to here it is written down
 var events: Array[Vector3] = []  # time, what, strength 0..1; in order
 var low := PackedFloat32Array()  # power of the lowest octaves for each hop, for the beat clock
-var first := 0  # the hop that low[0] is
+var snap := PackedFloat32Array()  # the same where snares are
+var deep := PackedFloat32Array()  # the same below some 60 Hz
+var first := 0  # the hop that low[0], snap[0] and deep[0] are
 var moods := PackedVector3Array()  # for each block: width 0..1, brightness 0..1, loudness in decibels
 var first_mood := 0
 
@@ -56,13 +61,15 @@ func begin(at := 0.0) -> void:
 	until = at
 	events.clear()
 	low.clear()
+	snap.clear()
+	deep.clear()
 	moods.clear()
 	first = 0
 	first_mood = 0
 	_f = PackedFloat32Array()
-	_f.resize(13)
+	_f.resize(17)
 	_sums = PackedFloat64Array()
-	_sums.resize(5)
+	_sums.resize(6)
 	_n = 0
 	_bands = []
 	for b in 5:
@@ -71,7 +78,8 @@ func begin(at := 0.0) -> void:
 	_judged = 0
 	_judged_far = 0
 	_blocks = 0
-	_last = PackedInt32Array([-1000, -1000, -1000, -1000, -1000])
+	_last.resize(THUMP + 1)
+	_last.fill(-1000)
 
 
 func feed(frames: PackedVector2Array) -> void:
@@ -92,7 +100,9 @@ func work(now: float, rate: float, far: float) -> void:
 		size += _waiting[0].size()
 		part.append(_waiting.pop_front())
 	var wait := int(clampf(far * 0.3, 0.12, 2.0) * HOPS)
-	var job := _listen.bind(part, rate, wait)
+	# Whether the bass stays shows only later. Eight seconds of notice are worth more than that.
+	var late := maxi(wait, int(minf(far - 8.0, 6.0) * HOPS))
+	var job := _listen.bind(part, rate, wait, late)
 	if threaded:
 		_task = WorkerThreadPool.add_task(job)
 	else:
@@ -110,6 +120,8 @@ func finish() -> void:
 
 func _take() -> void:
 	low.append_array(_out.low)
+	snap.append_array(_out.snap)
+	deep.append_array(_out.deep)
 	moods.append_array(_out.moods)
 	events.append_array(_out.events)
 	events.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
@@ -120,6 +132,8 @@ func _forget(before: float) -> void:
 	var hops := int((before - start) * HOPS) - first
 	if hops > 400:
 		low = low.slice(hops)
+		snap = snap.slice(hops)
+		deep = deep.slice(hops)
 		first += hops
 	var blocks := int((before - start) * HOPS / BLOCK) - first_mood
 	if blocks > 40:
@@ -142,6 +156,18 @@ func coming(what: int, now: float) -> float:
 	return INF
 
 
+## Whether anything deep is heard between two places. Drums and basses are, voices mostly are not.
+func is_deep(from: float, to: float) -> bool:
+	var a := clampi(int((from - start) * HOPS) - first, 0, low.size())
+	var b := clampi(int((to - start) * HOPS) - first, a, low.size())
+	var bottom := 0.0
+	var bass := 0.0
+	for i in range(a, b):
+		bottom = maxf(bottom, deep[i])
+		bass = maxf(bass, low[i])
+	return bottom > 1e-4 or bottom >= bass * 0.0126  # -40 dB, or 19 less than the bass in a quiet track
+
+
 ## Mean width, brightness and loudness between two places. Loudness is FLOOR if nothing is known.
 func mood(from: float, to: float) -> Vector3:
 	var a := clampi(int((from - start) * HOPS / BLOCK) - first_mood, 0, moods.size())
@@ -157,10 +183,11 @@ func mood(from: float, to: float) -> Vector3:
 
 # --- On the worker
 
-func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
+func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int) -> void:
 	# Chains of simple filters: each link that takes the lows or the highs away makes it steeper.
 	var k := func(hz: float) -> float: return 1.0 - exp(-TAU * hz / rate)
 	var k_low: float = k.call(130.0)
+	var k_deep: float = k.call(60.0 * 8.0)  # only every eighth sample goes there
 	var k_body: float = k.call(200.0)
 	var k_top: float = k.call(1300.0)
 	var k_snap: float = k.call(1500.0)
@@ -178,14 +205,21 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
 	var d1 := _f[10]
 	var d2 := _f[11]
 	var d3 := _f[12]
+	var g1 := _f[13]
+	var g2 := _f[14]
+	var g3 := _f[15]
+	var g4 := _f[16]
 	var e0 := _sums[0]
 	var e1 := _sums[1]
 	var e2 := _sums[2]
 	var e3 := _sums[3]
 	var e4 := _sums[4]
+	var e5 := _sums[5]
 	var n := _n
 	var hop := int(rate / HOPS)
 	var lows := PackedFloat32Array()
+	var snaps := PackedFloat32Array()
+	var deeps := PackedFloat32Array()
 	for frames in part:
 		for v in frames:
 			var m := (v.x + v.y) * 0.5
@@ -216,9 +250,17 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
 			e2 += c4 * c4
 			e3 += x * x
 			e4 += s * s
+			if n & 7 == 0:
+				g1 += (a2 - g1) * k_deep
+				g2 += (g1 - g2) * k_deep
+				g3 += (g2 - g3) * k_deep
+				g4 += (g3 - g4) * k_deep
+				e5 += g4 * g4
 			n += 1
 			if n == hop:
 				lows.append(e0 / hop if is_finite(e0) else 0.0)
+				snaps.append(e2 / hop if is_finite(e2) else 0.0)
+				deeps.append(e5 * 8.0 / hop if is_finite(e5) else 0.0)
 				_bands[0].append(_db(e0 / hop))
 				_bands[1].append(_db(e1 / hop))
 				_bands[2].append(_db(e2 / hop))
@@ -229,22 +271,29 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int) -> void:
 				e2 = 0.0
 				e3 = 0.0
 				e4 = 0.0
+				e5 = 0.0
 				n = 0
-	_f = PackedFloat32Array([a1, a2, b1, b2, b3, b4, c1, c2, c3, c4, d1, d2, d3])
+	_f = PackedFloat32Array([a1, a2, b1, b2, b3, b4, c1, c2, c3, c4, d1, d2, d3, g1, g2, g3, g4])
 	for v in _f:
 		if not is_finite(v):  # a broken sample must not stay in the filters
 			_f.fill(0.0)
 			break
-	_sums = PackedFloat64Array([e0, e1, e2, e3, e4])
+	_sums = PackedFloat64Array([e0, e1, e2, e3, e4, e5])
 	_n = n
+	_out = {"low": lows, "snap": snaps, "deep": deeps}
+	_judge(wait, late)
+
+
+func _judge(wait: int, late: int) -> void:
 	var found: Array[Vector3] = []
 	var edge := _base + _bands[0].size()
 	_strokes(_judged, edge - wait, found)
 	_judged = maxi(_judged, edge - wait)
 	if wait >= 50:  # with less in sight, nobody can tell a turn from a pause
-		_turns(_judged_far, edge - wait, wait, found)
-	_judged_far = maxi(_judged_far, edge - wait)
-	_out = {"low": lows, "moods": _measure(edge), "events": found}
+		_turns(_judged_far, edge - late, late, found)
+	_judged_far = maxi(_judged_far, edge - late)
+	_out.moods = _measure(edge)
+	_out.events = found
 	var old := _judged_far - 800 - _base
 	if old > 400:
 		for b in 5:
@@ -307,18 +356,23 @@ func _strokes(from: int, to: int, found: Array[Vector3]) -> void:
 
 
 ## What changes for longer: a pad sets in, or the bass comes back after a break.
-func _turns(from: int, to: int, wait: int, found: Array[Vector3]) -> void:
+func _turns(from: int, to: int, late: int, found: Array[Vector3]) -> void:
 	var a := maxi(from - _base, 0)
+	var wait := mini(late, 200)
 	for i in range(a - a % 5, to - _base, 5):
 		if i < 200 or i + _base < from:
 			continue
 		var at := i + _base
-		if at - _last[DROP] > 800:
+		if at - _last[DROP] > (600 if late > 400 else 700):
 			var before := _level(_bands[0], i - 400, i - 20)
 			var after := _level(_bands[0], i, i + wait)
 			if after - before > 9.0 and after > -30.0 and _bands[0][i + 1] > _bands[0][i - 6] + 6.0:
-				_last[DROP] = at
-				found.append(Vector3(start + at / HOPS, DROP, clampf((after - before - 6.0) / 14.0, 0.2, 1.0)))
+				var spot := _onset(i - 50, i + wait)
+				# So close to the edge it is a guess. There will be another look from nearer by.
+				if spot >= 0 and spot <= i + maxi(wait - 50, 20) and _stays(spot, mini(i + late, spot + 400), before, after):
+					_last[DROP] = spot + _base
+					after = _level(_bands[0], spot, spot + wait)
+					found.append(Vector3(start + (spot + _base) / HOPS, DROP, clampf((after - before - 6.0) / 14.0, 0.2, 1.0)))
 		if at - _last[PAD] > 300:
 			var before := _quiet(_bands[1], i - 150, i - 10)
 			var after := _quiet(_bands[1], i + 10, i + mini(wait, 150))
@@ -329,6 +383,44 @@ func _turns(from: int, to: int, wait: int, found: Array[Vector3]) -> void:
 						place = near
 				_last[PAD] = place + _base
 				found.append(Vector3(start + (place + _base) / HOPS, PAD, clampf((after - before - 4.0) / 14.0, 0.2, 1.0)))
+
+
+## Where between two hops the bass sets in: the steepest step up to its full strength, -1 if it
+## only swells. A small sound shortly before it is enough to notice that something is coming.
+func _onset(from: int, to: int) -> int:
+	from = maxi(from, 50)
+	var end := mini(to + 50, _bands[0].size())
+	var sum := PackedFloat64Array([0.0])  # of the power so far, which makes every mean cheap
+	for i in range(from - 50, end):
+		sum.append(sum[-1] + pow(10.0, _bands[0][i] * 0.1))
+	var level := func(a: int, b: int) -> float:
+		return _db((sum[mini(b, end) - from + 50] - sum[a - from + 50]) / (mini(b, end) - a))
+	var after := PackedFloat32Array()
+	var full := FLOOR
+	for i in range(from, to):
+		after.append(level.call(i, i + 50))
+		full = maxf(full, after[-1])
+	var spot := from
+	var top := 0.0
+	for i in range(from, to):
+		var up: float = after[i - from] - level.call(i - 50, i)
+		if up > top and after[i - from] > full - 6.0:
+			top = up
+			spot = i
+	if top < 4.0:
+		return -1
+	var loud := after[spot - from] - 3.0
+	while spot < to - 1 and level.call(spot, spot + 8) < loud:  # half a second is coarse, it may begin within
+		spot += 1
+	return spot
+
+
+## A single stroke in a break is no drop. `to` is as far as anybody can tell.
+func _stays(spot: int, to: int, before: float, after: float) -> bool:
+	if to - spot < 200:
+		return true
+	var later := _level(_bands[0], (spot + to) / 2, to)
+	return later > before + 6.0 and later > after - 8.0
 
 
 static func _mean(p: PackedFloat32Array, a: int, b: int) -> float:

@@ -127,7 +127,9 @@ Diese Bausteine helfen:
 | `Audio.surge` | Tempofaktor um 1: schnell auf dem Schlag, ruhig davor |
 | `Audio.clock.period` | Sekunden je Schlag |
 | `Audio.kick`, `snare`, `hat`, `pad`, `tension`, `drop`, `wide`, `bright` | wie im Shader, siehe „Vorausschau und Stimmung“ |
-| `Audio.score.coming(Score.DROP, Audio.clock.time)` | Sekunden bis zum nächsten Drop, `INF`, wenn keiner in Sicht ist. Ebenso `Score.KICK`, `SNARE`, `HAT` und `PAD` |
+| `Audio.part` | Nummer des Abschnitts. Geht hoch, wenn ein Drop fällt, eine Fläche einsetzt oder eine Phrase von 32 Schlägen beginnt, im Mittel drei- bis viermal je Minute. Der richtige Moment für neue Formen und Farben |
+| `Audio.phrase()` | Schläge bis zum nächsten Abschnitt, also bis zur nächsten Phrase oder zum Drop davor. `INF` ohne sicheren Takt |
+| `Audio.score.coming(Score.DROP, Audio.clock.time + Audio.offset)` | Sekunden bis zum nächsten Drop, `INF`, wenn keiner in Sicht ist. Ebenso `Score.KICK`, `SNARE`, `HAT` und `PAD` |
 
 ### Hände in GDScript
 
@@ -279,7 +281,7 @@ Jeder Shader bindet `res://shaders/common.gdshaderinc` ein. Dort stehen:
 
 ### Vorausschau und Stimmung
 
-Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im Voraus ab und weiß, was kommt. Beim Radio sind es je nach Sender 2 bis 30 Sekunden, `a_tension` fällt dort also manchmal kürzer aus. Nur ohne `ffmpeg`, etwa auf der Quest ohne PC, reicht der Blick nicht voraus: Schlagzeug und Stimmung gibt es auch dort, `a_tension` und `a_pad` bleiben bei 0.
+Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im Voraus ab und weiß, was kommt. Beim Radio sind es je nach Sender 2 bis 30 Sekunden: Reicht es nur für 2, steigt `a_tension` erst kurz vor dem Drop, und zwar steil. Nur ohne `ffmpeg`, etwa auf der Quest ohne PC, reicht der Blick nicht voraus: Schlagzeug und Stimmung gibt es auch dort, `a_tension`, `a_drop` und `a_pad` bleiben bei 0.
 
 | Name | Bedeutung |
 | --- | --- |

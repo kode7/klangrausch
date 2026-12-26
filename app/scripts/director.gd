@@ -10,7 +10,6 @@ const SOONEST := 25.0
 const SIGHT := 14.0  # a drop this near is worth waiting for
 const RINGS := 7.0  # seconds it takes to die away
 const PATIENCE := 6.0  # without a beat there is no phrase to wait for
-const PHRASE := 32.0  # beats
 const STEADY := 0.35  # below that the beat is only a guess
 const HANDS := 90.0  # seconds that hands can put it off by holding something
 const DANCE := 20.0  # and by merely moving; who dances never stops
@@ -24,8 +23,6 @@ var _late := 0.0  # seconds the next one has been waited for
 var _held := 0.0  # seconds that hands have put it off
 var _drop := 0.0
 var _since := INF  # seconds since the last drop
-var _from := 0.0  # the beat that phrases are counted from
-var _phrase := 0
 var _part := 0
 
 
@@ -65,20 +62,15 @@ func due(visuals: Visuals, want: Wish, delta: float) -> bool:
 	return turned or (Audio.clock.confidence <= STEADY and _late > PATIENCE)
 
 
-## Keeps count of drops and phrases. True when a new phrase or part begins.
+## Notes when a drop falls. True when a new section begins, see Audio.part.
 func _listen(delta: float) -> bool:
 	_since += delta
 	if Audio.drop > _drop + 0.05:
 		_since = 0.0
-		_from = roundf(Audio.clock.position)
 	_drop = Audio.drop
 	var page := Audio.part > _part
 	_part = Audio.part
-	if page:
-		_from = roundf(Audio.clock.position)
-	var before := _phrase
-	_phrase = floori((Audio.clock.position - _from) / PHRASE)
-	return page or (_phrase != before and Audio.clock.confidence > STEADY)
+	return page
 
 
 ## How the next seconds sound: Tour.DRIVING, Tour.CALM, or nothing if too little is known of them.

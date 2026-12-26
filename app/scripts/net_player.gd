@@ -300,8 +300,10 @@ func _process(delta: float) -> void:
 		_try_again(delta)
 	_feed()
 	if not leads:
-		score.work(position(), AudioServer.get_mix_rate(), ahead())
-		clock.advance(delta, position(), score)
+		var heard := position() + AudioServer.get_time_since_last_mix() - Audio.latency
+		clock.lead = Audio.offset
+		score.work(heard, AudioServer.get_mix_rate(), ahead())
+		clock.advance(delta, heard, score)
 	if _goes and fader <= 0.0:
 		queue_free()
 	elif _end >= 0 and _stored == 0 and _queued() < 0.05 and (not _waits or not _any):
