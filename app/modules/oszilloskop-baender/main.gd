@@ -1,12 +1,33 @@
 extends Visual
-## Ribbons that carry the wave form, in a room like a fullerene.
+## Ribbons that carry the wave form, in a room like a fullerene. Before a drop they are drawn
+## together into one taut cord, and when that falls they swing out wide.
+
+var _taut := 0.0
+var _loose := 0.0  # how far the last drop has let them go
+var _spread := 1.0  # their distance from each other: 0 a cord
+var _speed := 0.0  # of that
 
 
 func build() -> void:
 	whole = true
+	peaks = true
 	mesh(once("strips", _strips.bind(900 if rich else 400, 80 if rich else 28)), "scope").get_surface_override_material(0) \
 		.set_shader_parameter("N", 80.0 if rich else 28.0)
 	mesh(once("fullerene", _fullerene), "comb")
+
+
+func step(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	var much := 0.5 if gentle else 1.0
+	var fell := Audio.drop * much
+	var goal := Audio.tension * much * (1.0 - fell)
+	# When the drop does not come after all, they part slowly.
+	_taut = lerpf(_taut, goal, 1.0 - exp(-delta / (0.25 if goal > _taut or Audio.drop > 0.1 else 1.6)))
+	_loose = lerpf(_loose, fell, 1.0 - exp(-delta / (0.15 if fell > _loose else 1.0)))
+	_speed += ((lerpf(1.0 + _loose * (0.4 + 0.5 * Audio.wide), 0.0, minf(_taut * 1.1, 1.0)) - _spread) * 16.0 - _speed * 4.0) * delta
+	_spread += _speed * delta
+	mats[0].set_shader_parameter("spread", _spread)
+	mats[0].set_shader_parameter("sway", 1.0 - 0.6 * _taut + 1.1 * _loose)
 
 
 static func _strips(nu: int, layers: int) -> ArrayMesh:

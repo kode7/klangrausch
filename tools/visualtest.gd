@@ -127,6 +127,7 @@ func go() -> void:
 	gesture("metaballs", func(v: Node3D) -> float: return v._reach)
 	juggle()
 	light()
+	gesture("oszilloskop-baender", func(v: Node3D) -> float: return uniform(v, "spread"))
 	squeeze()
 	outlines()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
