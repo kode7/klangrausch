@@ -4,7 +4,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_dis
 uniform sampler2D pos_tex : filter_nearest, repeat_disable;
 uniform sampler2D look_tex : filter_nearest, repeat_disable;
 uniform float gain = 1.0;
-uniform float pitch = 0.5;
+uniform float pitch = 0.5;  // smoothed over seconds: it tints everything at once
 instance uniform int chunk = 0;
 varying flat vec3 tint;
 void vertex() {
@@ -18,7 +18,7 @@ void vertex() {
 	POINT_SIZE = dot_px;
 	float r = length(p.xyz), deep = smoothstep(2.2, 7.2, r);
 	// Brass in front, sinking into blue and violet; low notes warm the picture, high ones cool it.
-	float slow = a_phase * 0.004 + pitch * 0.22;
+	float slow = a_phase * 0.02 + pitch * 0.5;
 	vec3 near = mix(vec3(1.0, 0.56, 0.20), vec3(1.0, 0.30, 0.34), 0.5 + 0.5 * sin(TAU * slow));
 	vec3 middle = mix(vec3(0.95, 0.20, 0.55), vec3(0.15, 0.80, 0.85), 0.5 + 0.5 * sin(TAU * slow + 1.3));
 	vec3 far = mix(vec3(0.18, 0.20, 1.0), vec3(0.50, 0.12, 0.95), 0.5 + 0.5 * sin(TAU * slow + 2.6));

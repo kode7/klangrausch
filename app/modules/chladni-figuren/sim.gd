@@ -12,6 +12,7 @@ const HIGH := 45
 
 var figure := 3
 var pitch := 0.4  # 0 low, 1 high
+var _tint := 0.4  # the same, unhurried
 var _old := 3
 var _change := 1.0
 var _flip := 1.0  # every change also turns the mirrored share around, so repeats differ
@@ -89,12 +90,15 @@ func _pack(dt: float) -> PackedByteArray:
 	_seen_beats = Audio.beat_count
 	_choose(beat, dt)
 	_change = minf(_change + dt / clampf(Audio.clock.period * 1.2, 0.4, 1.0), 1.0)
-	_spin += dt * 0.035 * Audio.surge * (0.4 + Audio.energy)
-	_mat.set_shader_parameter("pitch", pitch)
+	# Squared, so that the sand comes to rest where the music is quiet.
+	var drive := Audio.energy * Audio.energy * Audio.surge
+	_spin += dt * 0.08 * drive
+	_tint = lerpf(_tint, pitch, 1.0 - exp(-dt / 1.5))
+	_mat.set_shader_parameter("pitch", _tint)
 	var a := FIGURES[_old]
 	var b := FIGURES[figure]
-	var f := PackedFloat32Array([dt, _frame, (0.5 + 1.3 * Audio.bass) if beat else 0.0, (0.10 + 0.55 * Audio.energy) * Audio.surge,
-		_spin, smoothstep(0.0, 1.0, _change), 0.005 + 0.020 * Audio.treb, 0.02 + 0.05 * Audio.calm,
+	var f := PackedFloat32Array([dt, _frame, (0.5 + 1.3 * Audio.bass) if beat else 0.0, 0.95 * drive,
+		_spin, smoothstep(0.0, 1.0, _change), 0.001 + 0.024 * Audio.treb, 0.02 + 0.05 * Audio.calm,
 		a.x, a.y, a.z, a.w * _old_flip, b.x, b.y, b.z, b.w * _flip])
 	f.append_array(_pack_hands(3.0, 5.0, 14.0))
 	return f.to_byte_array()
