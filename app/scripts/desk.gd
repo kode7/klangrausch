@@ -5,12 +5,14 @@ extends CanvasLayer
 ## and what is remembered of the window live here too. The mouse as a hand: mouse_hand.gd.
 
 signal travelled(by: int)  # to another visual
+signal twin_asked(on: bool)  # a picture for each eye
 signal kept(key: String, value: Variant)  # to be there again at the next start
 signal put_away(on: bool)  # the window is minimised or covered: nobody sees anything
 
 const REST := 3.0  # seconds without the mouse until the bar leaves
 const LEAST := Vector2(1228, 800)  # what bar and leaf need, in pixels of the menu
 const DENSE := 0.7  # the menu is drawn for the headset, on a screen it may be smaller
+const DENSE_TWIN := 0.9  # but not that small in display glasses
 const GAP := 24.0
 const ABOVE := 296.0  # what stands above a table on the leaf
 const WIDE := 1680.0  # from here on the leaf lies to the left and leaves the visual free
@@ -23,6 +25,7 @@ var mouse := MouseHand.new()
 var bar: DeskBar
 var zoom := 1.0
 var asks := false  # something else waits for a click, so the pointer stays
+var twin: SideBySide  # while there is a picture for each eye
 var _root := Control.new()
 var _back := ColorRect.new()  # the glass of the bar
 var _card := Card.new()
@@ -111,7 +114,9 @@ func _place_leaf(room: Vector2) -> void:
 
 
 func _show_pointer(on: bool) -> void:
-	var how := Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_HIDDEN
+	var how := Input.MOUSE_MODE_VISIBLE if on and not twin else Input.MOUSE_MODE_HIDDEN
+	if twin:
+		twin.pointer.visible = on
 	if Input.mouse_mode != how:
 		Input.mouse_mode = how
 
@@ -258,6 +263,7 @@ func _obey_once(k: InputEventKey) -> bool:
 			menu.auto_set.emit(not menu.auto)
 			_card.say(["Automatisch weiter: %s" % ("aus" if menu.auto else "an")], 2.0)
 		KEY_HOME: mouse.look_ahead()
+		KEY_B: twin_asked.emit(twin == null)
 		KEY_F, KEY_F11:
 			turn_full()
 			stirs = false
@@ -288,6 +294,21 @@ func _hold_or_send() -> void:
 
 
 # --- The window
+
+## A picture for each eye from now on, or a single one again: then in `home`. Glasses that show
+## both are another screen, twice as wide as others, and the window goes there by itself.
+func wear(glasses: SideBySide, home: Node = null) -> void:
+	twin = glasses
+	reparent(twin.stage if twin else home, false)
+	var w := get_window()
+	var there := range(DisplayServer.get_screen_count()).filter(func(i: int) -> bool: return SideBySide.whole(DisplayServer.screen_get_size(i)))
+	if twin and not there.is_empty() and not w.current_screen in there:
+		if _full():
+			turn_full()
+		w.current_screen = there[0]
+	if twin and not there.is_empty() and not _full():
+		turn_full()
+
 
 func _full() -> bool:
 	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
@@ -321,8 +342,12 @@ func _density() -> float:
 ## Bar and leaf in a readable size, and never larger than there is room.
 func _fit() -> void:
 	var w := get_window()
-	var scale := minf(DENSE * _density() * zoom, minf(w.size.x / LEAST.x, w.size.y / LEAST.y))
-	if scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):
+	var room := Vector2(twin.picture() if twin else w.size)
+	var dense := DENSE_TWIN * room.y / 1080.0 if twin else DENSE * _density()
+	var scale := minf(dense * zoom, minf(room.x / LEAST.x, room.y / LEAST.y))
+	if twin:
+		twin.fit(scale)
+	elif scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):
 		w.content_scale_factor = scale
 
 
