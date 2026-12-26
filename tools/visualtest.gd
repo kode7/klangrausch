@@ -122,6 +122,7 @@ func go() -> void:
 	audio.set_process(false)
 	host = load("res://scripts/visuals.gd").new()
 	mirrors()
+	gesture("fraktal", func(v: Node3D) -> float: return uniform(v, "size"))
 	pace()
 	light()
 	squeeze()
@@ -235,4 +236,14 @@ func mirrors() -> void:
 	expect("Fraktal: und der übernächste holt sie zurück", uniform(v, "mirror") == 1.0, uniform(v, "mirror"))
 	play(v, 70.0)
 	expect("Fraktal: ohne Abschnitte gehen sie von allein", uniform(v, "mirror") == 0.0, uniform(v, "mirror"))
+	var least := [1.0]  # a function only shares what is not a plain number
+	var watch := func(_t: float) -> void: least[0] = minf(least[0], uniform(v, "mirror"))
+	toward_drop(v, 5.0, func(t: float) -> void:
+		if t >= 0.0:
+			watch.call(t))
+	expect("Fraktal: ein Drop ruft sie, und sie sind da, wenn er fällt", least[0] > 0.95 and least[0] < 1.0, least[0])
+	play(v, 20.0)
+	least[0] = 1.0
+	toward_drop(v, 5.0, watch)
+	expect("Fraktal: um einen Drop bleiben sie da", least[0] > 0.95, least[0])
 	v.free()
