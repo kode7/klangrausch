@@ -57,7 +57,9 @@ func _test_quit() -> void:
 	menu.quit_pressed.emit()
 	await get_tree().create_timer(1.0).timeout
 	menu.quit_pressed.emit()
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(1.2).timeout
+	print("QUITTEST nach 1,2 s: Ton bei %.0f dB, Bild zu %.0f %% dunkel" % [AudioServer.get_bus_volume_db(0), 100.0 * _curtain._cloth.albedo_color.a])
+	await get_tree().create_timer(2.5).timeout
 	print("QUITTEST FEHLER: läuft noch")
 	get_tree().quit(1)
 

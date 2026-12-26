@@ -67,6 +67,7 @@ var _held_last := Transform3D()
 var _steered := 0
 var _since_grab := 9.0  # seconds since a grip last held something
 var _quit_asked := 0
+var _curtain: Curtain  # while it falls
 var _mouse := Vector2(-1, -1)  # without a headset it points at the menu
 var _mouse_down := false
 var _mouse_press := 0  # frames a quick click still lasts
@@ -152,8 +153,8 @@ func _ready() -> void:
 		if OS.has_environment("KR_STATS"):
 			_hand_log = HandLog.new()
 		for event: String in ["session_stopping", "session_loss_pending", "instance_exiting"]:
-			if xr.has_signal(event):
-				xr.connect(event, _log_event.bind("SteamVR meldet " + event))
+			if xr.has_signal(event):  # the first one also comes when the headset is taken off
+				xr.connect(event, (_log_event if event == "session_stopping" else _quit.bind(true)).bind("SteamVR meldet " + event))
 	else:
 		xr = null
 		camera.position.y = HEIGHT
@@ -164,6 +165,7 @@ func _ready() -> void:
 		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
+	get_tree().auto_accept_quit = not shots.is_empty()  # see _notification
 	var opening := Intro.wanted() and shots.is_empty()
 	if shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
@@ -685,8 +687,12 @@ func _on_button(action: String, hand := 0) -> void:
 		"ax_button": _toggle_play()
 
 
-## The first press only arms the button; a double click does not count as two.
+## The first press only arms the button; a double click does not count as two. While the curtain
+## falls, one more does not wait for it.
 func _ask_quit() -> void:
+	if _curtain:
+		_quit("nochmal gedrückt")
+		return
 	var now := Time.get_ticks_msec()
 	var age := now - _quit_asked
 	if _quit_asked > 0 and age < 5000:
@@ -700,10 +706,15 @@ func _ask_quit() -> void:
 	menu.quit_asked = false
 
 
-func _quit(why: String) -> void:
+func _quit(why: String, at_once := false) -> void:
 	_log_event("BEENDET durch: " + why)
 	_keep_last()
-	get_tree().quit()
+	if at_once or _curtain:
+		get_tree().quit()
+		return
+	_curtain = Curtain.new()
+	_curtain.down.connect(get_tree().quit)
+	camera.add_child(_curtain)
 
 
 func _log_event(text: String) -> void:
@@ -712,7 +723,7 @@ func _log_event(text: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_log_event("Fenster soll schließen")
+		_quit("Fenster geschlossen", xr != null)
 	elif what == NOTIFICATION_EXIT_TREE:
 		_log_event("Programmende")
 
@@ -722,7 +733,7 @@ func _notification(what: int) -> void:
 func _check_quit() -> void:
 	if Engine.get_process_frames() % 30 == 0 and OS.has_environment("KR_QUIT_FILE") \
 			and FileAccess.file_exists(OS.get_environment("KR_QUIT_FILE")):
-		_quit("Startskript (Signal oder Neustart)")
+		_quit("Startskript (Signal oder Neustart)", true)
 
 
 func _process(delta: float) -> void:
