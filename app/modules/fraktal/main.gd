@@ -6,6 +6,7 @@ var _time := float(OS.get_environment("KR_FRACTAL"))
 
 func build() -> void:
 	sharpness = 0.7 if rich else 1.0
+	lasting = ["_time"]
 	mesh(ball(40.0), "fractal")
 
 
