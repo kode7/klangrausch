@@ -6,7 +6,7 @@ extends CanvasLayer
 
 signal travelled(by: int)  # to another visual
 signal kept(key: String, value: Variant)  # to be there again at the next start
-signal put_away(on: bool)  # the window is minimised: nobody sees anything
+signal put_away(on: bool)  # the window is minimised or covered: nobody sees anything
 
 const REST := 3.0  # seconds without the mouse until the bar leaves
 const LEAST := Vector2(1228, 800)  # what bar and leaf need, in pixels of the menu
@@ -69,6 +69,9 @@ func open(m: Menu, saved: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if _away == DisplayServer.window_can_draw():
+		_away = not _away
+		put_away.emit(_away)
 	_fit()
 	_show_pointer(visible and _shown > 0.0)
 	if not visible:  # during the opening
@@ -188,7 +191,8 @@ func _input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
 		_pointer = Vector2(-1, -1)
-	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+	elif what == NOTIFICATION_EXIT_TREE:
+		_settled = _state()
 		_keep_now()
 
 
@@ -317,9 +321,10 @@ func _fit() -> void:
 func _place_window(saved: Dictionary) -> void:
 	var w := get_window()
 	var density := _density()
-	w.min_size = Vector2i(LEAST * DENSE * density)
 	var first := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
-	if w.size != first or DisplayServer.get_name() == "headless":
+	var asked := w.size != first
+	w.min_size = Vector2i(LEAST * DENSE * density)
+	if asked or DisplayServer.get_name() == "headless":
 		return  # somebody asked for a size at the start
 	var here: Rect2i = saved.get("rahmen", Rect2i())
 	if here.size == Vector2i.ZERO or not range(DisplayServer.get_screen_count()).any(func(i: int) -> bool:
@@ -340,15 +345,16 @@ func _remember(delta: float) -> void:
 		return
 	_clock = 0.0
 	var w := get_window()
-	if _away != (w.mode == Window.MODE_MINIMIZED):
-		_away = not _away
-		put_away.emit(_away)
 	if w.mode == Window.MODE_WINDOWED:
 		_frame = Rect2i(w.position, w.size)
-	var now := {"laut": Audio.volume, "zoom": zoom, "gekonnt": _can.duplicate(), "rahmen": _frame, "voll": _full()}
+	var now := _state()
 	if now == _settled:
 		_keep_now()
 	_settled = now
+
+
+func _state() -> Dictionary:
+	return {"laut": Audio.volume, "zoom": zoom, "gekonnt": _can.duplicate(), "rahmen": _frame, "voll": _full()}
 
 
 func _keep_now() -> void:
