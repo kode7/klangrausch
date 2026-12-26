@@ -24,7 +24,8 @@ STEUERN MIT BLOSSEN HÄNDEN
 - Im Menü auswählen:  zeigen, dann Daumen und Zeigefinger zusammen
 - Listen scrollen:    dasselbe, zusammenhalten und ziehen
 - Umgebung greifen:   Faust machen und ziehen
-- Nächstes Visual:    zweimal klatschen
+- Nächstes Visual:    zweimal schnell klatschen, dann kurz still
+- Voriges Visual:     Daumen und kleinen Finger eine halbe Sekunde halten
 Controller gehen auch.
 
 WENN ETWAS NICHT GEHT
