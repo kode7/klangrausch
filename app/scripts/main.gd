@@ -158,7 +158,8 @@ func _ready() -> void:
 		OS.request_permission("android.permission.READ_MEDIA_AUDIO")
 	Audio.scan()
 	var shots := OS.get_cmdline_user_args()
-	var opening := Intro.wanted() and shots.is_empty()
+	# A player is opened several times a day, so in the window it comes only once.
+	var opening := shots.is_empty() and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
 	if shots.is_empty() and Audius.available():
 		_ask_music()  # so that the list is there when the opening ends
 	if shots.is_empty():
@@ -285,6 +286,7 @@ func _open() -> void:
 		_auto_clock = 0.0
 		if desk:
 			desk.visible = true
+			_keep("fenster", "intro", true)
 		elif not ui_open:
 			_toggle_menu())
 	_intro.global_transform = Transform3D(_intro_facing(), camera.global_position)
