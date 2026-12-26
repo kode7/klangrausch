@@ -222,6 +222,25 @@ func jellies() -> void:
 		expect("Quallen: Drop %s, alle schlagen zugleich, ohne Sprung" % run[0], seen.most > 0.85 and seen.leap < usual * 1.3 and seen.light > 0.3,
 			"%.2f zugleich, Ruck %.2f statt %.2f" % [seen.most, seen.leap, usual])
 	audio.drop = 0.0
+	# The usual music, once without and once with a dancer.
+	var beat := func() -> void:
+		audio.clock.position += DT / audio.clock.period
+		frame.call()
+	for dances: float in [0.0, 1.0]:
+		Body.groove = dances
+		for n in 900:
+			beat.call()
+		clear.call()
+		var strokes := 0
+		var most := 0.0
+		for n in 600:
+			seen.most = 0.0
+			beat.call()
+			strokes += int(seen.most > 0.8 and most <= 0.8)
+			most = seen.most
+		expect("Quallen: %s" % ("mit dem Tänzer schlagen sie zusammen" if dances else "ohne Tänzer nicht"),
+			strokes in range(4, 9) if dances else strokes == 0, "%d mal in 10 s" % strokes)
+	Body.groove = 0.0
 	audio.energy = 0.0
 	v.free()
 

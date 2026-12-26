@@ -3,11 +3,13 @@ extends Visual
 ## on its own: it squeezes its bell, shoots up, glides. A beat runs outwards through the forest, and
 ## whoever is rested answers it with a stroke. The light of a hand lures them, a grip turns the water.
 ## Before a drop they all pause and sink a little; it falls, and they strike as one, while a slow
-## light spreads through the water from where the listener looks.
+## light spreads through the water from where the listener looks. When the listener dances, more and
+## more of them strike together in the same time.
 
 const TOP := 6.5  # they leave the water here and come back as deep below
 const WAVE := 5.5  # metres per second at which a beat runs outwards
 const GLOW := 8.0  # seconds the light of a drop spreads and fades
+const PACE := 1.3  # seconds a stroke needs at least, for those who follow a dancer
 const PAINTS: Array[Array] = [
 	[Color(0.05, 0.55, 1.0), Color(0.85, 0.15, 0.80)],
 	[Color(0.45, 0.20, 1.0), Color(1.0, 0.35, 0.40)],
@@ -37,6 +39,8 @@ var _waves := PackedFloat32Array()
 var _last := 0.0
 var _hush := 0.0  # before a drop: 1 is a held breath
 var _fell := Audio.drop
+var _groove := 0.0  # what share of them follows the dancer
+var _bar := 0  # counts their common strokes
 var _glows: Array[Vector4] = [Vector4(0, 0, -1, GLOW), Vector4(0, 0, -1, GLOW)]  # where each began, and how long ago
 var _place := PackedVector4Array()
 var _crown := PackedVector4Array()
@@ -127,6 +131,7 @@ func step(delta: float) -> void:
 				oldest = i
 		_waves[oldest] = 0.0
 	_last = Audio.beat
+	_groove = lerpf(_groove, Body.groove, 1.0 - exp(-delta / 2.5))
 	var ease := 0.4 if Audio.tension > _hush else (0.15 if Audio.drop > 0.1 else 1.2)
 	_hush = lerpf(_hush, Audio.tension, 1.0 - exp(-delta / ease))
 	for i in 2:
@@ -159,6 +164,12 @@ func _glow(way: Vector3) -> float:
 func turned(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var nearer := pow(2.0, -0.8 * pull)
+	var beats := 1.0  # from one common stroke to the next: 1, 2 or 4
+	while beats * Audio.clock.period < PACE:
+		beats *= 2.0
+	var bar := floori((Audio.clock.position + 0.15 / Audio.clock.period) / beats)  # it takes a moment to squeeze
+	var together := bar != _bar
+	_bar = bar
 	var current := Vector3(sin(_time * 0.13), 0, cos(_time * 0.09))
 	for i in _jellies.size():
 		var j := _jellies[i]
@@ -168,12 +179,14 @@ func turned(delta: float) -> void:
 		var far := own.length()
 
 		# The stroke. A beat passing by wakes whoever has rested; without music they swim on slowly.
+		var follows := j.own < _groove * 1.05
 		var waits := _hush > 0.15 and j.stroke > 0.75
 		if not waits:  # and nobody makes up for it, or they would all strike when no drop comes
-			j.stroke += dt * 0.55 * slow * (0.55 + 0.9 * Audio.energy)
-		var called := false
+			var pace := 0.55 * slow * (0.55 + 0.9 * Audio.energy)
+			j.stroke += dt * (maxf(pace, 0.9 / (beats * Audio.clock.period)) if follows else pace)
+		var called := follows and together
 		for w in _waves:
-			called = called or (w >= far and w - WAVE * delta < far)
+			called = called or (not follows and w >= far and w - WAVE * delta < far)
 		if not waits and (j.stroke > 1.5 or (called and j.stroke > 0.72)):
 			j.stroke = 0.0
 		var goal := smoothstep(0.0, 0.16, j.stroke) * (1.0 - smoothstep(0.20, 0.75, j.stroke))
