@@ -358,6 +358,7 @@ func _files() -> void:
 	var menu: Node = app.menu
 	var music := OS.get_environment("MUSIC")
 	var lost := music + "/Ordner/3 ohne Namen.m4a"
+	DirAccess.rename_absolute(lost + ".weg", lost)  # should this be the second try
 	own.note = music + "/liste.json"
 	own.clear()
 	audio.deck.refused.clear()
@@ -367,7 +368,8 @@ func _files() -> void:
 	if menu.section != 0:
 		await key(KEY_1)
 	await wait(0.6)
-	menu._swing(menu._folds[2])
+	if not menu._folds[2].open:
+		menu._swing(menu._folds[2])
 	await wait(0.8)
 	var shelf: Node = menu._folds[2].inside.get_child(0)
 	expect("Eigene Musik liegt neben Radio und Audius, noch leer: %s" % shelf.table._instead(), menu._folds.size() == 3 and "ins Fenster" in shelf.table._instead())
@@ -403,8 +405,9 @@ func _files() -> void:
 	await until(func() -> bool: return menu.title == "Zweites Stück" and not audio.seeking(), 5.0)
 	expect("Das laufende entfernt, das nächste, das geht, folgt: %s" % menu.title, menu.title == "Zweites Stück" and audio.own.size() == 2 and own.word == "")
 	# The next start. What is gone meanwhile is shown and passed over.
-	root.files_dropped.emit(PackedStringArray([lost, music + "/set.mp3"]))
-	expect("Dazu kommen zwei, das erste davon spielt", audio.own.size() == 4 and audio.own[audio.own_current] == lost)
+	app.desk._make_files()  # as if chosen in the system's dialog, which nobody here can click
+	app.desk._files.files_selected.emit(PackedStringArray([lost, music + "/set.mp3"]))
+	expect("Aus dem Dateidialog kommen zwei dazu, das erste davon spielt", audio.own.size() == 4 and audio.own[audio.own_current] == lost)
 	app._pick({"own": 3})
 	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
 	audio.seek(700.0)
@@ -412,7 +415,7 @@ func _files() -> void:
 	var cfg := ConfigFile.new()
 	app.last.note(app.radio, app.audius, "tunnel", 100.0)
 	app.last.write(cfg)
-	DirAccess.remove_absolute(lost)
+	DirAccess.rename_absolute(lost, lost + ".weg")
 	audio.deck.close()
 	audio.own.clear()
 	audio._own = -1
