@@ -503,17 +503,18 @@ func _test_menu() -> void:
 		and (walk.call(0.0, near) as Vector3).distance_to(near) < 0.01 else "FEHLER"])
 	var far := (walk.call(2.0, Vector3(5, 1.6, 0)) as Vector3).distance_to(Vector3(5, 1.6, 0))
 	print("MENUTEST %s: weit weggegangen: Mitte %.2f m entfernt" % ["ok" if absf(far - 2.0) < 0.05 else "FEHLER", far])
-	var play := func(down: int, seconds: float) -> void:
+	var play := func(down: int, seconds: float, low := true, calm := true) -> void:
 		for i in int(seconds * 90.0):
 			if not ui_open:
-				_menu_gesture(1.0 / 90.0, down)
+				_menu_gesture(1.0 / 90.0, down, low, calm)
 	ui_open = true
 	_place_ui()
 	_toggle_menu()
 	for step: Array in [["Geste schon beim Schließen gehalten", 2, 3.0, false], ["losgelassen", 0, 0.5, false],
 			["ein Griff 5 s", 1, 5.0, false], ["beide nur 0,6 s", 2, 0.6, false],
-			["losgelassen", 0, 0.2, false], ["beide 1,2 s", 2, 1.2, true]]:
-		play.call(step[1], step[2])
+			["losgelassen", 0, 0.2, false], ["beide 3 s mit erhobenen Händen", 2, 3.0, false, false], ["sinken gelassen, ohne loszulassen", 2, 3.0, false],
+			["losgelassen", 0, 0.2, false], ["beide 3 s, Hände in Bewegung", 2, 3.0, false, true, false], ["dann ruhig, 1,2 s", 2, 1.2, true]]:
+		play.call(step[1], step[2], step[4] if step.size() > 4 else true, step[5] if step.size() > 5 else true)
 		print("MENUTEST %s: %s, %s" % ["ok" if ui_open == step[3] else "FEHLER",
 			step[0], "offen" if ui_open else "zu"])
 	for step: Array in [["ein kurzer Druck", [[1.0, 0.0, 6], [0.0, 0.0, 40]], 1], ["lange gehalten (greift)", [[0.0, 1.0, 300], [0.0, 0.0, 40]], 0],

@@ -59,7 +59,9 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Auf Supernova oder Galaxie zeigen, schwenken | Wind, Partikel wegwischen |
 | Dabei Trigger halten | Partikel ausstoßen |
 | B / Y | Menü ein-/ausblenden |
-| Beide Griff-Tasten 1 Sekunde halten | Verborgenes Menü öffnen |
+| Beide Griff-Tasten 1 Sekunde halten, Hände unten und ruhig | Verborgenes Menü öffnen |
+
+Die Bassdrum ist in den Controllern zu spüren, kurz und leise, beim Drop einmal lang, in Pausen der Musik gar nicht. *Einstellungen → Puls in den Händen*: aus, sanft oder kräftig.
 
 ### Bloße Hände
 

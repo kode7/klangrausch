@@ -947,19 +947,27 @@ func _auto_hide(delta: float) -> void:
 			_toggle_menu()
 		return
 	var down := 0
+	var low := true
+	var calm := true
 	for c in hands:
 		if visuals.holding(hands.find(c)) or gestures.bare[hands.find(c)]:
 			continue  # a ball in each hand is no gesture, and two fists only hold
 		if c.get_is_active() and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
+			var side: String = ["left", "right"][hands.find(c)]
 			down += 1
-	_menu_gesture(delta, down)
+			low = low and Body.read(side + ".raised") < 0.2
+			calm = calm and Body.read(side + ".speed") < 0.15
+	_menu_gesture(delta, down, low, calm)
 
 
-## Both grips held for a second open the menu. A single one changes the visual.
-func _menu_gesture(delta: float, down: int) -> void:
+## Both grips held for a second open the menu, but only with the hands at rest in the lap or at
+## one's sides: raised, they hold on to the visual. A single grip changes the visual.
+func _menu_gesture(delta: float, down: int, low := true, calm := true) -> void:
 	if down == 0:
 		_hold_armed = true  # a squeeze that began with the menu open does not count
-	_hold = _hold + delta if down == 2 and _hold_armed else 0.0
+	elif not low:
+		_hold_armed = false  # nor one that began with raised hands
+	_hold = _hold + delta if down == 2 and _hold_armed and calm else 0.0
 	if _hold >= 1.0:
 		_hold = 0.0
 		_log_event("Menü geöffnet durch Geste (beide Griffe)")

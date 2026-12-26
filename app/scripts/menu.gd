@@ -811,7 +811,7 @@ func _settings() -> Control:
 ## What the hands can do while the menu is closed.
 func _help() -> Control:
 	const LINES := [["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
-		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["Beide Griffe eine Sekunde", "Menü"],
+		["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 		["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]
 	var sheet := Control.new()
 	sheet.custom_minimum_size = Vector2(200, LINES.size() * 36.0 + 6.0)
