@@ -11,13 +11,16 @@ const NEED := 12  # hops after a stroke that are needed at least to judge it
 const LEFT := 200  # hops around it that it is compared with
 const BLOCK := 10  # hops for one value of width and brightness
 const FLOOR := -80.0  # decibels
-enum { KICK, SNARE, HAT, PAD, DROP }
+enum { KICK, SNARE, HAT, PAD, DROP, THUMP }
 # For each drum: its band; how much a jump in which band counts; decibels it takes; what share of the
 # strongest around here; how near the loudest its sound has to stay, and over which hops; hops till the next.
 const KINDS: Array[Dictionary] = [
 	{"what": KICK, "band": 0, "mix": [1.0, 1.0, 1.0, 0.5], "least": 5.0, "share": 0.7, "near": 8.0, "over": Vector2i(1, 5), "gap": 14},
 	{"what": SNARE, "band": 2, "mix": [0.0, 0.5, 1.0, 0.7], "least": 6.0, "share": 0.7, "near": 6.0, "over": Vector2i(2, 7), "gap": 14},
 	{"what": HAT, "band": 3, "mix": [0.0, 0.0, 0.0, 1.0], "least": 5.0, "share": 0.5, "near": 24.0, "over": Vector2i(0, 3), "gap": 7},
+	# A snare makes the bass drum below it jump twice as high, the others then look small. Whatever
+	# thumps in the lows alone is written down too, but only counts on the beat (audio.gd).
+	{"what": THUMP, "band": 0, "mix": [1.0, 0.3, 0.0, 0.0], "least": 5.0, "share": 0.5, "near": 10.0, "over": Vector2i(1, 5), "gap": 14},
 ]
 
 var threaded := true
@@ -71,7 +74,8 @@ func begin(at := 0.0) -> void:
 	_judged = 0
 	_judged_far = 0
 	_blocks = 0
-	_last = PackedInt32Array([-1000, -1000, -1000, -1000, -1000])
+	_last.resize(THUMP + 1)
+	_last.fill(-1000)
 
 
 func feed(frames: PackedVector2Array) -> void:

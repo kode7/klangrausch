@@ -89,7 +89,7 @@ func _paper() -> void:
 			if int(e.y) == kind[1]:
 				got.append(e.x)
 		_compare(kind[0], kind[2].filter(func(t: float) -> bool: return t < score.until - 3.0), got, 0.02)
-	var turns := score.events.filter(func(e: Vector3) -> bool: return e.y >= Score.PAD)
+	var turns := score.events.filter(func(e: Vector3) -> bool: return int(e.y) in [Score.PAD, Score.DROP])
 	expect("Fläche ab %.0f s und Drop bei %.0f s erkannt: %s" % [BREAK, DROP, turns], turns.size() == 2
 		and int(turns[0].y) == Score.PAD and absf(turns[0].x - BREAK) < 0.4 and int(turns[1].y) == Score.DROP and absf(turns[1].x - DROP) < 0.15)
 	quit(mini(bad, 1))
@@ -121,6 +121,42 @@ func _break() -> void:
 		var drops := score.events.filter(func(e: Vector3) -> bool: return int(e.y) == Score.DROP)
 		expect("%.1f s vorausgehört, Einsatz bei 24 s nach leisem Bass%s: %s" % [far, ", ein einzelner Schlag bei 14 s" if far > 8.0 else "", drops],
 			not drops.is_empty() and absf(drops[-1].x - 24.0) < 0.1 and (drops.size() == 1 or far < 8.0))
+	_soft.call_deferred()
+
+
+## Every other bass drum comes without the loud snare that lifts the first, over a bass that never rests.
+func _soft() -> void:
+	audio = root.get_node("Audio")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var piece := PackedVector2Array()
+	piece.resize(int(16.0 * RATE))
+	for i in piece.size():
+		var t := i / RATE
+		var x := fmod(t, 1.0)
+		piece[i] = Vector2.ONE * (0.8 * _kick(fmod(t, 0.5)) + 0.16 * sin(TAU * 58.0 * t)
+			+ 0.6 * exp(-x * 18.0) * rng.randf_range(-1, 1) + 0.002 * rng.randf_range(-1, 1))
+	var score := Score.new()
+	score.threaded = false
+	score.begin()
+	for a in range(0, piece.size(), 8192):
+		score.feed(piece.slice(a, a + 8192))
+		score.work(0.0, RATE, 10.0)
+	var truth := range(4, 24).map(func(n: int) -> float: return n * 0.5)
+	for sure: float in [1.0, 0.0]:
+		audio.clock.confidence = sure
+		audio.clock.period = 0.5
+		var got: Array[float] = []
+		for e in score.struck(1.8, 12.0):
+			audio.clock.position = e.x / 0.5
+			audio.kick = 0.0
+			audio._strike(int(e.y), e.z)
+			if audio.kick > 0.3 and (got.is_empty() or e.x - got[-1] > 0.1):
+				got.append(e.x)
+		if sure > 0.5:
+			_compare("Bassdrum ohne Snare", truth, got, 0.02)
+		else:
+			expect("ohne Takt nur die deutlichen: %d von %d" % [got.size(), truth.size()], got.size() >= 9 and got.size() < 16)
 	quit(mini(bad, 1))
 
 

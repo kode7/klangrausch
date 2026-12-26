@@ -405,11 +405,11 @@ func _look_ahead(delta: float, target: PackedFloat32Array) -> void:
 
 
 func _strike(what: int, hard: float) -> void:
+	# The bass between two beats is easily taken for a drum, and a soft drum on the beat for bass.
+	var on := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period < 0.06
 	match what:
-		Score.KICK:
-			# The bass between two beats is easily taken for a drum.
-			var beside := absf(wrapf(clock.position, -0.5, 0.5)) * clock.period
-			kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or beside < 0.06 else 0.5))
+		Score.KICK: kick = maxf(kick, hard * (1.0 if clock.confidence < 0.5 or on else 0.5))
+		Score.THUMP: kick = maxf(kick, hard if clock.confidence >= 0.5 and on else 0.0)
 		Score.SNARE: snare = maxf(snare, hard)
 		Score.HAT: hat = maxf(hat, hard)
 		Score.DROP: drop = maxf(drop, hard)
