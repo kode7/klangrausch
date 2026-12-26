@@ -129,6 +129,7 @@ func go() -> void:
 	light()
 	gesture("oszilloskop-baender", func(v: Node3D) -> float: return uniform(v, "spread"))
 	squeeze()
+	gesture("kaleidoskop", func(v: Node3D) -> float: return pow(2.0, -uniform(v, "narrow")))
 	outlines()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()

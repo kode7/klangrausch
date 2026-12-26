@@ -6,6 +6,9 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 const float NEAR = 2.4, FAR = 4.8;
 uniform float outer = 0.0;  // how far the left hand has turned the mirrors, in radians
 uniform float inner = 0.0;  // and the right one
+uniform float narrow = 0.0;  // 1: more mirrors close in and cut it into a mosaic, -1: it opens up wide
+uniform float whirl = 0.0;  // how far drops have turned the rings against each other, in radians
+uniform float flow = 0.0;  // how far the rings are ahead of the music on their way outwards
 varying vec3 at;
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre; }
 vec2 fold(vec3 p) {
@@ -15,12 +18,16 @@ vec2 fold(vec3 p) {
 		p = abs(p);
 		p -= 2.0 * min(dot(p, n1), 0.0) * n1;
 	}
-	return p.xy / max(p.z, 0.2) * (2.2 - 0.14 * a_calm) * exp2(-0.7 * pull);
+	vec2 q = p.xy / max(p.z, 0.2);
+	// Four more mirrors around it. At first they stand just outside, where they reflect nothing.
+	float m = 0.64 * exp2(-3.4 * max(narrow, 0.0));
+	q = abs(mod(q - m, 4.0 * m) - 2.0 * m) - m;
+	return q * (2.2 - 0.14 * a_calm) * exp2(narrow - 0.7 * pull);
 }
 vec2 again(vec2 q, float fi) {
-	return (abs(rot(a_phase * 0.06 + fi * 0.9 + (fi < 0.5 ? outer * 0.5 : (fi < 1.5 ? inner * 0.6 : 0.0))) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
+	return (abs(rot(a_phase * 0.06 + fi * 0.9 + (fi < 0.5 ? outer * 0.5 + whirl : (fi < 1.5 ? inner * 0.6 - whirl * 1.3 : 0.0))) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
 }
-float wave(vec2 q, float fi) { return abs(sin(length(q) * 5.0 - a_phase * (0.9 + 0.2 * fi))); }
+float wave(vec2 q, float fi) { return abs(sin(length(q) * 5.0 - (a_phase + flow) * (0.9 + 0.2 * fi))); }
 // 0 in the dark, 1 on the brightest ridges. Fine lines rise less, or they would be needles.
 float height(vec3 d) {
 	vec2 q = fold(d);
@@ -31,7 +38,7 @@ float height(vec3 d) {
 		h += r * r * w * (0.75 + 0.5 * spec_calm(0.08 + fi * 0.2) + 0.22 * a_beat);
 		w *= 0.52;
 	}
-	return min(h, 1.15);
+	return min(h, 1.15) * (1.0 - 0.35 * max(narrow, 0.0));
 }
 float ground(vec3 d) { return mix(FAR, NEAR, smoothstep(0.02, 1.1, height(d))); }
 void fragment() {
