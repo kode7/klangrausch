@@ -175,6 +175,9 @@ func _ready() -> void:
 		_open()
 	elif shots.is_empty():
 		_first_music()
+		if xr:
+			_put_menu_away()
+			_offer_menu()
 	else:
 		Audio.play_index(0)
 
@@ -248,9 +251,7 @@ func _note_genre() -> void:
 ## The opening, once everything is loaded and the headset is on somebody's head. SteamVR
 ## covers the first seconds with its own loading picture, so it has to be in front for a while.
 func _open() -> void:
-	ui_open = false
-	menu.appear(false)
-	menu.visible = false
+	_put_menu_away()
 	_intro = Intro.new(visuals.rich)
 	_intro.visible = false
 	_intro.process_mode = Node.PROCESS_MODE_DISABLED
@@ -268,12 +269,28 @@ func _open() -> void:
 		_intro.queue_free()
 		_intro = null
 		_auto_clock = 0.0
-		if not ui_open:
-			_toggle_menu())
+		_offer_menu())
 	_intro.global_transform = Transform3D(_intro_facing(), camera.global_position)
 	_intro.visible = true
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
 	_intro.begin(true)
+
+
+func _put_menu_away() -> void:
+	ui_open = false
+	menu.appear(false)
+	menu.visible = false
+
+
+## Nothing gets between the listener and the first pictures. Only if no music comes, the menu offers some.
+func _offer_menu(patience := 20.0) -> void:
+	while patience > 0.0:
+		await get_tree().process_frame
+		patience -= get_process_delta_time()
+		if ui_open or Audio.where() > 0.0:
+			return
+	_log_event("Menü geöffnet, weil keine Musik kommt")
+	_toggle_menu()
 
 
 func _watched() -> bool:

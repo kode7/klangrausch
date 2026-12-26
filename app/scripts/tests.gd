@@ -580,10 +580,15 @@ func _test_opening() -> void:
 			await get_tree().process_frame
 		var took := (Time.get_ticks_msec() - shown) / 1000.0
 		await get_tree().create_timer(0.5).timeout
-		var good: bool = closed and playing and ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
+		var good: bool = closed and playing and not ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
 			and visuals.index == maxi(visuals.ids.find("supernova"), 0) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
 		print("INTROTEST %s: %s, %.1f s, gewartet %.1f s, Titel %d, Visual %d, Menü %s" % ["ok" if good else "FEHLER",
 			"übersprungen" if skipped else "ganz", took, (shown - began) / 1000.0, Audio.current, visuals.index, "offen" if ui_open else "zu"])
+	await _offer_menu(0.3)
+	var left_alone := not ui_open
+	Audio.player.stop()
+	await _offer_menu(0.3)
+	print("INTROTEST %s: mit Musik bleibt das Menü zu, ohne geht es auf" % ("ok" if left_alone and ui_open else "FEHLER"))
 	get_tree().quit()
 
 
