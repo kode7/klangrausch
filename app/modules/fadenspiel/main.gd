@@ -1,6 +1,7 @@
 extends Visual
 ## String art: straight threads between two rings tie themselves into one figure after the
 ## other, bright on dark while the music is quiet and dark on bright when it is loud.
+## Before a drop the threads are drawn into tight strands; it lets them go and breaks the day.
 
 const FIGURES := 6
 const STAY := 9.0  # seconds a figure stands
@@ -9,20 +10,31 @@ const ANGLES := [120.0, 144.0, 108.0, 72.0, 90.0, 135.0]  # degrees, a new one e
 const NIGHT := 28.0  # neon on black, as long as the music stays as it is
 const DAY := 20.0  # dark on a glowing ground
 const SWEEP := 7.0  # seconds for the border to travel around the listener
+const AHEAD := 14.0  # seconds before a drop from which on the night waits for it
 var _time := 0.0
 var _loud := Audio.energy
 var _usual := 0.5  # how loud this piece mostly is
 var _over := 0.0  # how much of this night or day has passed, 0 to 1
 var _swept := 1.0  # how far the border has come
 var _day := false  # it is day, or dawns
+var _breaks := false  # a drop has brought it
+var _dawns := false  # and will, as soon as night has fallen
+var _axis := Vector3.FORWARD  # along which the border travels
+var _fallen := Audio.drop
+var _since := 99.0  # seconds since the last drop
+var _tied := 0.0  # seconds spent on the figures
+var _taut := 0.0  # how far the threads are drawn together into strands
+var _taut_speed := 0.0
 var _turns := 0
 var _clock := 0.0
 var _angle := 2.0
 var _loose := 0.0
 var _span := 1.0  # beats from one run of light to the next
+var _soft := 0.0  # broad and faint instead of thin and bright: whatever sweeps past would flicker
 
 
 func build() -> void:
+	peaks = true
 	whole = true
 	lasting = ["_clock", "_angle", "_loose", "_span", "_usual"]
 	var threads := 1536 if rich else 768
@@ -32,31 +44,75 @@ func build() -> void:
 		.set_shader_parameter("N", float(threads))
 	while _time < float(OS.get_environment("KR_THREADS")):  # for tests
 		_time += 0.1
+		_tie(0.1)
 		_pass_the_day(0.1)
 
 
 ## Loud music brings the day and keeps it, quiet music the night. While nothing changes, the
 ## clock does it. The border crosses every spot once and slowly, along a new axis each time.
+## A drop breaks the day, from the horizon ahead: so if there is time it is night before.
 func _pass_the_day(delta: float) -> void:
 	_loud = Audio.sane(lerpf(_loud, Audio.energy, 1.0 - exp(-delta / 4.0)), 0.0, "loud")
 	_usual = Audio.sane(lerpf(_usual, Audio.energy, 1.0 - exp(-delta / 40.0)), 0.0, "usual")
+	_since += delta
+	if Audio.drop > _fallen + 0.2:
+		_since = 0.0
+		_dawns = true
+	_fallen = Audio.drop
 	_swept = minf(_swept + delta / SWEEP, 1.0)
 	if _swept < 1.0:
+		return
+	if _dawns:
+		_dawns = false
+		if not _day:
+			_turn(true)
+		return
+	if _till_drop() < AHEAD:
+		if _day and _till_drop() > SWEEP and _since > 15.0:
+			_turn()
 		return
 	var wish := clampf((_loud / maxf(_usual, 0.05) - 1.0) * 4.0, -1.0, 1.0) * (-1.0 if _day else 1.0)
 	_over += delta / (DAY if _day else NIGHT) * (1.0 + wish * absf(wish) * (5.0 if wish > 0.0 else 1.0))
 	if _over >= 1.0:
-		_over = 0.0
-		_swept = 0.0
-		_day = not _day
-		_turns += 1
+		_turn()
+
+
+func _turn(breaks := false) -> void:
+	_over = 0.0
+	_swept = 0.0
+	_day = not _day
+	_breaks = breaks
+	_turns += 1
+	_axis = Vector3(sin(_turns * 1.9), 0.55 * cos(_turns * 0.85), -cos(_turns * 1.9)).normalized()
+	if breaks:
+		var looks: Vector3 = Body.read("head.looks") if Body.on("head.looks") else Vector3.FORWARD
+		looks.y = -0.2
+		_axis = looks.normalized() if Vector2(looks.x, looks.z).length() > 0.2 else Vector3.FORWARD
+
+
+static func _till_drop() -> float:
+	return Audio.score.coming(Score.DROP, Audio.clock.time + Audio.offset)
+
+
+## No new figure is begun that a drop would find half tied, nor while one rings out.
+func _tie(delta: float) -> void:
+	var on := fposmod(_tied, STAY + WEAVE)
+	if on < STAY and on + delta >= STAY and (_till_drop() < WEAVE + 3.0 or _since < 6.0):
+		return
+	_tied += delta
 
 
 func step(delta: float) -> void:
 	_time += delta
 	_pass_the_day(delta)
-	_clock += delta * (0.5 + 1.2 * Audio.energy) * lerpf(1.0, Audio.surge, 0.6)
-	var at := fposmod(_time / (STAY + WEAVE), FIGURES)
+	_tie(delta)
+	# Drawn tight before a drop, they spring apart and swing a little too far.
+	var dt := minf(delta, 0.05)
+	var goal := pow(Audio.tension, 0.7) * (0.5 if gentle else 0.85)
+	_taut_speed += ((goal - _taut) * 25.0 - _taut_speed * 5.5) * dt
+	_taut += _taut_speed * dt
+	_clock += delta * (1.0 - 0.75 * Audio.tension) * (0.5 + 1.2 * Audio.energy) * lerpf(1.0, Audio.surge, 0.6)
+	var at := fposmod(_tied / (STAY + WEAVE), FIGURES)
 	var figure := int(at)
 	var weave := clampf(((at - figure) * (STAY + WEAVE) - STAY) / WEAVE, 0.0, 1.0)
 	var clock := Audio.clock
@@ -68,15 +124,18 @@ func step(delta: float) -> void:
 	# The multiplier rests on whole numbers, where the figure closes.
 	var m := pingpong(_time * 0.045, 5.0)
 	var part := smoothstep(0.15, 1.0, fposmod(m, 1.0))
-	_loose = lerpf(_loose, [0.0, 0.5, 0.0, 0.38][int(_time / 11.0) % 4], 1.0 - exp(-delta * 0.6))
+	var gaps: float = 0.0 if Audio.tension > 0.05 or _since < 8.0 else [0.0, 0.5, 0.0, 0.38][int(_time / 11.0) % 4]
+	_loose = lerpf(_loose, gaps, 1.0 - exp(-delta * 0.6))
 	# In fast music the light runs on every other beat only: three times a second would be a flicker.
 	if fposmod(clock.position, 2.0) < 0.12:
 		_span = 2.0 if clock.period < (0.45 if _span > 1.5 else 0.43) else 1.0
-	var axis := Vector3(sin(_turns * 1.9), 0.55 * cos(_turns * 0.85), -cos(_turns * 1.9)).normalized()
+	var moves := maxf(smoothstep(0.08, 0.35, Body.read("head.speed") as float), maxf(host.lamps[0].w, host.lamps[1].w))
+	_soft = lerpf(_soft, moves, 1.0 - exp(-delta / (0.3 if moves > _soft else 1.5)))
+	var where := 1.24 - 0.4 * sqrt(_swept) - 2.08 * _swept * _swept if _breaks else lerpf(1.25, -1.25, _swept)  # a dawn is slow where one looks
 	for mat in mats:
-		for p: Array in [["border", Vector4(axis.x, axis.y, axis.z, lerpf(1.25, -1.25, _swept))],
+		for p: Array in [["border", Vector4(_axis.x, _axis.y, _axis.z, where)],
 				["sides", Vector2(1.0, 0.0) if _day else Vector2(0.0, 1.0)], ["hue", Audio.phase * 0.006 + (figure + weave) * 0.17],
 				["figures", Vector2(figure, (figure + 1) % FIGURES)], ["weave", weave], ["clock", _clock], ["angle", _angle],
-				["times", 2.0 + floorf(m) + part], ["gaps", _loose],
+				["times", 2.0 + floorf(m) + part], ["gaps", _loose], ["soft", _soft], ["taut", _taut], ["melts", 0.24 if _breaks else 0.13],
 				["ring", fposmod(clock.position / _span, 1.0) if steady else 1.0 - Audio.beat]]:
 			mat.set_shader_parameter(p[0], p[1])

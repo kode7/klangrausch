@@ -80,6 +80,7 @@ func trance() -> void:
 func threads() -> void:
 	audio.energy = 0.5
 	var v := start("fadenspiel")
+	v.host = load("res://scripts/visuals.gd").new()  # outside the tree it only answers
 	var day := func() -> bool: return v._day
 	var night := func() -> bool: return not v._day
 	until(v, 0.5, 10.0, day)
@@ -92,6 +93,32 @@ func threads() -> void:
 	var turns: int = v._turns
 	until(v, 0.5, 240.0, func() -> bool: return false)
 	expect("ohne Wechsel in der Musik tut es die Uhr", v._turns - turns >= 6, "%d mal in vier Minuten" % (v._turns - turns))
+	# Drops known twenty seconds ahead, whatever the figures and the day are at by then.
+	var dark := 0
+	var dawns := 0
+	var half := 0
+	var tight := 1.0
+	for k in 12:
+		until(v, 0.5, 23.0, func() -> bool: return false)
+		audio.score.events.assign([Vector3(20.0, Score.DROP, 1.0)])
+		audio.clock.time = -audio.offset
+		for n in int(24.0 / DT):
+			var t := n * DT - 20.0
+			audio.clock.time += DT
+			audio.tension = pow(clampf(1.0 + t / 8.0, 0.0, 1.0), 2.0) if t < 0.0 else 0.0
+			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
+			v.step(DT)
+			if n == int(20.0 / DT) - 1:
+				dark += int(not v._day)
+				tight = minf(tight, v._taut)
+				half += int(fposmod(v._tied, v.STAY + v.WEAVE) > v.STAY + 0.1)
+		dawns += int(v._day and v._breaks and absf(v._taut) < 0.1)
+		audio.drop = 0.0
+	expect("vor einem Drop ist Nacht, und kein Muster halb geknüpft", dark == 12 and half == 0, "%d und %d von 12" % [dark, half])
+	expect("die Fäden sind dann straff", tight > 0.7, "%.2f" % tight)
+	expect("mit dem Drop bricht der Tag an, und sie springen auf", dawns == 12, "%d von 12" % dawns)
+	audio.score.events.clear()
+	v.host.free()
 	v.free()
 
 

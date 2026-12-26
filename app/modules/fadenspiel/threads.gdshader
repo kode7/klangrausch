@@ -13,6 +13,8 @@ uniform float angle = 2.0;  // favoured angles, one after the other
 uniform float times = 2.0;  // pin n is tied to pin n * times
 uniform float gaps = 0.0;
 uniform float ring = 1.0;  // from one beat to the next
+uniform float soft = 0.0;  // 1: broad and faint instead of thin and bright
+uniform float taut = 0.0;  // neighbouring threads are drawn together into strands
 varying vec2 q;  // along the thread, across it
 varying flat vec4 own;  // place in the figure, shift of its interruptions, strength, distance
 
@@ -88,9 +90,17 @@ void figure(int f, float i, out vec3 a, out vec3 b, out float u, out float dash)
 		vec3 e = swap(vec3(1.0, 0.0, 0.0), k / 8), g = swap(vec3(0.0, 1.0, 0.0), k / 8);
 		a = c * (1.0 - 2.0 * e * pow(u, bend)) * 4.3;
 		b = c * (1.0 - 2.0 * g * pow(1.0 - u, bend)) * 4.3;
-		a.xz = rot(clock * 0.09) * a.xz;
-		b.xz = rot(clock * 0.09) * b.xz;
+		a.xz = rot(clock * 0.05) * a.xz;
+		b.xz = rot(clock * 0.05) * b.xz;
 	}
+}
+// Every eighth thread is the middle of a strand, towards which its neighbours are drawn.
+void strands(int f, float i, inout vec3 a, inout vec3 b) {
+	float step = f == 0 ? 6.0 : 1.0, u, k;
+	vec3 c, d;
+	figure(f, i + step * (4.0 - mod(floor(i / step), 8.0)), c, d, u, k);
+	a = mix(a, c, taut);
+	b = mix(b, d, taut);
 }
 vec3 glide(vec3 p, vec3 o, float m) {
 	float l = mix(length(p), length(o), m);
@@ -100,7 +110,7 @@ vec3 glide(vec3 p, vec3 o, float m) {
 vec3 plucked(vec3 p, vec4 lamp) {
 	float l = length(p);
 	vec3 d = p / l - lamp.xyz;
-	return mix(p, lamp.xyz * l, 0.55 * lamp.w * exp(-dot(d, d) * 3.0));
+	return mix(p, lamp.xyz * l, 0.35 * lamp.w * exp(-dot(d, d) * 3.0));
 }
 void vertex() {
 	float i = VERTEX.z, t = VERTEX.x, strength = 1.0, u, v, k, l;
@@ -111,6 +121,11 @@ void vertex() {
 	if (mine) i = floor(mod((i - N) * 16.0, N)) + mod(i, 7.0);
 	figure(int(figures.x), i, a, b, u, k);
 	figure(int(figures.y), i, c, d, v, l);
+	if (taut != 0.0 && !mine) {
+		strands(int(figures.x), i, a, b);
+		strands(int(figures.y), i, c, d);
+		strength *= 1.0 - 0.35 * taut;  // they shine on top of each other now
+	}
 	// One after the other, and dim while they move: whole bundles sweeping past would flicker.
 	// Scattered all over the figure, or half of the view would be empty for a while.
 	float m = smoothstep(0.0, 1.0, clamp(weave * 3.6 - 2.6 * fract(i * 0.61803399), 0.0, 1.0));
@@ -139,7 +154,7 @@ void vertex() {
 	float far = length(p - eye);
 	vec3 across = cross(ab, p - eye);
 	across /= max(length(across), 1e-4);
-	float wide = 0.0052 * mix(far, 4.5, 0.45);
+	float wide = 0.0052 * mix(far, 4.5, 0.45) * (1.0 + 2.2 * soft);
 	VERTEX = strength > 0.004 ? p + across * VERTEX.y * wide : vec3(0.0, -1e5, 0.0);
 	q = vec2(t, VERTEX_ID % 2 == 0 ? -1.0 : 1.0);
 	own = vec4(mix(u, v, m), m < 0.5 ? k : l, strength, far);
@@ -156,8 +171,9 @@ void fragment() {
 	vec3 d = normalize(WHERE);
 	float power = own.z * whole * (0.50 + 0.55 * loud + 0.20 * bead) / (1.0 + own.w * own.w * 0.011);
 	vec3 c = neon(hue + 0.30 * q.x + 0.10 * sin(own.x * TAU));
-	vec3 night = (c * (core * 0.95 + halo * 0.30) + 0.22 * core) * power;
-	float cover = core * clamp(own.z * whole * (0.75 + 0.3 * loud + 0.2 * bead), 0.0, 1.0), light = day(d);
+	float bell = (1.0 - y * y) * (1.0 - y * y);
+	vec3 night = mix(c * (core * 0.95 + halo * 0.30) + 0.22 * core, (c * 0.95 + 0.15) * bell * 0.38, soft) * power;
+	float cover = mix(core, bell * 0.32, soft) * clamp(own.z * whole * (0.75 + 0.3 * loud + 0.2 * bead), 0.0, 1.0), light = day(d);
 	vec3 ink = neon(hue + 0.30 * q.x) * (0.22 + 0.22 * bead);
 	float s = share_of(WHERE, 0.6 * core);
 	ALBEDO = (display(night) * (1.0 - light) + display(ink) * cover * light) * s * s;
