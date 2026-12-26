@@ -58,6 +58,7 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 | `expires` | letzter Tag, an dem es gilt, oder `null` für unbegrenzt |
 | `api`, `engine` | `3` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
 | `needs` | `["compute"]`, wenn es Compute-Shader braucht, sonst `[]` |
+| `mood` | `"ruhig"` oder `"treibend"`. Danach sucht die zufällige Reihenfolge aus, was zur Musik passt. Darf fehlen |
 
 ## main.gd
 
@@ -86,6 +87,7 @@ Diese Werte setzt du in `build()`:
 | --- | --- |
 | `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. Unter 1 gibt es keine Kantenglättung, dünne Linien brauchen also 1 |
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
+| `peaks` | `true`, wenn das Visual selbst sichtbar auf Drops antwortet. Dann wechselt die App nicht kurz davor, sondern erst danach |
 | `whole` | `true`: Die Hände drehen das ganze Visual. Sonst drehen die Shader selbst mit `grab` |
 | `pinned` | dieser Teil bleibt an seinem Platz und dreht sich um die eigene Mitte |
 | `roam` | wie viele Meter man sich im Stehmodus von der Mitte entfernen kann, bevor das Visual mitkommt, sonst 2. Kleiner setzen, wenn es von der Seite zerfällt. Prüfen mit `KR_HEAD=1.1,-0.35,-0.9` vor dem Bildtest |
