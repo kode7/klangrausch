@@ -112,7 +112,8 @@ void vertex() {
 	figure(int(figures.x), i, a, b, u, k);
 	figure(int(figures.y), i, c, d, v, l);
 	// One after the other, and dim while they move: whole bundles sweeping past would flicker.
-	float m = smoothstep(0.0, 1.0, clamp(weave * 3.6 - 2.6 * fract(u + 0.13), 0.0, 1.0));
+	// Scattered all over the figure, or half of the view would be empty for a while.
+	float m = smoothstep(0.0, 1.0, clamp(weave * 3.6 - 2.6 * fract(i * 0.61803399), 0.0, 1.0));
 	strength *= 1.0 - 0.94 * smoothstep(0.0, 0.10, m) * smoothstep(1.0, 0.90, m);
 	a = glide(a, c, m);
 	b = glide(b, d, m);
