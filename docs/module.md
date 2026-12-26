@@ -131,7 +131,7 @@ Meistens reichen Verknüpfungen, siehe „Der Körper steuert“. Für mehr:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `host.lamps[i]` | `xyz` ist die Richtung, in die die Hand mit gedrücktem Trigger zeigt, `w` die geglättete Stärke |
+| `host.lamps[i]` | das Handlicht: `xyz` ist die Richtung, in die die Hand zeigt, `w` die geglättete Stärke. Mit gedrücktem Trigger bis 1, bei einer Hand, die sich nur bewegt, bis 0.5 |
 | `host.grips[i]` | ob der Griff gedrückt ist |
 | `GpuSim.hands` | Strahl jeder Hand: `from`, `to`, `on`, und `grab` für den Trigger. Kann leer sein |
 | `host.leading(self)` | falsch, wenn das Visual gerade verschwindet. Dann nicht mehr auf Hände reagieren |
@@ -315,7 +315,7 @@ void fragment() {
 Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt deshalb nie direkt dem Schlag:
 
 - Bewegung darf auf den Takt reagieren, Helligkeit nur auf `a_calm`, `spec_calm` oder selbst geglättete Werte.
-- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände und bei Verknüpfungen noch einmal mit bewegtem Körper. Was später kommt oder durch das Handlicht entsteht, musst du selbst im Blick haben. Das ist eine grobe Prüfung und kein Zertifikat.
+- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände und bei Verknüpfungen noch einmal mit bewegtem Körper samt Handlicht. Ohne Verknüpfungen geht das mit `KR_BODY=1 tools/flash.sh nummer` (hämmert auf den Trigger) und `KR_BODY=2` (tanzt nur mit). Was später kommt, musst du selbst im Blick haben. Das ist eine grobe Prüfung und kein Zertifikat.
 
 ## Häufige Fehler
 

@@ -52,6 +52,7 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Stick links/rechts | Visual wechseln |
 | Eine Griff-Taste kurz drücken | Nächstes Visual |
 | Eine Griff-Taste halten und die Hand bewegen | Visual greifen, drehen, heranholen; Attractor und Metaballs drehen sich dabei um ihre eigene Mitte; im Lichtrenner die nächste Abzweigung wählen; in der Supernova Teilchen einsammeln; eine Metaball-Kugel nehmen und werfen |
+| Die Hände bewegen, ohne zu drücken | Ein schwächeres Handlicht: Fäden, Quallen und Muster folgen der Hand |
 | Trigger halten | Etwas hinzufügen: Teilchen, Fäden, Licht in den Spiegeln, eine neue Metaball-Kugel an der Hand; im Funkenflug den Funken locken |
 | Stick hoch/runter | Scrollen |
 | A / X | Play / Pause |

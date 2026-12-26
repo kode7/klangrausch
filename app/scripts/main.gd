@@ -916,9 +916,13 @@ func _reach_in(delta: float) -> void:
 	if _reach.is_empty():
 		for i in 2:
 			_reach.append({"from": Vector3.ZERO, "to": Vector3.ZERO, "v_from": Vector3.ZERO,
-				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0})
+				"v_to": Vector3.ZERO, "on": 0.0, "grab": 0.0, "stir": 0.0})
 		GpuSim.hands = _reach
 	var body: Array[Dictionary] = [{}, {}]
+	var head := {"at": camera.global_position, "basis": camera.global_basis.orthonormalized()}
+	var robot := xr == null and OS.has_environment("KR_BODY")
+	if robot:
+		_play_robot(body, head, delta)
 	for i in 2:
 		var h := _reach[i]
 		var live := xr != null and hands[i].get_is_active() and not ui_open
@@ -948,10 +952,16 @@ func _reach_in(delta: float) -> void:
 			if grip and not visuals.grips[1]:
 				print("WURF gefangen=", visuals.catch(1))
 			visuals.grips[1] = grip
-		if live and not gestures.ceded(i):
+		if robot:
+			live = true
+			from = body[i].at
+			to = from - (body[i].basis as Basis).z * 4.5
+			grab = body[i].trigger
+		elif live and not gestures.ceded(i):
 			body[i] = {"at": from, "basis": _joints[i] if gestures.bare[i] else hands[i].global_basis.orthonormalized(),
 				"trigger": grab, "grip": _grip_pull(i)}
-		if visuals.claims("trigger", i):
+		var taken := visuals.claims("trigger", i)
+		if taken:
 			grab = 0.0  # the visual has its own use for it
 		if live and h.on > 0.0 and delta > 0.0:
 			var k := 1.0 - exp(-delta * 30.0)
@@ -964,19 +974,30 @@ func _reach_in(delta: float) -> void:
 		h.to = to
 		h.on = (2.0 if _held == i and visuals.feels_grip() else 1.0) if live else 0.0
 		h.grab = grab if live else 0.0
-		visuals.shine(i, to - visuals.global_position, h.grab, delta)
-	var head := {"at": camera.global_position, "basis": camera.global_basis.orthonormalized()}
-	if xr == null and OS.has_environment("KR_BODY"):
-		_play_robot(body, head, delta)
+		# A hand that merely moves already leaves some light, without any button. It lingers, so that
+		# it does not flicker with a hand that swings to and fro.
+		h.stir = 0.0 if taken or not live else maxf(h.stir - delta * 0.6, smoothstep(0.25, 1.4, (h.v_from as Vector3).length() + 0.15 * (h.v_to as Vector3).length()))
+		visuals.shine(i, to - visuals.global_position, maxf(h.grab, 0.5 * h.stir), delta)
 	Body.feed({} if ui_open or (xr != null and _taken_off()) else head, body, visuals.global_position, delta)
 
 
-## A made-up body for tests that never stops moving and hammers on trigger and grip.
+## A made-up body for tests that never stops moving and hammers on trigger and grip. With
+## KR_BODY=2 it dances in time instead, with nothing pressed.
 func _play_robot(body: Array[Dictionary], head: Dictionary, delta: float) -> void:
 	if _robot == 0.0:
 		_robot_from = camera.position
 	_robot += delta
 	var t := _robot
+	if OS.get_environment("KR_BODY") == "2":
+		var x := Audio.clock.position * PI
+		camera.position = _robot_from + Vector3(0.05 * sin(x), 0.025 * cos(x * 2.0), 0)
+		head.at = camera.global_position
+		head.basis = Basis(Vector3.RIGHT, 0.08 * cos(x * 2.0))
+		for i in 2:
+			var swing := sin(x + i * PI * 0.5)
+			body[i] = {"at": _robot_from + Vector3(0.6 * i - 0.3 + 0.12 * swing, -0.2 + 0.18 * swing, -0.45),
+				"basis": Basis.from_euler(Vector3(0.4 * swing, 0.3 * swing, 0)), "trigger": 0.0, "grip": 0.0}
+		return
 	camera.position = _robot_from + Vector3(0.30 * sin(t * 1.3), 0.16 * sin(t * 1.7), 0.15 * sin(t * 1.1))
 	head.at = camera.global_position
 	head.basis = Basis.from_euler(Vector3(0.3 * sin(t * 1.2), 0.5 * sin(t * 0.8), 0.25 * sin(t * 1.5)))
