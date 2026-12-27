@@ -54,7 +54,8 @@ test)
   grep -nE "res://modules/" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null && fail "Dateien des Moduls relativ laden (preload(\"sim.gd\"), folder()): Im Paket liegen sie woanders."
   grep -nE "exp\(-pow\(" "$M"/*.{gdshader,gdshaderinc,glsl} 2>/dev/null && fail "pow() mit negativer Zahl lässt auf AMD ganze Formen verschwinden: bump(x) nehmen."
   light=1; grep -q '"compute"' "$M/module.json" && light=0
-  ls "$M"/*.glsl > /dev/null 2>&1 && [ $light = 1 ] && fail "Compute-Shader brauchen \"needs\": [\"compute\"] in module.json."
+  # With a simpler version for those without compute shaders it needs nothing; "leicht" then shows whether that is true.
+  ls "$M"/*.glsl > /dev/null 2>&1 && [ $light = 1 ] && ! grep -qE "^[^#]*\brich\b" "$M/main.gd" && fail "Compute-Shader brauchen \"needs\": [\"compute\"] in module.json, oder eine einfache Fassung für alle, bei denen rich nicht gilt."
   import
   # As a package, and newer than the one lying in the project: this is what others will get.
   mkdir "$T/from"; cp -R "$M" "$T/from/$id"; [ -f "$M/preview.png" ] || cp app/icon.png "$T/from/$id/preview.png"
