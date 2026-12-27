@@ -1,0 +1,15 @@
+{
+	"id": "drei-monde",
+	"name": "Drei Monde",
+	"description": "Nacht auf einem fremden Planeten: Du stehst auf einem zugefrorenen See unter drei Monden. Rundum wachsen gläserne Schneeflocken auf langen Stielen und weiße Kristalle voller Noppen mit der Musik. Zeig mit dem Trigger hin, und sie schießen hoch, unter deinen Schritten leuchtet das Eis.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "ruhig",
+	"needs": [],
+	"sources": []
+}
