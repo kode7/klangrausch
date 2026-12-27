@@ -18,6 +18,7 @@ const GAP := 24.0
 const ABOVE := 296.0  # what stands above a table on the leaf
 const WIDE := 1680.0  # from here on the leaf lies to the left and leaves the visual free
 const HINTS := {"grab": "Ziehen: greifen", "light": "Rechte Taste: Licht", "near": "Mausrad: näher", "full": "Doppelklick: Vollbild"}
+const ZOOM := Vector2(0.8, 1.6)
 const LOUD := 0.1  # at least, at the start: nobody should think the app is broken
 const HINT_TIME := 25.0  # seconds, each time the app starts
 
@@ -40,6 +41,8 @@ var _stays := false  # M holds it
 var _sent := false  # M sent it away
 var _pointer := Vector2(-1, -1)  # outside
 var _heard := ""
+var _wondering := 0.0  # seconds since something else is heard, whose names are not known yet
+var _guessed := false  # the card shows the name of a file for want of a better one
 var _level := -1
 var _before := Window.MODE_WINDOWED
 var _frame := Rect2i()  # the window while it does not fill the screen
@@ -54,7 +57,7 @@ var _files: FileDialog
 func open(m: Menu, saved: Dictionary) -> void:
 	menu = m
 	_noted = saved.duplicate()
-	zoom = clampf(saved.get("zoom", 1.0), 0.8, 1.6)
+	_zoom_to(saved.get("zoom", 1.0), true)
 	_frame = saved.get("rahmen", Rect2i())
 	Audio.volume = clampf(saved.get("laut", 1.0), LOUD, 1.0)
 	_can.assign(saved.get("gekonnt", []))
@@ -80,6 +83,7 @@ func open(m: Menu, saved: Dictionary) -> void:
 	mouse.did.connect(_did)
 	get_window().files_dropped.connect(brought.emit)
 	menu.files_wanted.connect(open_files)
+	menu.zoom_set.connect(_zoom_to.bind(true))
 
 
 func _process(delta: float) -> void:
@@ -147,7 +151,7 @@ func _make_files() -> void:
 	_files.use_native_dialog = true
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.current_dir = Audio.music_dir()
-	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else [])
+	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else []) + Haul.LISTS
 	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), "Musik")
 	_files.canceled.connect(func() -> void: _choosing = false)
 	_files.files_selected.connect(_chosen)
@@ -160,10 +164,10 @@ func _chosen(paths: PackedStringArray) -> void:
 	brought.emit(paths)
 
 
-## A line over the visual. With a leaf open the leaf has to say it.
+## A line over the visual. Where the leaf leaves no room beside it, the leaf has to say it.
 func tell(what: String) -> void:
 	_stir()
-	_card.say([what.replace("\n", ".  ")], 5.0)
+	_card.say([what.replace("\n", ", ")], 5.0)
 
 
 ## When everything ends.
@@ -173,13 +177,22 @@ func leave(seconds: float) -> void:
 
 # --- What is said over the visual
 
-## A new track is announced when the bar is not there to show it.
+## Of a file of one's own only its name is known so far.
+func _vague() -> bool:
+	return Audio.own_current >= 0 and menu.own != null and not menu.own.about(Audio.own[Audio.own_current]).read
+
+
+## A new track is announced when the bar is not there to show it. Title and artist of a file have to
+## be read first; if that takes longer than a second its name will do until then.
 func _tell(room: Vector2, floor_y: float, delta: float) -> void:
-	if menu.playing and menu.heard() != _heard:
+	var vague := _vague()
+	_wondering = _wondering + delta if vague else 0.0
+	if menu.playing and menu.heard() != _heard and (not vague or _wondering > 1.0):
 		_heard = menu.heard()
-		if _shown < 0.5 and not _card.busy():
+		if _shown < 0.5 and (not _card.busy() or _guessed):
 			_card.say([menu.title, menu.over, menu.seen()], 5.0)
-	_card.position = Vector2(48, floor_y - 40.0)
+			_guessed = vague
+	_card.position = Vector2(48.0 + (GAP + Menu.W if menu.leaf.visible and room.x >= WIDE else 0.0), floor_y - 40.0 - 40.0 * _hint.modulate.a)
 	var left := HINTS.keys().filter(func(what: String) -> bool: return what not in _can)
 	if _hinted < HINT_TIME and not left.is_empty() and menu.section < 0 and _shown == 1.0:
 		_hinted += delta
@@ -389,9 +402,11 @@ func turn_full() -> void:
 	_did("full")
 
 
-func _zoom_to(to: float) -> void:
-	zoom = clampf(snappedf(to, 0.1), 0.8, 1.6)
-	_card.say(["Größe %d %%" % roundi(zoom * 100.0)], 1.5)
+func _zoom_to(to: float, quietly := false) -> void:
+	zoom = clampf(snappedf(to, 0.1), ZOOM.x, ZOOM.y)
+	menu.zoom = zoom
+	if not quietly:
+		_card.say(["Größe %d %%" % roundi(zoom * 100.0)], 1.5)
 
 
 ## How much finer than usual the screen is. KR_UI says it for tests.
@@ -409,7 +424,9 @@ func _fit() -> void:
 	var w := get_window()
 	var room := Vector2(twin.picture() if twin else w.size)
 	var dense := DENSE_TWIN * room.y / 1080.0 if twin else DENSE * _density()
-	var scale := minf(dense * zoom, minf(room.x / LEAST.x, room.y / LEAST.y))
+	var most := minf(room.x / LEAST.x, room.y / LEAST.y)
+	var scale := minf(dense * zoom, most)
+	menu.most = most / dense
 	if twin:
 		twin.fit(scale)
 	elif scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):

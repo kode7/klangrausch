@@ -118,7 +118,8 @@ func _filter_key() -> UI.Tap:
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, strong), 1.5, strong * 0.6)
 		UI.icon(k, "sliders", Vector2(34, 28), 11.0, look.dim.lerp(look.lit2, strong), 0.0)
-		look.write(k, Vector2(62, 37), "Filter" if n == 0 else "Filter  ·  %d" % n, 24, look.dim.lerp(look.ink, maxf(strong, 0.4))),
+		look.write(k, Vector2(62, 37), "Filter" if n == 0 else "Filter  ·  %d" % n, 24, look.dim.lerp(look.ink, maxf(strong, 0.4)))
+		UI.mark(k, Vector2(96, 46), look.lit2, 28.0),
 		func() -> void: turn(LIST if page == FILTER else FILTER))
 	k.alive = true
 	return k

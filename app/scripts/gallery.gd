@@ -196,6 +196,7 @@ func _paint_card(k: UI.Tap, n: int) -> void:
 	if picture:
 		k.draw_texture_rect(picture, r, false, Color(0.32, 0.32, 0.36) if old else Color.WHITE * lerpf(0.72, 1.0, maxf(k.heat, k.on)))
 	look.line(k, look.field(r, 0.0), look.faint.lerp(look.lit2, k.heat).lerp(look.lit, k.on), 2.0, maxf(k.heat, k.on))
+	UI.mark(k, Vector2(r.get_center().x, r.end.y - 9.0), look.lit)
 	var word := ""
 	if old:
 		word = "Abgelaufen"

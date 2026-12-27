@@ -60,6 +60,7 @@ var part := 0  # counts the sections of the track: goes up where the music turns
 var own: Array[String] = []  # files the listener has chosen
 var own_current: int:  # which of them is playing, or -1
 	get: return _own
+var own_line := OwnLine.new()  # how they follow one another
 var frozen := false:  # nothing the visuals see moves on, and later it goes on from there
 	set(on):
 		frozen = on
@@ -150,6 +151,8 @@ func _ready() -> void:
 	player.finished.connect(func() -> void:
 		if _opening:
 			end_opening()
+		elif _own >= 0:
+			_go_on()
 		else:
 			next(1))
 	add_child(deck)
@@ -157,8 +160,9 @@ func _ready() -> void:
 		_make_way(SKIP)
 		_begin(net.position(), net, same))
 	deck.soon.connect(func() -> void:
-		if _own >= 0:
-			prepare(own[_after(1)], 0.0))
+		var i := _after(1, true) if _own >= 0 else -1
+		if i >= 0:
+			prepare(own[i], 0.0))
 	deck.moved_on.connect(func() -> void:
 		if _own >= 0:
 			_own = own.find(net.url)
@@ -169,8 +173,7 @@ func _ready() -> void:
 		if how != NetPlayer.WHOLE and FileAccess.file_exists(own[_own]):
 			track_changed.emit("Nicht lesbar: " + title_of(own[_own]))
 			own_failed.emit(own[_own])
-		if own.any(_playable):
-			next(1))
+		_go_on())
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
@@ -187,22 +190,10 @@ func scan() -> void:
 	var playing := tracks[current] if current >= 0 and current < tracks.size() else ""
 	tracks = ["res://demo/klangrausch_demo.mp3"]
 	if NetPlayer.program() == "":  # with ffmpeg there are radio and Audius instead
-		_scan_dir(music_dir(), 0, tracks)
+		var there := Haul.new()
+		there.gather([music_dir()])
+		tracks.append_array(there.found)
 	current = tracks.find(playing)
-
-
-func _scan_dir(path: String, depth: int, into: Array[String]) -> void:
-	var dir := DirAccess.open(path)
-	if dir == null or depth > 4:
-		return
-	var files := Array(dir.get_files())
-	files.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
-	for f: String in files:
-		if _plays(f):
-			into.append(path.path_join(f))
-	for d in dir.get_directories():
-		if not d.begins_with(".") and not d.ends_with("library"):
-			_scan_dir(path.path_join(d), depth + 1, into)
 
 
 static func _plays(path: String) -> bool:
@@ -346,38 +337,32 @@ func seek(to: float) -> void:
 		_begin(to, null, true)
 
 
-## Takes files along, and whole folders. Returns the place of the first one in `own`, -1 if none can be played.
-func add_own(paths: PackedStringArray) -> int:
-	var found: Array[String] = []
-	for p in paths:
-		if OS.get_name() == "Windows":  # so that the same file is known by the same name
-			p = p.replace("\\", "/")
-		if DirAccess.dir_exists_absolute(p):
-			_scan_dir(p, 1, found)
-		elif _plays(p):
-			found.append(p)
+## Takes files along. Those that are in the list already stay where they are.
+func add_own(files: Array[String]) -> void:
 	var known := {}
 	for p in own:
 		known[p] = true
-	for p in found:
-		if not known.has(p):
-			known[p] = true
-			own.append(p)
-	deck.settle()
-	return own.find(found[0]) if not found.is_empty() else -1
+	own.append_array(files.filter(func(p: String) -> bool: return not known.has(p)))
+	lay_own(own)
+
+
+## The same files, in the order in which they are to be heard.
+func lay_own(line: Array[String]) -> void:
+	if not own_line.is_laid(line):
+		own_line.lay(line, own[_own] if _own >= 0 else "")
+		deck.settle()
 
 
 ## Takes one out of the list. If it was playing the next one follows, and the very last plays to its end.
 func drop_own(i: int) -> void:
 	deck.settle()
+	var was := i == _own
+	var goes_on := "" if _own < 0 else own_line.step(own[i], 1, _playable) if was else own[_own]
+	var line := own_line.without(own[i])
 	own.remove_at(i)
-	if i < _own:
-		_own -= 1
-	elif own.is_empty():
-		_own = -1
-	elif i == _own:
-		_own = posmod(i - 1, own.size())
-		_own = _after(1)
+	_own = own.find(goes_on)
+	lay_own(line)
+	if was and _own >= 0:
 		if sounding():
 			play_own(_own)
 		else:  # in a pause it stays quiet
@@ -391,18 +376,19 @@ func clear_own() -> void:
 	deck.settle()
 	own.clear()
 	_own = -1
+	lay_own(own)
 
 
 ## False if none can be played. One that is no longer there is passed over without a word.
 func play_own(i: int, at := 0.0) -> bool:
 	if i < 0 or i >= own.size():
 		return false
+	own_line.choose(own[i], own[_own] if _own >= 0 else "")
 	_own = i
 	if not FileAccess.file_exists(own[i]):
 		_own = _after(1)
 		at = 0.0
-		if not _playable(own[_own]):
-			_own = -1
+		if _own < 0:
 			return false
 	var path := own[_own]
 	if NetPlayer.program() != "":
@@ -415,21 +401,24 @@ func play_own(i: int, at := 0.0) -> bool:
 		return true
 	deck.refused[path] = true
 	own_failed.emit(path)
-	return own.any(_playable) and play_own(_after(1))
+	return play_own(_after(1))
 
 
 func _playable(path: String) -> bool:
 	return not deck.is_refused(path) and FileAccess.file_exists(path)
 
 
-## The next one of our own files that can be played, or the one before.
-func _after(step: int) -> int:
-	var i := _own
-	for n in own.size():
-		i = posmod(i + step, own.size())
-		if _playable(own[i]):
-			break
-	return i
+## The next one of our own files that can be played, or the one before. -1 if there is none.
+func _after(step: int, by_itself := false) -> int:
+	return own.find(own_line.step(own[_own], step, _playable, by_itself))
+
+
+## One of them is over.
+func _go_on() -> void:
+	var i := _after(1, true)
+	if i >= 0:
+		_own = i
+		play_own(i)
 
 
 func end_opening() -> void:
@@ -442,7 +431,10 @@ func end_opening() -> void:
 
 func next(step: int) -> void:
 	if _own >= 0:
-		play_own(_after(step))
+		var i := _after(step)
+		if i >= 0:
+			_own = i
+			play_own(i)
 	elif not tracks.is_empty():
 		play_index(posmod(current + step, tracks.size()))
 

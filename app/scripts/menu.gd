@@ -31,6 +31,7 @@ signal list_added
 signal list_removed
 signal track_kept(id: String)  # into the playlist or out of it
 signal files_wanted(folder: bool)  # to be chosen in the system's own dialog
+signal zoom_set(to: float)  # in the window
 signal touched  # the pointer reached something new
 
 const W := 1180
@@ -39,6 +40,7 @@ const LEAF := 720
 const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
 enum { LINE, CATALOG, LIST }  # the pages under Visuals
+const SIZES: Array[Array] = [["Klein", 0.8], ["Normal", 1.0], ["Groß", 1.3], ["Sehr groß", 1.6]]
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
 const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
 	["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
@@ -81,6 +83,8 @@ var knock := 1  # see Pulse.NAMES
 var body := 416.0  # height of the tables; in the window as much as there is
 var twin := false  # a picture for each eye
 var depth := 2  # see SideBySide.DEPTHS
+var zoom := 1.0  # of bar and leaf in the window
+var most := INF  # there is no room for more than that
 
 var section := -1
 var _wanted := -1
@@ -266,6 +270,7 @@ func _paint_tab(k: UI.Tap, i: int) -> void:
 	var color := look.lit if i % 2 == 0 else look.lit2
 	look.shine(k, Vector2(0, y), TABS[i][0], 22, look.dim.lerp(color, power), look.title, power, wide,
 		HORIZONTAL_ALIGNMENT_CENTER)
+	UI.mark(k, Vector2(wide * 0.5, y + 13.0), color)
 
 
 # --- Leaf ---------------------------------------------------------------------------------
@@ -313,24 +318,34 @@ func choose_tracks() -> void:
 		f.open = f.inside.get_child(0) is AudiusShelf
 
 
-## Into the search field, wherever one is. For the keyboard in the window.
+## Into the search field, for the keyboard in the window: that of one's own files if they are playing
+## or in sight, or else that of Audius.
 func search() -> void:
-	if not Audius.available():
+	var in_sight := section == 0 and _wanted == 0 and _folds.any(func(f: UI.Fold) -> bool: return f.open and f.inside.get_child(0) is OwnShelf)
+	var mine := own != null and not Audio.own.is_empty() and (in_sight or Audio.own_current >= 0)
+	if not mine and not Audius.available():
 		return
-	_open_leaf(0)
-	var shelf: AudiusShelf
-	for f in _folds:
-		if f.inside.get_child(0) is AudiusShelf:
-			shelf = f.inside.get_child(0)
-			f.throw_open()
-		else:
-			f.open = false
-	audius.wake()
+	if not mine:
+		audius.wake()
+	var shelf := open_shelf(OwnShelf if mine else AudiusShelf)
 	while is_instance_valid(shelf) and _wanted == 0 and not shelf.field.is_visible_in_tree():
 		await get_tree().process_frame  # the leaf is still on its way
 	if is_instance_valid(shelf) and _wanted == 0:
 		shelf.field.grab_focus()
 		(shelf.field as LineEdit).select_all()
+
+
+## Unfolds the field with own files or with Audius at once.
+func open_shelf(kind: Script) -> Control:
+	_open_leaf(0)
+	var shelf: Control
+	for f in _folds:
+		if is_instance_of(f.inside.get_child(0), kind):
+			shelf = f.inside.get_child(0)
+			f.throw_open()
+		else:
+			f.open = false
+	return shelf
 
 
 ## The list of all keys.
@@ -408,6 +423,7 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2, power), power)
 		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
 		look.write(k, Vector2(64, 71), small, 22, look.dim, look.text, k.size.x - 74)
+		UI.mark(k, Vector2(36, 77), look.lit2, 28.0)
 		if fold:
 			UI.chevron(k, Vector2(k.size.x - 28, 36), 8.0, look.dim.lerp(look.ink, k.heat), 1.0 if opened else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -522,7 +538,8 @@ func pill(text: String, active: Callable, action: Callable, even := false) -> UI
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
 		look.write(k, Vector2(0, 32), text, 22, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
-			HORIZONTAL_ALIGNMENT_CENTER), action)
+			HORIZONTAL_ALIGNMENT_CENTER)
+		UI.mark(k, Vector2(k.size.x * 0.5, 41.5), look.lit2, 28.0), action)
 	k.alive = true
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 22) + 20.0
@@ -663,6 +680,7 @@ class LoopMap:
 		look.write(k, Vector2(14, 32), look.fit(menu.playlists.all[i].name, 22, look.text, room), 22, tone)
 		if k.chosen:
 			UI.icon(k, "pencil", Vector2(k.size.x - 24, 24), 9.0, look.dim.lerp(look.lit2, k.heat), k.heat)
+		UI.mark(k, Vector2(14.0 + room * 0.5, 41.5), look.lit, 28.0)
 
 	func _parked() -> Array[int]:
 		var out: Array[int] = []
@@ -870,6 +888,8 @@ class LoopMap:
 
 func _settings() -> Control:
 	var col := UI.column(0)
+	if flat:
+		col.add_child(_sizes())
 	var beat := _fold(_ruler())
 	col.add_child(_setting("Bild an Musik angleichen", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat))
 	col.add_child(beat)
@@ -905,6 +925,22 @@ func _settings() -> Control:
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return Roll.new(col, LEAF - 52.0, _folds)
+
+
+## How large bar and leaf are. Whoever needs that does not go looking for a key for it.
+func _sizes() -> Control:
+	var line := UI.row(8)
+	var label := _key(Vector2(470, 48), func(k: UI.Tap) -> void:
+		var look := Look.now
+		look.write(k, Vector2(20, 34), "Größe", 27, look.ink)
+		if zoom > most + 0.05:
+			look.write(k, Vector2(118, 33), "mehr passt nicht ins Fenster", 22, look.dim))
+	label.alive = true
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(label)
+	for s: Array in SIZES:
+		line.add_child(pill(s[0], func() -> bool: return absf(zoom - s[1]) < 0.05, func() -> void: zoom_set.emit(s[1]), true))
+	return UI.inset(line, 0, 2)
 
 
 func _pace_said() -> String:

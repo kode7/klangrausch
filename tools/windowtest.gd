@@ -122,7 +122,7 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _files, _window, _sizes, _twin, _thrift]:
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _hauls, _files, _window, _sizes, _twin, _thrift]:
 		if OS.get_environment("ONLY") == "" or step.get_method().trim_prefix("_") in OS.get_environment("ONLY").split(" "):
 			await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
@@ -243,7 +243,7 @@ func _loudness() -> void:
 	var heard := func() -> float: return AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(audio.player.bus if audio.player.bus is int else AudioServer.get_bus_index(audio.player.bus))
 	await until(func() -> bool: return audio.energy > 0.05, 8.0)
 	var loud: float = heard.call()
-	var at: Vector2 = (bar._loud.get_global_rect().position + Vector2(lerpf(bar.KNOB.x, bar.KNOB.y, 0.5), bar.TALL * 0.5)) * root.content_scale_factor
+	var at: Vector2 = (bar._loud.get_global_rect().position + Vector2(lerpf(bar.KNOB.x, bar.KNOB.y, 0.5), bar._loud.size.y * 0.5)) * root.content_scale_factor
 	await click(at)
 	expect("Klick in die Mitte des Reglers: %.2f" % audio.volume, absf(audio.volume - 0.5) < 0.03)
 	await roll(at, MOUSE_BUTTON_WHEEL_UP, 1)
@@ -287,6 +287,16 @@ func _keys() -> void:
 	expect("Strg + macht größer: %.2f" % app.desk.zoom, is_equal_approx(app.desk.zoom, 1.1))
 	await key(KEY_0, KEY_MASK_CTRL)
 	expect("Strg 0 wieder wie vorher, nicht stumm", app.desk.zoom == 1.0 and not audio.muted)
+	await key(KEY_3)
+	await wait(0.6)
+	var sizes: Array = app.menu._sheet.find_children("*", "HBoxContainer", true, false)[0].get_children()
+	await click(middle(sizes[-1]))
+	await wait(0.3)
+	expect("Einstellungen, Größe, sehr groß: %.1f" % app.desk.zoom, app.desk.zoom == 1.6 and root.content_scale_factor == 1.0 and app.menu.most < 1.6)
+	await shot("sehr_gross")
+	app.menu.zoom_set.emit(1.0)
+	await key(KEY_ESCAPE)
+	await wait(0.5)
 
 
 ## The mouse grips and turns, points a lamp, pulls closer and lifts two hands.
@@ -363,6 +373,23 @@ func _catalogue() -> void:
 	await wait(0.6)
 
 
+## What is found in folders and lists, and what is said about the rest.
+func _hauls() -> void:
+	var music := OS.get_environment("MUSIC")
+	var find := func(what: Array) -> Array:
+		var haul: RefCounted = load("res://scripts/haul.gd").new()
+		haul.gather(PackedStringArray(what.map(func(p: String) -> String: return music + p)))
+		var short := func(p: String) -> String: return p.get_file()
+		return [haul.found.map(short), haul.odd.map(short), haul.lost]
+	var found: Array = find.call(["/Sammlung"])
+	expect("Sammlung, tief, mit Kreisen: %s" % [found], found == [["Grün & Co.mp3", "ganz unten.ogg", "2.flac", "3 ohne Namen.m4a", "kaputt.mp3"], ["alt.wma"], 0])
+	found = find.call(["/Listen/von früher.m3u"])
+	expect("Alte Liste aus Windows: %s" % [found], found == [["Grün & Co.mp3", "set.mp3"], ["live.mp3"], 1])
+	found = find.call(["/Listen/neu.m3u8", "/zettel.txt"])
+	expect("Neue Liste, dazu ein Zettel: %s" % [found], found == [["2.flac", "Grün & Co.mp3", "set.mp3"], ["alt.wma", "zettel.txt"], 0])
+	expect("Ein Ordner nur mit Listen: %s" % [find.call(["/Listen"])], find.call(["/Listen"]) == [["2.flac", "Grün & Co.mp3", "set.mp3"], ["alt.wma", "live.mp3"], 1])
+
+
 ## Files of one's own: dropped, listed, played, taken out, and there again after a restart.
 func _files() -> void:
 	var own: Node = app.own
@@ -375,7 +402,7 @@ func _files() -> void:
 	audio.deck.refused.clear()
 	app.radio.leave()
 	app.audius.leave()
-	audio.deck.close()
+	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
 	if menu.section != 0:
 		await key(KEY_1)
 	await wait(0.6)
@@ -386,14 +413,18 @@ func _files() -> void:
 	expect("Eigene Musik liegt neben Radio und Audius, noch leer: %s" % shelf.table._instead(), menu._folds.size() == 3 and "ins Fenster" in shelf.table._instead())
 	await shot("eigene_leer")
 	root.files_dropped.emit(PackedStringArray([music + "/zettel.txt", music + "/Ordner", music + "/1 eins.mp3"]))
-	expect("Abgelegt: %s" % own.word, audio.own.size() == 4 and "4 Stücke" in own.word and "zettel.txt" in own.word)
+	await until(func() -> bool: return audio.own.size() == 4, 3.0)
+	expect("Abgelegt: %s" % own.word.c_escape(), own.word == "4 Stücke hinzugefügt\nnicht abspielbar: zettel.txt")
+	await until(func() -> bool: return "3" in own.word, 3.0)
+	expect("Einmal gelesen: %s" % own.word.c_escape(), own.word == "3 Stücke hinzugefügt\n2 nicht abspielbar" and app.desk._card._lines == ["3 Stücke hinzugefügt, 2 nicht abspielbar"])
 	await until(func() -> bool: return menu.playing and audio.energy > 0.05 and "Die Probe" in menu.heard(), 6.0)
-	expect("Das erste spielt sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
+	expect("Es lief etwas anderes, also spielt das erste sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
 	var about := func() -> Array: return audio.own.map(func(p: String) -> String: return "%s|%s|%.0f|%s" % [own.about(p).title, own.about(p).artist, own.about(p).seconds, own.about(p).trouble])
 	var right := ["Über den Dächern|Die Probe|30|", "Zweites Stück|Björk & Söhne|45|", "3 ohne Namen||40|", "kaputt||0|Nicht abspielbar"]
 	await until(func() -> bool: return about.call() == right, 8.0)
 	expect("Namen und Längen: %s" % [about.call()], about.call() == right)
 	await shot("eigene")
+	await _find_own(shelf)
 	var line := func(i: int, part: int) -> Vector2: return middle(shelf.table._lines[shelf.table._shows.find(i)].get_child(part))
 	await click(line.call(1, 0))
 	expect("Klick spielt das zweite", await until(func() -> bool: return "Zweites" in menu.title and menu.playing and not audio.seeking(), 4.0) and audio.own_current == 1)
@@ -419,7 +450,17 @@ func _files() -> void:
 	# The next start. What is gone meanwhile is shown and passed over.
 	app.desk._make_files()  # as if chosen in the system's dialog, which nobody here can click
 	app.desk._files.files_selected.emit(PackedStringArray([lost, music + "/set.mp3"]))
-	expect("Aus dem Dateidialog kommen zwei dazu, das erste davon spielt", audio.own.size() == 4 and audio.own[audio.own_current] == lost)
+	await until(func() -> bool: return audio.own.size() == 4, 3.0)
+	expect("Aus dem Dateidialog kommen zwei dazu, das Lied läuft weiter: %s" % own.word, audio.own.slice(2) == [lost, music + "/set.mp3"] and own.word == "2 Stücke hinzugefügt")
+	await wait(0.7)
+	expect("auch danach noch", menu.title == "Zweites Stück" and audio.own_current == 0 and not audio.seeking() and audio.sounding())
+	own.tell("")
+	root.files_dropped.emit(PackedStringArray([lost]))
+	await until(func() -> bool: return own.word != "", 3.0)
+	expect("Nochmal dasselbe: %s" % own.word, audio.own.size() == 4 and own.word == "Schon in der Liste")
+	audio.toggle()
+	root.files_dropped.emit(PackedStringArray([lost]))
+	expect("In der Pause spielt es", await until(func() -> bool: return audio.own[audio.own_current] == lost and audio.sounding(), 3.0))
 	app._pick({"own": 3})
 	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
 	audio.seek(700.0)
@@ -431,7 +472,7 @@ func _files() -> void:
 	audio.deck.close()
 	audio.own.clear()
 	audio._own = -1
-	own.read()
+	own.read(app._cfg)
 	own._known.clear()
 	app.last.read(cfg)
 	expect("Neustart: %d Stücke, gespeichert sind nur Pfade" % audio.own.size(), audio.own.size() == 4 and JSON.parse_string(FileAccess.get_file_as_string(own.note)) == Array(audio.own))
@@ -454,6 +495,94 @@ func _files() -> void:
 	own.note = ""
 	await key(KEY_ESCAPE)
 	await wait(0.5)
+
+
+## Searching and sorting the four files, while the first one is playing.
+func _find_own(shelf: Node) -> void:
+	var own: Node = app.own
+	var names := func() -> Array: return own.list.map(func(p: String) -> String: return p.get_file().left(1))
+	await key(KEY_F, KEY_MASK_CTRL)
+	expect("Strg F sucht in der eigenen Liste", await until(func() -> bool: return shelf.field.has_focus(), 3.0))
+	var found := {}
+	for what: String in ["dachern", "daechern", "söhne", "zweites nacht", "namen", "flac", "xqz"]:
+		await write(what)
+		found[what] = names.call()
+		await frames(2)
+		if what == "daechern":
+			await shot("eigene_suche")
+		if what != "xqz":
+			shelf.field.select_all()
+	expect("Gefunden: %s" % found, found == {"dachern": ["1"], "daechern": ["1"], "söhne": ["2"], "zweites nacht": ["2"], "namen": ["3"], "flac": ["2"], "xqz": []})
+	await key(KEY_ENTER)
+	await until(func() -> bool: return app.audius.list.size() == 24, 3.0)
+	expect("Nichts dabei: Die Eingabetaste sucht es bei Audius: %s" % app.audius.words, app.audius.words == "xqz" and app.menu._folds[1].open and app.audius.shelf == -1)
+	await wait(0.4)
+	app.menu.open_shelf(shelf.get_script())
+	shelf.field.clear()
+	own.sought = ""
+	await wait(0.4)
+	var heads: Array = shelf._head.get_children()
+	var sorted := []
+	for i: int in [2, 2, 2, 0, 1, 3]:
+		await click(middle(heads[i], 0.9 if i == 3 else 0.25 if i != 0 else 0.5))
+		await wait(0.1)
+		sorted.append("".join(names.call()))
+		if sorted.size() == 1:
+			await shot("eigene_album")
+	expect("Nach Album auf, ab, wie vorher, Titel, Künstler, Länge: %s" % [sorted], sorted == ["213k", "123k", "123k", "3k12", "213k", "132k"])
+	expect("Gespielt wird in dieser Reihenfolge", audio.own.find(audio.own_line.step(audio.own[0], 1, func(_p: String) -> bool: return true)) == 2 and audio.own[0].ends_with("1 eins.mp3"))
+	own.sort_by("seconds")
+	own.sort_by("seconds")
+	await _mix_own(shelf)
+	await _announce_own()
+
+
+## Over the bare visual a new track is announced by its real names, and by that of the file only if
+## those take too long.
+func _announce_own() -> void:
+	var desk: Node = app.desk
+	var told := func(i: int) -> Array:
+		desk._card._left = 0.0
+		desk._sent = true
+		await until(func() -> bool: return desk._shown == 0.0 and desk._card.modulate.a == 0.0, 3.0)
+		app.own._known.clear()
+		audio.play_own(i)
+		var seen := []
+		var end := Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < end:
+			if desk._card.busy() and (seen.is_empty() or seen[-1] != desk._card._lines[0]):
+				seen.append(desk._card._lines[0])
+			if seen.size() == 1:
+				app.own.process_mode = Node.PROCESS_MODE_INHERIT
+			await process_frame
+		return seen
+	var quick: Array = await told.call(1)
+	await shot("eigene_karte")
+	expect("Die Karte zeigt gleich den Titel: %s" % [quick], quick == ["Zweites Stück"])
+	app.own.process_mode = Node.PROCESS_MODE_DISABLED
+	var slow: Array = await told.call(0)
+	expect("Dauert das Lesen zu lange, erst die Datei, dann der Titel: %s" % [slow], slow == ["1 eins", "Über den Dächern"])
+	desk._stir()
+	await wait(0.4)
+
+
+## Mixed and repeated by click, and kept for the next start.
+func _mix_own(shelf: Node) -> void:
+	var own: Node = app.own
+	var keys: Array = shelf.field.get_parent().get_children()
+	await click(middle(keys[1]))
+	for i in 2:
+		await click(middle(keys[2]))
+	await wait(0.4)
+	await shot("eigene_zufall")
+	expect("Zufällig an, Wiederholen aus", audio.own_line.mixed and audio.own_line.again == 0 and audio.own_line._mix[0] == audio.own[audio.own_current])
+	audio.own_line.mix(false, "")
+	audio.own_line.again = 1
+	own.read(app._cfg)
+	expect("Nach einem Neustart immer noch", audio.own_line.mixed and audio.own_line.again == 0 and audio.own_line._mix.size() == audio.own.size() and own.order == "")
+	await click(middle(keys[1]))
+	await click(middle(keys[2]))
+	expect("und wieder wie vorher", not audio.own_line.mixed and audio.own_line.again == 1)
 
 
 func _window() -> void:
@@ -495,7 +624,8 @@ func _window() -> void:
 
 ## Nothing sticks out of the window or lies on something else, and nothing is too small to read.
 func _sizes() -> void:
-	for size: Vector2i in [Vector2i(860, 560), Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+	for size: Vector2i in [Vector2i(860, 560), Vector2i(1280, 800), Vector2i(1280, 802), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		app.menu.zoom_set.emit(1.6 if size.y == 802 else 1.0)  # once as large as it gets
 		root.size = size
 		await wait(1.0)
 		var scale: float = root.content_scale_factor
@@ -516,8 +646,14 @@ func _sizes() -> void:
 			right = part.position.x + part.size.x
 		if not room.encloses(bar.get_global_rect()) or right > line.size.x + 0.5:
 			faults.append("Pult ragt hinaus")
-		if bar._title.size.x < 180.0:
-			faults.append("Platz für den Titel nur %.0f" % bar._title.size.x)
+		var names: Control = bar._title.get_parent()
+		if bar._title.size.x < 280.0 or bar._seen.size.x < 200.0 or bar._title.position.x + bar._title.size.x > names.size.x or bar._seen.position.x + bar._seen.size.x > names.size.x:
+			faults.append("Titel %.0f und Visual %.0f von %.0f" % [bar._title.size.x, bar._seen.size.x, names.size.x])
+		var side := Rect2(Vector2.ZERO, bar._side.size).grow(0.5)
+		var time := Rect2(bar._time.position, bar._time.size)
+		var loud := Rect2(bar._loud.position, bar._loud.size)
+		if not side.encloses(time) or not side.encloses(loud) or time.intersects(loud) or time.size.x < 176.0 or loud.size.x < 196.0:
+			faults.append("Zeit und Lautstärke: %s, %s" % [time, loud])
 		for tab in 3:
 			if app.menu.section != tab:
 				await key([KEY_1, KEY_2, KEY_3][tab])
@@ -531,7 +667,7 @@ func _sizes() -> void:
 				faults.append("Blatt %d ragt hinaus: %s" % [tab, here])
 			if leaf.scale.x < 0.99:
 				faults.append("Blatt %d auf %.2f verkleinert" % [tab, leaf.scale.x])
-			await shot("%d_%d" % [size.x, tab])
+			await shot("%d_%d%s" % [size.x, tab, "_gross" if size.y == 802 else ""])
 			var writing := root.gui_get_focus_owner()
 			if writing:
 				writing.release_focus()
