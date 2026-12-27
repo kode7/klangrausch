@@ -129,7 +129,7 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | A | automatisch weiter an und aus |
 | M | Pult festhalten oder wegschicken |
 | B | 3D-Brille an und aus |
-| Strg +, Strg –, Strg 0 | Größe von Pult und Blatt |
+| Strg +, Strg –, Strg 0 | Größe von Pult und Blatt, auch unter *Einstellungen* |
 | H | diese Liste in der App |
 | Esc | Blatt schließen, dann Vollbild verlassen |
 

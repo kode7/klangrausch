@@ -18,6 +18,7 @@ const GAP := 24.0
 const ABOVE := 296.0  # what stands above a table on the leaf
 const WIDE := 1680.0  # from here on the leaf lies to the left and leaves the visual free
 const HINTS := {"grab": "Ziehen: greifen", "light": "Rechte Taste: Licht", "near": "Mausrad: näher", "full": "Doppelklick: Vollbild"}
+const ZOOM := Vector2(0.8, 1.6)
 const LOUD := 0.1  # at least, at the start: nobody should think the app is broken
 const HINT_TIME := 25.0  # seconds, each time the app starts
 
@@ -56,7 +57,7 @@ var _files: FileDialog
 func open(m: Menu, saved: Dictionary) -> void:
 	menu = m
 	_noted = saved.duplicate()
-	zoom = clampf(saved.get("zoom", 1.0), 0.8, 1.6)
+	_zoom_to(saved.get("zoom", 1.0), true)
 	_frame = saved.get("rahmen", Rect2i())
 	Audio.volume = clampf(saved.get("laut", 1.0), LOUD, 1.0)
 	_can.assign(saved.get("gekonnt", []))
@@ -82,6 +83,7 @@ func open(m: Menu, saved: Dictionary) -> void:
 	mouse.did.connect(_did)
 	get_window().files_dropped.connect(brought.emit)
 	menu.files_wanted.connect(open_files)
+	menu.zoom_set.connect(_zoom_to.bind(true))
 
 
 func _process(delta: float) -> void:
@@ -400,9 +402,11 @@ func turn_full() -> void:
 	_did("full")
 
 
-func _zoom_to(to: float) -> void:
-	zoom = clampf(snappedf(to, 0.1), 0.8, 1.6)
-	_card.say(["Größe %d %%" % roundi(zoom * 100.0)], 1.5)
+func _zoom_to(to: float, quietly := false) -> void:
+	zoom = clampf(snappedf(to, 0.1), ZOOM.x, ZOOM.y)
+	menu.zoom = zoom
+	if not quietly:
+		_card.say(["Größe %d %%" % roundi(zoom * 100.0)], 1.5)
 
 
 ## How much finer than usual the screen is. KR_UI says it for tests.
@@ -420,7 +424,9 @@ func _fit() -> void:
 	var w := get_window()
 	var room := Vector2(twin.picture() if twin else w.size)
 	var dense := DENSE_TWIN * room.y / 1080.0 if twin else DENSE * _density()
-	var scale := minf(dense * zoom, minf(room.x / LEAST.x, room.y / LEAST.y))
+	var most := minf(room.x / LEAST.x, room.y / LEAST.y)
+	var scale := minf(dense * zoom, most)
+	menu.most = most / dense
 	if twin:
 		twin.fit(scale)
 	elif scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):

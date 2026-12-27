@@ -243,7 +243,7 @@ func _loudness() -> void:
 	var heard := func() -> float: return AudioServer.get_bus_volume_db(0) + AudioServer.get_bus_volume_db(audio.player.bus if audio.player.bus is int else AudioServer.get_bus_index(audio.player.bus))
 	await until(func() -> bool: return audio.energy > 0.05, 8.0)
 	var loud: float = heard.call()
-	var at: Vector2 = (bar._loud.get_global_rect().position + Vector2(lerpf(bar.KNOB.x, bar.KNOB.y, 0.5), bar.TALL * 0.5)) * root.content_scale_factor
+	var at: Vector2 = (bar._loud.get_global_rect().position + Vector2(lerpf(bar.KNOB.x, bar.KNOB.y, 0.5), bar._loud.size.y * 0.5)) * root.content_scale_factor
 	await click(at)
 	expect("Klick in die Mitte des Reglers: %.2f" % audio.volume, absf(audio.volume - 0.5) < 0.03)
 	await roll(at, MOUSE_BUTTON_WHEEL_UP, 1)
@@ -287,6 +287,16 @@ func _keys() -> void:
 	expect("Strg + macht größer: %.2f" % app.desk.zoom, is_equal_approx(app.desk.zoom, 1.1))
 	await key(KEY_0, KEY_MASK_CTRL)
 	expect("Strg 0 wieder wie vorher, nicht stumm", app.desk.zoom == 1.0 and not audio.muted)
+	await key(KEY_3)
+	await wait(0.6)
+	var sizes: Array = app.menu._sheet.find_children("*", "HBoxContainer", true, false)[0].get_children()
+	await click(middle(sizes[-1]))
+	await wait(0.3)
+	expect("Einstellungen, Größe, sehr groß: %.1f" % app.desk.zoom, app.desk.zoom == 1.6 and root.content_scale_factor == 1.0 and app.menu.most < 1.6)
+	await shot("sehr_gross")
+	app.menu.zoom_set.emit(1.0)
+	await key(KEY_ESCAPE)
+	await wait(0.5)
 
 
 ## The mouse grips and turns, points a lamp, pulls closer and lifts two hands.
@@ -614,7 +624,8 @@ func _window() -> void:
 
 ## Nothing sticks out of the window or lies on something else, and nothing is too small to read.
 func _sizes() -> void:
-	for size: Vector2i in [Vector2i(860, 560), Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+	for size: Vector2i in [Vector2i(860, 560), Vector2i(1280, 800), Vector2i(1280, 802), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		app.menu.zoom_set.emit(1.6 if size.y == 802 else 1.0)  # once as large as it gets
 		root.size = size
 		await wait(1.0)
 		var scale: float = root.content_scale_factor
@@ -635,8 +646,14 @@ func _sizes() -> void:
 			right = part.position.x + part.size.x
 		if not room.encloses(bar.get_global_rect()) or right > line.size.x + 0.5:
 			faults.append("Pult ragt hinaus")
-		if bar._title.size.x < 180.0:
-			faults.append("Platz für den Titel nur %.0f" % bar._title.size.x)
+		var names: Control = bar._title.get_parent()
+		if bar._title.size.x < 280.0 or bar._seen.size.x < 200.0 or bar._title.position.x + bar._title.size.x > names.size.x or bar._seen.position.x + bar._seen.size.x > names.size.x:
+			faults.append("Titel %.0f und Visual %.0f von %.0f" % [bar._title.size.x, bar._seen.size.x, names.size.x])
+		var side := Rect2(Vector2.ZERO, bar._side.size).grow(0.5)
+		var time := Rect2(bar._time.position, bar._time.size)
+		var loud := Rect2(bar._loud.position, bar._loud.size)
+		if not side.encloses(time) or not side.encloses(loud) or time.intersects(loud) or time.size.x < 176.0 or loud.size.x < 196.0:
+			faults.append("Zeit und Lautstärke: %s, %s" % [time, loud])
 		for tab in 3:
 			if app.menu.section != tab:
 				await key([KEY_1, KEY_2, KEY_3][tab])
@@ -650,7 +667,7 @@ func _sizes() -> void:
 				faults.append("Blatt %d ragt hinaus: %s" % [tab, here])
 			if leaf.scale.x < 0.99:
 				faults.append("Blatt %d auf %.2f verkleinert" % [tab, leaf.scale.x])
-			await shot("%d_%d" % [size.x, tab])
+			await shot("%d_%d%s" % [size.x, tab, "_gross" if size.y == 802 else ""])
 			var writing := root.gui_get_focus_owner()
 			if writing:
 				writing.release_focus()
