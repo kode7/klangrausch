@@ -13,6 +13,7 @@ var _flow := 0.0  # how far they are ahead of the music on their way outwards
 
 
 func build() -> void:
+	room = true
 	peaks = true
 	lasting = ["_whirl", "_flow"]
 	sharpness = 0.7 if rich else 1.0

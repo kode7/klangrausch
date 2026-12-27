@@ -7,7 +7,7 @@
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,
-	"api": 3,
+	"api": 4,
 	"engine": "4.8",
 	"mood": "ruhig",
 	"needs": [

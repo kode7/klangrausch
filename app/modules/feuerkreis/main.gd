@@ -63,6 +63,7 @@ func ahead() -> Dictionary:
 
 
 func build() -> void:
+	room = true
 	sharpness = 0.6 if rich else 1.0
 	hand_light = 0.35
 	roam = 1.2

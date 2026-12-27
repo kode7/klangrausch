@@ -31,6 +31,7 @@ var _flight := 0.0  # of the light version
 
 
 func build() -> void:
+	room = true
 	peaks = true
 	lasting = ["_pace", "_calm_pace", "_now_loud", "_usual_loud", "_room", "_glow", "_loudest"]
 	_travel = float(OS.get_environment("KR_TRAVEL")) + chance * 1024.0

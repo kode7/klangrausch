@@ -64,6 +64,7 @@ func _init() -> void:
 
 
 func build() -> void:
+	room = true
 	sharpness = 0.7 if rich else 1.0
 	edges = true
 	hand_light = 0.3

@@ -1,7 +1,7 @@
 # Eigene Module bauen
 
 Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Klangrausch findet es beim Start von selbst.
-Diese Anleitung gilt für Schnittstelle 3 (`"api": 3`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung.
+Diese Anleitung gilt für Schnittstelle 4 (`"api": 4`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung, Schnittstelle 4 `room`.
 
 Ein Modul ist Programmcode und darf alles, was die App darf. Nimm deshalb nur Module von Leuten, denen du vertraust.
 
@@ -122,6 +122,7 @@ Diese Werte setzt du in `build()`:
 | `hand_light` | wie stark das Handlicht einer Hand wird, die sich nur bewegt, sonst 0.5. Kleiner setzen, wenn der Blitztest mit `KR_BODY=2` nicht hält |
 | `roam` | wie viele Meter man sich im Stehmodus von der Mitte entfernen kann, bevor das Visual mitkommt, sonst 2. Kleiner setzen, wenn es von der Seite zerfällt. Prüfen mit `KR_HEAD=1.1,-0.35,-0.9` vor dem Bildtest |
 | `settles` | wie schnell ein Schubs der Hände ausläuft |
+| `room` | `true`, sobald man mitten in der Szene steht: In der Brille dreht dann kein Griff mehr den Raum. Braucht `"api": 4` |
 
 Diese Werte bekommst du:
 
@@ -186,6 +187,16 @@ Klangrausch ist zuerst für die Brille da. Überleg dir deshalb als Erstes, **wo
 - Im Umkreis von etwa zwei Metern steht nichts, wogegen man tanzen würde.
 - Ringsum gibt es etwas zu sehen, auch hinten, oben und unten.
 - Beides ist ein Angebot. Im Sitzen und im Fenster gibt es keine Schritte, dann muss die Szene genauso gut sein.
+
+## Die Sprache der Hände
+
+In allen Visuals bedeuten die Gesten dasselbe. Nur was sie bewegen, ist jedes Mal etwas anderes:
+
+- **Greifen** hält ein einzelnes Ding fest: heranziehen, wegschubsen, loslassen, dann federt es zurück. Dafür gibt es `catch(hand)`, `holding(hand)` und `host.grips`, siehe `fensterrose` und `lichtnetz`.
+- **Kneifen** (der Trigger) gibt Energie hinein: Licht, Teilchen, Wachstum, Wärme. `GpuSim.hands[i].grab` und `host.lamps[i]` sagen, wo und wie stark.
+- **Bewegen** wirkt auch ohne Taste, siehe „Der Körper steuert“.
+
+**Nie dreht oder kippt eine Hand den Raum, in dem man steht.** Davon wird fast jedem sofort schlecht. Setz `room = true`, dann lässt die App es in der Brille nicht zu. Drehen darf man nur ein Ding vor sich, mit `pinned` oder `whole`, wenn ringsum fast nichts ist. Im Fenster dreht die Maus auch Räume, dort ersetzt das den Kopf.
 
 ## Der Körper steuert
 

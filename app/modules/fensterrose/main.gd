@@ -71,6 +71,7 @@ func _init() -> void:
 
 
 func build() -> void:
+	room = true
 	hand_light = 0.35
 	_form = int(chance * 3.99)
 	_next_form = _form

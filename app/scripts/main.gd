@@ -179,6 +179,7 @@ func _ready() -> void:
 			desk.tell("%s wird noch vorbereitet. So lange dauert das nur beim ersten Start" % what))
 	if xr:
 		get_viewport().use_xr = true
+		visuals.worn = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		if OS.get_name() == "Android":
 			xr.session_begun.connect(func() -> void: xr.set("display_refresh_rate", 72.0))

@@ -12,7 +12,7 @@ const FIRST := 3.0  # seconds before the first line appears
 const HINT := 8.0  # that it stays
 const PAUSE := 30.0  # until the next one
 # As in Gestures.uses, what it is good for, and what a controller has for it.
-const LESSONS: Array[Array] = [["menu", "Menü", "B oder Y drücken"], ["grab", "Greifen und drehen", "Griff halten"],
+const LESSONS: Array[Array] = [["menu", "Menü", "B oder Y drücken"], ["grab", "Greifen", "Griff halten"],
 	["trigger", "Licht machen", "Trigger ziehen"], ["next", "Nächstes Visual", "Griff kurz drücken"]]
 
 var knows: Array[String] = []

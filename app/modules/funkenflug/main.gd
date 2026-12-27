@@ -28,6 +28,7 @@ var _title_time := 0.0
 
 
 func build() -> void:
+	room = true
 	sharpness = 0.55
 	tells = true
 	mesh(ball(40.0), "story")

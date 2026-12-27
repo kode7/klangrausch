@@ -39,7 +39,8 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 
 - Helligkeit folgt nie direkt `a_beat` oder `a_bass`. Besteht der Blitztest nicht, ändere das Visual und nie die Prüfung.
 - Alles vom Körper läuft über `link()`, siehe „Der Körper steuert“ in `docs/module.md`. Verknüpfungen, die heller oder dunkler machen, brauchen `.light()`. Hände brauchen fast immer `.only("…raised")`.
-- Trigger und Griff nur belegen, wenn die Idee es braucht: Damit fallen Handlicht, Drehen und der kurze Griffdruck an dieser Hand weg.
+- Die Gesten bedeuten überall dasselbe, siehe „Die Sprache der Hände“ in `docs/module.md`: Greifen hält, zieht und schubst ein einzelnes Ding (`catch()`), Kneifen gibt Energie hinein. Steht man mitten in der Szene, setz `room = true`: Den Raum darf nie eine Hand drehen, davon wird einem sofort schlecht.
+- Trigger und Griff nur mit `link()` belegen, wenn die Idee es braucht: Damit fallen Handlicht und der kurze Griffdruck an dieser Hand weg.
 - Ändere nichts außerhalb von `app/modules/<id>`. Fehlt etwas in `Visual` oder `common.gdshaderinc`, sag es, statt es dort einzubauen: Davon hängen alle Module ab.
 - Kein `class_name`, keine Pfade mit `res://modules/`, keine Zugriffe auf Dateien, Netz oder andere Programme.
 - Shader und Code selbst schreiben. Diente etwas Fremdes als Anregung, steht es mit `"use": "idea"` in `sources`. Fremder Code nur, wenn der Nutzer das will und die Lizenz es erlaubt, siehe „Lizenz und Vorlagen“ in `docs/module.md`. Verbietet sie Änderung oder Weitergabe, wird er nicht benutzt.

@@ -69,6 +69,7 @@ func ahead() -> Dictionary:
 
 
 func build() -> void:
+	room = true
 	peaks = true
 	lasting = ["_time"]
 	settles = 0.9

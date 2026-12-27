@@ -38,6 +38,7 @@ var _soft := 0.0  # broad and faint instead of thin and bright: whatever sweeps 
 
 
 func build() -> void:
+	room = true
 	peaks = true
 	whole = true
 	lasting = ["_clock", "_angle", "_loose", "_span", "_usual"]

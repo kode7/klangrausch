@@ -28,6 +28,7 @@ var _eyes: Array[Vector4] = [Vector4(0, 0, -1, 0), Vector4(0, 0, -1, 0)]  # wher
 
 
 func build() -> void:
+	room = true
 	sharpness = 1.0
 	peaks = true
 	roam = 0.5  # its innermost shell is 1.3 m away

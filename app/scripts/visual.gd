@@ -22,6 +22,7 @@ var edges := false  # its outlines arise in the shader, where only a filter over
 var lasting: Array[String] = []  # numbers that go on where they were when the visual comes back
 var whole := false  # the hands turn all of it; otherwise the shaders do it with `grab`
 var pinned: Node3D  # this part stays where it is and turns around its own middle, like a globe
+var room := false  # one stands in the middle of it: in the headset no grip turns it, which makes sick at once. Needs "api": 4
 var roam := 2.0  # metres one can walk away from the middle; farther out it comes along
 var settles := 0.7  # how fast a push of the hands dies down, per second
 var hand_light := 0.5  # how much light a hand gives by moving, where a pulled trigger gives 1; less where that would flicker

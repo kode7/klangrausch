@@ -68,6 +68,7 @@ func ahead() -> Dictionary:
 
 
 func build() -> void:
+	room = true
 	hand_light = 0.3
 	roam = 1.6
 	_look = int(chance * 7.99) % COLOURS.size()

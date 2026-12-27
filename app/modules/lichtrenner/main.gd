@@ -105,6 +105,7 @@ func _init() -> void:
 
 
 func build() -> void:
+	room = true
 	_origin = Vector2i(int(chance * 997.0), int(chance * 631.0))  # another part of the city
 	_time = chance * 100.0
 	_world = Node3D.new()

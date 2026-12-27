@@ -433,6 +433,7 @@ func _light() -> void:
 # --- Hands --------------------------------------------------------------------------------
 
 ## Where hands that pull a trigger or move point (seen from the listener) and how strongly.
+var worn := false  # seen in a headset
 var lamps: Array[Vector4] = [Vector4(0, 0, -1, 0), Vector4(0, 0, -1, 0)]
 
 
@@ -456,6 +457,8 @@ func shine(i: int, dir: Vector3, on: float, delta: float) -> void:
 func hold(by: Vector3, nearer: float) -> void:
 	if _now == null or not by.is_finite() or not is_finite(nearer):
 		return
+	if worn and _now.room:
+		by = Vector3.ZERO
 	_now.held = true
 	_now.band = (_now.band + by * SHARE).limit_length(1.6)
 	_now.band_pull = clampf(_now.band_pull + nearer * 3.0 * SHARE, -1.0, 1.0)
