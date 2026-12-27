@@ -528,6 +528,18 @@ func labelled(text: String) -> HBoxContainer:
 	return line
 
 
+## More pills than fit beside each other.
+static func two_rows(pills: Array[UI.Tap]) -> VBoxContainer:
+	var both := UI.column(4)
+	var half := ceili(pills.size() * 0.5)
+	for some: Array in [pills.slice(0, half), pills.slice(half)]:
+		var line := UI.row(8)
+		for k: UI.Tap in some:
+			line.add_child(k)
+		both.add_child(line)
+	return both
+
+
 ## A small key with a word, one of several to choose from. They share the row by the length of
 ## their words, or evenly.
 func pill(text: String, active: Callable, action: Callable, even := false) -> UI.Tap:

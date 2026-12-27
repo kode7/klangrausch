@@ -11,9 +11,9 @@ const APP := "app_name=Klangrausch"
 const PAGE := 100  # tracks in one answer
 const PAGES := 3  # Audius tells no more of its charts
 const SHELVES: Array[Array] = [["Charts", ""], ["Techno", "Techno"], ["Trance", "Trance"],
-	["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
+	["Psytrance", "Trance", "psytrance"], ["Progressive", "Progressive House"], ["Deep House", "Deep House"], ["Drum & Bass", "Drum & Bass"],
 	["Downtempo", "Downtempo"], ["Ambient", "Ambient"],
-	["Klassik", "Classical"], ["Jazz", "Jazz"]]  # name, genre
+	["Klassik", "Classical"], ["Jazz", "Jazz"]]  # name, genre, and the word to look for in it where Audius has no such genre
 
 const WAITS: Array[float] = [4.0, 8.0, 15.0, 30.0]  # seconds until a lost connection is tried again
 const KEPT := -2  # the shelf with the tracks of the playlist
@@ -94,7 +94,13 @@ func wake() -> void:
 func browse(i: int) -> void:
 	shelf = i
 	var genre: String = SHELVES[i][1]
-	_ask("trending?time=" + span + ("&genre=" + genre.uri_encode() if genre != "" else ""))
+	var narrower := "&genre=" + genre.uri_encode() if genre != "" else ""
+	_ask("trending?time=" + span + narrower if has_span() else "search?query=" + SHELVES[i][2] + narrower + "&sort_method=popular")
+
+
+## The charts are made for a week, a month or ever. What is searched for is not.
+func has_span() -> bool:
+	return shelf >= 0 and SHELVES[shelf].size() == 2
 
 
 ## The tracks with these numbers, in this order. What else there is to know about them is

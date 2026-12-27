@@ -43,10 +43,10 @@ func _init(m: Menu) -> void:
 			func() -> String: return _list().music if Playlists.genre(_list().music) >= 0 else Audius.SHELVES[0][0], true))
 		music.add_child(_music_pill("Feste Titel", func() -> bool: return _list().music == Playlists.TRACKS, func() -> String: return Playlists.TRACKS, true))
 		add_child(music.get_parent())
-		var shelf := UI.row(8)
+		var pills: Array[UI.Tap] = []
 		for s: Array in Audius.SHELVES:
-			shelf.add_child(_music_pill(s[0], func() -> bool: return _list().music == s[0], func() -> String: return s[0]))
-		_genres = UI.Fold.new(UI.inset(shelf, 0, 8), Playlists.genre(_list().music) >= 0)
+			pills.append(_music_pill(s[0], func() -> bool: return _list().music == s[0], func() -> String: return s[0]))
+		_genres = UI.Fold.new(UI.inset(Menu.two_rows(pills), 0, 8), Playlists.genre(_list().music) >= 0)
 		add_child(_genres)
 		var kept := UI.row(16)
 		kept.add_child(_said())

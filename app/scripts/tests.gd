@@ -309,6 +309,14 @@ func _test_audius() -> void:
 	print("    Unsinn gesucht: %d Titel, \"%s\"" % [audius.list.size(), audius.note])
 	audius.browse(3)
 	await fetched.call()
+	var heard := audius.list.map(func(t: Dictionary) -> float: return t.bpm).filter(func(bpm: float) -> bool: return bpm > 0.0)
+	heard.sort()
+	expect.call("Psytrance: %d Titel, meist %.0f Schläge" % [audius.list.size(), heard[heard.size() / 2] if heard else 0.0],
+		audius.list.size() > 60 and heard and heard[heard.size() / 2] > 132.0 and heard[heard.size() / 2] < 160.0)
+	for t: Dictionary in audius.list.slice(0, 6):
+		print("    %s  ·  %s  (%s)" % [t.artist, t.title, Audius.clock(t.seconds)])
+	audius.browse(4)
+	await fetched.call()
 	audius.browse(0)
 	expect.call("Charts sofort wieder da (gemerkt)", audius.list.size() > 30 and audius.note == "")
 	_pick({"audius": 0})
@@ -1260,7 +1268,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	var press := func(k: Control) -> void:
 		await click.call(menu.leaf, middle.call(k))
 		await wait.call()
-	var pill := func(i: int) -> Control: return shelf.get_child(1).get_child(i)  # Playlist, then the genres
+	var pill := func(i: int) -> Control: return shelf.get_child(1).find_children("*", "BaseButton", true, false)[i]  # Playlist, then the genres
 	var line := func(i: int) -> Control: return shelf.table._lines[shelf.table._shows.find(i)]
 	var ids := func() -> Array: return audius.list.map(func(t: Dictionary) -> String: return t.id)
 	var rolled := func() -> int: return shelf.table.roll.scroll_vertical
@@ -1297,7 +1305,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	shelf.table.roll.scroll_vertical = 0
 	var side: Node = shelf.table.get_child(2)
 	await press.call(side.get_child(2))
-	expect.call("Pfeil blättert: %d" % rolled.call(), rolled.call() == int(5 * TrackTable.LINE))
+	expect.call("Pfeil blättert: %d" % rolled.call(), rolled.call() == int(4 * TrackTable.LINE))
 	await press.call(line.call(8).get_child(0))
 	expect.call("Der neunte Titel lässt sich wählen", picked == [1, 8])
 	for i in 4:
@@ -1329,7 +1337,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	audius._sift_again()
 	# Filters.
 	await press.call(shelf.get_child(0).get_child(1))
-	expect.call("Filter offen, passen aufs Blatt", shelf.page == AudiusShelf.FILTER and shelf._body.get_child(0).get_combined_minimum_size().y <= menu.body)
+	expect.call("Filter offen, passen aufs Blatt", shelf.page == AudiusShelf.FILTER and shelf._body.get_child(0).get_combined_minimum_size().y <= shelf._body.size.y)
 	var rows: Array[Node] = shelf._body.get_child(0).get_children()  # time, length, tempo, plays, hearts, comments, keys
 	await press.call(rows[3].get_child(3))
 	expect.call("Ab 10.000 mal gehört: %d" % audius.list.size(), audius.list.size() > 0 and audius.list.size() < n and audius.list.all(func(t: Dictionary) -> bool: return t.plays >= 10000))
@@ -1361,6 +1369,11 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	expect.call("Leeres Fach sagt, was zu tun ist", audius.list.is_empty() and "Plus" in audius.note)
 	await press.call(pill.call(2))
 	expect.call("Techno", audius.shelf == 1 and audius.list.size() == n)
+	await press.call(pill.call(4))
+	await press.call(shelf.get_child(0).get_child(1))
+	expect.call("Psytrance wird gesucht, ohne Zeitraum: %s" % audius._what, audius.shelf == 3 and "query=psytrance&genre=Trance" in audius._what
+		and shelf._body.get_child(0).get_child_count() == 6)
+	await press.call(shelf.get_child(0).get_child(1))
 	# Searching.
 	audius.words = "alt"
 	await press.call(shelf.get_child(0).get_child(0))
