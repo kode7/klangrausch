@@ -1,7 +1,8 @@
 extends Visual
 ## A forest of glowing jellyfish, with the listener floating in the middle of it. Each animal swims
 ## on its own: it squeezes its bell, shoots up, glides. A beat runs outwards through the forest, and
-## whoever is rested answers it with a stroke. The light of a hand lures them, a grip turns the water.
+## whoever is rested answers it with a stroke. The light of a hand warms them. A grip calls the one the
+## hand points at: it comes swimming, slowly, and follows the hand; pushed, it drifts off, let go it swims home.
 ## Before a drop they all pause and sink a little; it falls, and they strike as one, while a slow
 ## light spreads through the water from where the listener looks. When the listener dances, more and
 ## more of them strike together in the same time.
@@ -31,9 +32,18 @@ class Jelly:
 	var hand := 0.0
 	var lure := 0.0  # how far it has come to the light
 	var drag := Vector3.ZERO
+	var off := Vector3.ZERO  # how far a hand has called it from its way
+	var speed := Vector3.ZERO
+	var kept := 0.0  # 1: a hand has it, or it is still on its way home
 
+
+const CALL := 1.0  # metres per second at most, when it comes
+const HOMEWARD := 0.8
 
 var _time := 0.0
+var _mine: Array[Jelly] = [null, null]  # which one each hand has called
+var _reach: Array[float] = [3.0, 3.0]  # metres in front of the hand where it is to be
+var _palm: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _jellies: Array[Jelly] = []
 var _waves := PackedFloat32Array()
 var _last := 0.0
@@ -121,6 +131,67 @@ static func _crowd(count: int, around: int, down: int) -> ArrayMesh:
 	return m
 
 
+# --- The hands
+
+func _way(hand: int) -> Vector3:
+	return ((GpuSim.hands[hand].to as Vector3) - (GpuSim.hands[hand].from as Vector3)).normalized()
+
+
+## The one nearest to where the hand points. In open water nobody aims well.
+func catch(hand: int) -> bool:
+	if GpuSim.hands.size() <= hand or GpuSim.hands[hand].on == 0.0:
+		return false
+	var from := (GpuSim.hands[hand].from as Vector3) - global_position
+	var best := 0.45
+	for i in _jellies.size():
+		var to := Vector3(_place[i].x, _place[i].y, _place[i].z) - from
+		var off := to.angle_to(_way(hand)) - atan(_jellies[i].size / maxf(to.length(), 0.3)) + 0.012 * to.length()
+		if off < best and _drag[i].w > 0.25 and _jellies[i] not in _mine:
+			best = off
+			_mine[hand] = _jellies[i]
+			_reach[hand] = to.length()
+	_palm[hand] = from
+	return _mine[hand] != null
+
+
+func holding(hand: int) -> bool:
+	return _mine[hand] != null
+
+
+## A called one swims to a place before the hand. Pulling the hand back brings it nearer at once,
+## pushing it forward sends it away.
+func _call(dt: float) -> void:
+	for i in 2:
+		var j := _mine[i]
+		if j == null:
+			continue
+		if GpuSim.hands.size() <= i or GpuSim.hands[i].on == 0.0 or not host.grips[i] or not host.leading(self):
+			_mine[i] = null
+			host.plopped.emit(i)
+			continue
+		var from := (GpuSim.hands[i].from as Vector3) - global_position
+		var along := (from - _palm[i]).dot(_way(i))
+		_palm[i] = from
+		var near := 0.9 + 1.5 * j.size
+		_reach[i] = clampf(_reach[i] + along * 7.0 - 0.75 * dt * smoothstep(near, near + 0.6, _reach[i]), minf(near, _reach[i]), 11.0)
+	for n in _jellies.size():
+		var j := _jellies[n]
+		var hand := _mine.find(j)
+		j.kept = lerpf(j.kept, 1.0 if hand >= 0 or j.off.length() > 0.25 else 0.0, 1.0 - exp(-dt / 0.5))
+		if hand < 0 and j.off == Vector3.ZERO:
+			continue
+		var here := Vector3(_place[n].x, _place[n].y, _place[n].z)
+		var to := -j.off
+		if hand >= 0:
+			to = (GpuSim.hands[hand].from as Vector3) - global_position + _way(hand) * _reach[hand] - here
+		var most := (CALL if hand >= 0 else HOMEWARD) * (0.6 + 0.7 * j.squeeze) + 1.6 * maxf(to.length() - 1.5, 0.0) * float(hand >= 0)
+		j.speed = j.speed.lerp((to * 1.6).limit_length(most), 1.0 - exp(-dt / 0.35))
+		j.off += j.speed * dt
+		if hand < 0 and j.off.length() < 0.02:
+			j.off = Vector3.ZERO
+			j.speed = Vector3.ZERO
+
+
 func step(delta: float) -> void:
 	_time += delta
 	for i in _waves.size():
@@ -172,6 +243,7 @@ func turned(delta: float) -> void:
 	var together := bar != _bar
 	_bar = bar
 	var current := Vector3(sin(_time * 0.13), 0, cos(_time * 0.09))
+	_call(dt)
 	for i in _jellies.size():
 		var j := _jellies[i]
 		var slow := sqrt(0.5 / j.size)  # large ones take their time
@@ -183,7 +255,7 @@ func turned(delta: float) -> void:
 		var follows := j.own < _groove * 1.05
 		var waits := _hush > 0.15 and j.stroke > 0.75
 		if not waits:  # and nobody makes up for it, or they would all strike when no drop comes
-			var pace := 0.55 * slow * (0.55 + 0.9 * Audio.energy)
+			var pace := 0.55 * slow * (0.55 + 0.9 * Audio.energy) * (1.0 + 0.8 * j.kept)
 			j.stroke += dt * (maxf(pace, 0.9 / (beats * Audio.clock.period)) if follows else pace)
 		var called := follows and together
 		for w in _waves:
@@ -196,7 +268,7 @@ func turned(delta: float) -> void:
 		if j.stroke < 0.18:
 			j.rise += dt * 2.6 * sqrt(j.size) * (0.7 + 0.6 * Audio.bass)
 		j.rise *= exp(-dt * 1.3)
-		j.y += (j.rise + 0.04 - 0.30 * _hush) * dt
+		j.y += (j.rise + 0.04 - 0.30 * _hush) * dt * (1.0 - j.kept)
 		if j.y > TOP:
 			j.y -= 2.0 * TOP
 
@@ -210,16 +282,17 @@ func turned(delta: float) -> void:
 		var hand := 0.0
 		for lamp in host.lamps:
 			hand += lamp.w * exp(-to.distance_squared_to(Vector3(lamp.x, lamp.y, lamp.z)) * 9.0)
-		j.hand += (minf(hand, 1.0) - j.hand) * (1.0 - exp(-dt / 0.35))
-		j.lure += (j.hand - j.lure) * (1.0 - exp(-dt / 1.6))
+		j.hand += (maxf(minf(hand, 1.0), 0.3 * float(j in _mine)) - j.hand) * (1.0 - exp(-dt / 0.35))
+		j.lure += (minf(hand, 1.0) * (1.0 - j.kept) - j.lure) * (1.0 - exp(-dt / 1.6))
 		own *= lerpf(nearer, minf(nearer, (1.5 + 2.0 * j.size) / maxf(far, 0.1)), 0.75 * j.lure)
 
-		var at := grab * own
+		var at := grab * own + j.off
 		var lean := Vector3(sin(_time * 0.23 + j.own * 50.0) * 0.28, 1.0, cos(_time * 0.19 + j.own * 30.0) * 0.28)
-		var pull_back := (-spin.cross(at) * 0.55).limit_length(3.5 * j.size + 0.6) + grab * current * 0.9 * j.size
+		lean += grab.inverse() * (j.speed * Vector3(0.9, 0.3, 0.9)).limit_length(0.9)  # crown first, where it swims
+		var pull_back := (-spin.cross(at) * 0.55).limit_length(3.5 * j.size + 0.6) + grab * current * 0.9 * j.size - (j.speed * 0.5).limit_length(1.2 * j.size)
 		pull_back.y += 0.8 * j.size * _hush  # sinking, the threads float up
 		j.drag += (pull_back - j.drag) * (1.0 - exp(-dt / 0.45))
-		var there := smoothstep(TOP, TOP - 2.5, absf(j.y))
+		var there := maxf(smoothstep(TOP, TOP - 2.5, absf(j.y)), j.kept)
 		_place[i] = Vector4(at.x, at.y, at.z, j.size)
 		var crown := (grab * lean).normalized()
 		_crown[i] = Vector4(crown.x, crown.y, crown.z, j.squeeze)

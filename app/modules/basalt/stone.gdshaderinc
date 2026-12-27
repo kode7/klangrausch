@@ -1,9 +1,11 @@
 // How high each column stands. Every one is asked for itself and for each of its neighbours.
 const int RINGS = 9;
-const int LIFTS = 8;
+const int HUSHES = 8;
+const int DRAWN = 4;
 const float FLOOR = -1.7;
 uniform vec4 rings[RINGS];  // how far out, how high, how wide
-uniform vec4 lifts[LIFTS];  // x, z, how high
+uniform vec4 hushes[HUSHES];  // x, z, how quiet it is there, 1 floor and -1 roof
+uniform vec4 drawn[DRAWN];  // the column a hand pulls at: x, z, metres, and again which side
 uniform vec3 hot : source_color = vec3(1.0, 0.3, 0.05);
 uniform vec3 cold : source_color = vec3(0.3, 0.78, 1.0);
 uniform vec3 night : source_color = vec3(0.02, 0.07, 0.15);
@@ -44,6 +46,28 @@ float trodden(vec2 c) {
 	return h + joy * 0.8 * bump((length(c) - 4.2 * throb) / 0.5) * exp(-throb * 1.6);
 }
 
+// Where a hand presses down on the music: 1 is silence.
+float hushed(vec2 c, float side) {
+	float q = 0.0;
+	for (int i = 0; i < HUSHES; i++) {
+		vec4 l = hushes[i];
+		if (l.z > 0.0 && l.w * side > 0.0) q += l.z * smoothstep(1.0, 0.35, length(c - l.xy) / (1.9 + 0.12 * length(c)));
+	}
+	return min(q, 1.0);
+}
+
+// Its neighbours come along a little.
+float tugged(vec2 c, float side) {
+	float h = 0.0;
+	for (int i = 0; i < DRAWN; i++) {
+		vec4 l = drawn[i];
+		if (l.z == 0.0 || l.w * side <= 0.0) continue;
+		float d = length(c - l.xy);
+		h += l.z * (d < 0.03 ? 1.0 : 0.26 * bump(d / (0.55 + 0.045 * length(c))));
+	}
+	return h;
+}
+
 float floor_at(vec2 c) {
 	float r = length(c), own = hash2(c * 3.17 + 5.0), a = around(c);
 	float out_there = smoothstep(1.9, 3.3, r);
@@ -59,20 +83,21 @@ float floor_at(vec2 c) {
 	moves += belt * mix(arms.x, arms.y, smoothstep(-1.5, 1.5, c.x)) * 2.6 * (0.5 + 0.5 * own);
 	moves += jump(c, r, own);
 	moves += pop.y * step(0.90, fract(own * 13.7 + pop.x)) * 0.55;
-	h = mix(h + moves, -0.05 + 0.03 * own, still * (1.0 - smoothstep(12.0, 16.0, r)));
-	for (int i = 0; i < LIFTS; i++) {
-		vec4 l = lifts[i];
-		if (l.z > 0.0) h += l.z * bump(length(c - l.xy) / 1.15) * 2.0 * (0.6 + 0.6 * own);
-	}
+	float q = hushed(c, 1.0);
+	h = mix(h + moves * (1.0 - q), -0.05 + 0.03 * own, still * (1.0 - smoothstep(12.0, 16.0, r)));
+	h = mix(h, -1.5 + 0.12 * own, q);
+	h += tugged(c, 1.0);
 	h += trodden(c) * 0.55 * smoothstep(5.5, 2.4, r) * (0.5 + own);
-	return FLOOR + h * out_there + walls * (9.5 + 3.5 * (own - 0.5) + 3.0 * noise2(c * 0.21));
+	return FLOOR + h * out_there + walls * (1.0 - 0.55 * q) * (9.5 + 3.5 * (own - 0.5) + 3.0 * noise2(c * 0.21));
 }
 
 // The roof hangs like broken pipes. After a drop it opens from the middle, one after the other.
 float roof_at(vec2 c) {
 	float r = length(c), own = hash2(c * 3.17 + 9.0);
 	float h = 7.2 - 2.1 * own * own - 2.4 * noise2(c * 0.26 + 3.0) + 0.02 * r * r * (1.0 - mouth(c));
-	h -= 0.35 * jump(c, r, own) + 0.8 * still;
+	float q = hushed(c, -1.0);
+	h -= (0.35 * jump(c, r, own) + 0.8 * still) * (1.0 - q);
+	h += 2.6 * q + tugged(c, -1.0);
 	float away = clamp(wide_open * 2.1 - r * 0.085 - 0.5 * own, 0.0, 1.0);
 	return h + away * away * 26.0;
 }

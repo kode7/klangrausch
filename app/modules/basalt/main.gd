@@ -5,8 +5,9 @@ extends Visual
 ## down in the cracks it still glows.
 ## Before a drop every column sinks until the floor is flat, and the roof comes lower. When it
 ## falls they shoot up from the middle outwards, and the roof opens to the sky.
-## Arms are the conductor's: the side on which one is raised grows. Where a hand points with the
-## trigger pulled, stone rises to meet it.
+## Arms are the conductor's: the side on which one is raised grows. A pinch puts a damper on the
+## stone the hand points at, and it sinks into a hollow as if it were silent there. A grip takes a
+## single column and pulls it out of the floor, or down from the roof.
 ## In the middle a dozen columns stay level, as large as a dance floor and as high as the real
 ## one. They answer the feet: under each step the cracks light up, and a ring runs from there
 ## through the floor and lifts the columns around it.
@@ -17,7 +18,8 @@ const CELLS := 27  # columns from the middle to the edge
 const REACH := 0.44  # metres from one to the next, in the middle; farther out they get wider
 const WIDER := 1.25
 const RINGS := 9  # as in stone.gdshaderinc
-const LIFTS := 8
+const HUSHES := 8
+const DRAWN := 4
 const COLOURS: Array[Array] = [  # what glows below, the light from outside, the sky
 	[Color(1.00, 0.50, 0.14), Color(0.34, 0.78, 1.00), Color(0.02, 0.07, 0.15)],
 	[Color(1.00, 0.24, 0.56), Color(0.36, 0.95, 0.90), Color(0.02, 0.08, 0.11)],
@@ -26,16 +28,32 @@ const COLOURS: Array[Array] = [  # what glows below, the light from outside, the
 ]
 
 
-class Lift:
+class Hush:
 	var at: Vector2
-	var high := 0.0
-	var hand := -1  # that still holds it
+	var side := 1.0
+	var deep := 0.0
+	var hand := -1  # that still presses there
+
+
+class Drawn:
+	var at: Vector2  # its column
+	var side := 1.0  # -1: it hangs from the roof
+	var long := 0.0  # metres pulled out
+	var speed := 0.0
+	var goal := 0.0
+	var gain := 3.0
+	var from := Vector3.ZERO  # where the hand was when it took hold
+	var hand := -1
 
 
 var _arm_left := 0.0
 var _arm_right := 0.0
 var _rings: Array[Vector2] = []  # age, strength
-var _lifts: Array[Lift] = []
+var _hushes: Array[Hush] = []
+var _drawn: Array[Drawn] = []
+var _hits: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # what each hand points at, see _hit()
+var _asked := 0
+var _aims: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 var _struck := 0.0
 var _snared := 0.0
 var _pop := Vector2.ZERO  # which ones jump at the snare, and how high
@@ -218,7 +236,10 @@ func step(delta: float) -> void:
 		(get_child(i) as Node3D).position.y = Body.ground - FLOOR
 	_breathe(dt)
 	_strike(dt)
-	_raise(dt)
+	_asked = 1 - _asked  # one hand in each frame is enough
+	_hits[_asked] = _hit(_asked) if _there(_asked) else Vector3.ZERO
+	_press(dt)
+	_draw(dt)
 	_paint(dt)
 
 
@@ -260,41 +281,186 @@ func _strike(dt: float) -> void:
 		_tints[i] = _tints[i].lerp(COLOURS[_look][i], 1.0 - exp(-dt / 5.0))
 
 
-## A pulled trigger raises the stone the hand points at. It stays there for a while.
-func _raise(dt: float) -> void:
-	for i in GpuSim.hands.size():
-		var h := GpuSim.hands[i]
-		var held: Lift = null
-		for l in _lifts:
-			if l.hand == i:
-				held = l
-		if h.grab < 0.5 or h.on == 0.0 or not host.leading(self):
-			if held:
-				held.hand = -1
+# --- The hands
+
+func _ray(hand: int) -> Array[Vector3]:
+	var way := ((GpuSim.hands[hand].to as Vector3) - (GpuSim.hands[hand].from as Vector3)).normalized()
+	return [((GpuSim.hands[hand].from as Vector3) - global_position).rotated(Vector3.UP, -_turn), way.rotated(Vector3.UP, -_turn)]
+
+
+func _there(hand: int) -> bool:
+	return GpuSim.hands.size() > hand and GpuSim.hands[hand].on > 0.0 and host.leading(self)
+
+
+## Where a hand points: x and z in the hall, and 1 for the floor or -1 for the roof; 0 for nothing.
+func _hit(hand: int) -> Vector3:
+	var ray := _ray(hand)
+	var up := Body.ground - FLOOR
+	var far := 0.4
+	var before := 0.0
+	while far < 24.0:
+		var side := _inside(ray[0] + ray[1] * far, up)
+		if side != 0.0:
+			for i in 4:  # closer to where it went in
+				var half := (before + far) * 0.5
+				if _inside(ray[0] + ray[1] * half, up) == side:
+					far = half
+				else:
+					before = half
+			var p := ray[0] + ray[1] * far
+			return Vector3(p.x, p.z, side) if Vector2(p.x, p.z).length() > DANCE + 0.3 else Vector3.ZERO
+		before = far
+		far += 0.15 + 0.05 * far
+	return Vector3.ZERO
+
+
+## Whether this is in the stone: 1 in the floor, -1 in the roof. The heights are those of
+## stone.gdshaderinc, but for what differs from one column to the next.
+func _inside(p: Vector3, up: float) -> float:
+	var c := Vector2(p.x, p.z)
+	var r := c.length()
+	var y := p.y - up
+	if y < FLOOR:
+		return 1.0
+	if y > 2.7 or r > 10.5 or y < FLOOR + 5.0:
+		var around := absf(atan2(c.x, -c.y)) / PI
+		var mouth := 1.0 - smoothstep(0.10, 0.21, around + 0.05 * (_noise(c * 0.4) - 0.5))
+		if y > 2.7:
+			var away := clampf(_open * 2.1 - r * 0.085 - 0.25, 0.0, 1.0)
+			if y > 6.5 - 2.4 * _noise(c * 0.26 + Vector2(3, 3)) + 0.02 * r * r * (1.0 - mouth) - 0.8 * _hush + away * away * 26.0:
+				return -1.0
+		var h := (_noise(c * 0.33 + Vector2(8, 8)) - 0.42) * 1.7 * smoothstep(2.6, 7.0, r)
+		h += 0.055 * maxf(r - 4.0, 0.0) * (1.0 - mouth) - mouth * smoothstep(5.0, 14.0, r) * 1.6
+		var belt := smoothstep(3.4, 6.5, r) * (1.0 - smoothstep(11.0, 15.0, r))
+		var tone := clampf((around - 0.12) / 0.88 * 0.86, 0.0, 1.0)
+		h += belt * Audio.bands[int(tone * 63.0)] * (1.0 + 1.2 * tone) * _organ * 2.2
+		h += belt * lerpf(_arm_left, _arm_right, smoothstep(-1.5, 1.5, c.x)) * 1.9
+		h *= 1.0 - _hush * (1.0 - smoothstep(12.0, 16.0, r))
+		h = h * smoothstep(1.9, 3.3, r) + smoothstep(10.5, 17.5, r) * (1.0 - 0.97 * mouth) * (9.5 + 3.0 * _noise(c * 0.21))
+		if y < FLOOR + h:
+			return 1.0
+	return 0.0
+
+
+## noise2() of the shaders.
+static func _noise(p: Vector2) -> float:
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector2(3, 3) - 2.0 * f)
+	return lerpf(lerpf(_grain(i), _grain(i + Vector2(1, 0)), f.x), lerpf(_grain(i + Vector2(0, 1)), _grain(i + Vector2(1, 1)), f.x), f.y)
+
+
+static func _grain(p: Vector2) -> float:
+	p = (p * Vector2(123.34, 456.21)).posmod(1.0)
+	var d := p.dot(p + Vector2(45.32, 45.32))
+	p += Vector2(d, d)
+	return fposmod(p.x * p.y, 1.0)
+
+
+## The column that stands there.
+static func _column_at(p: Vector2) -> Vector2:
+	const K := WIDER / CELLS
+	var r := p.length() / REACH
+	var q := p.normalized() * (sqrt(1.0 + 4.0 * K * r) - 1.0) / (2.0 * K)
+	var b := roundi(q.y / 0.8660254)
+	var a := roundi(q.x - 0.5 * b)
+	var best := Vector2.INF
+	for i in range(-2, 3):
+		for k in range(-2, 3):
+			var c := _place(_seed_of(a + i, b + k))
+			if c.distance_squared_to(p) < best.distance_squared_to(p):
+				best = c
+	return best
+
+
+## Where one pinches the music is damped.
+func _press(dt: float) -> void:
+	for i in 2:
+		var mine: Hush = null
+		for h in _hushes:
+			if h.hand == i:
+				mine = h
+		var hit := _hits[i] if _there(i) and GpuSim.hands[i].grab > 0.5 else Vector3.ZERO
+		if hit.z == 0.0:
+			if mine:
+				mine.hand = -1
 			continue
-		var from := (h.from as Vector3) - global_position
-		var way := ((h.to as Vector3) - (h.from as Vector3)).normalized()
-		var far := (Body.ground + 0.3 - from.y) / way.y if way.y < -0.04 else 99.0
-		var flat := Vector2(way.x, way.z)
-		var at := Vector2(from.x, from.z) + flat * far
-		if at.length() > 11.0:
-			at = flat.normalized() * 11.0
-		at = at.rotated(-_turn)
-		if at.length() < DANCE + 0.3:
-			continue
-		if held == null or held.at.distance_to(at) > 1.3:
-			if held:
-				held.hand = -1
-			held = Lift.new()
-			held.hand = i
-			held.at = at
-			_lifts.append(held)
-		held.at = held.at.lerp(at, 1.0 - exp(-dt * 3.0))
-	for l in _lifts:
-		l.high = lerpf(l.high, 1.0 if l.hand >= 0 else 0.0, 1.0 - exp(-dt / (0.45 if l.hand >= 0 else 2.2)))
-	_lifts = _lifts.filter(func(l: Lift) -> bool: return l.hand >= 0 or l.high > 0.02)
-	while _lifts.size() > LIFTS:
-		_lifts.pop_front()
+		var at := Vector2(hit.x, hit.y)
+		if mine == null or mine.side != hit.z or mine.at.distance_to(at) > 2.5:
+			if mine:
+				mine.hand = -1
+			mine = Hush.new()
+			mine.hand = i
+			mine.side = hit.z
+			mine.at = at
+			_hushes.append(mine)
+		mine.at = mine.at.lerp(at, 1.0 - exp(-dt * 6.0))
+	for h in _hushes:
+		h.deep = lerpf(h.deep, 1.0 if h.hand >= 0 else 0.0, 1.0 - exp(-dt / (0.22 if h.hand >= 0 else 1.1)))
+	_hushes = _hushes.filter(func(h: Hush) -> bool: return h.hand >= 0 or h.deep > 0.02)
+	while _hushes.size() > HUSHES:
+		_hushes.pop_front()
+
+
+func catch(hand: int) -> bool:
+	if not _there(hand):
+		return false
+	var hit := _hit(hand)
+	if hit.z == 0.0:
+		return false
+	var at := _column_at(Vector2(hit.x, hit.y))
+	if at.length() < DANCE + 0.3:
+		return false
+	var d: Drawn = null
+	for other in _drawn:
+		if other.at == at and other.side == hit.z:
+			d = other
+	if d == null:
+		d = Drawn.new()
+		d.at = at
+		d.side = hit.z
+		_drawn.append(d)
+	d.hand = hand
+	d.from = _ray(hand)[0]
+	d.from.y -= d.side * d.long / 3.0
+	d.gain = clampf(0.75 * at.length(), 2.6, 8.0)
+	while _drawn.size() > DRAWN:
+		_drawn.pop_front()
+	return true
+
+
+func holding(hand: int) -> bool:
+	return _drawn.any(func(d: Drawn) -> bool: return d.hand == hand)
+
+
+## Up or towards oneself draws a column out, the other way pushes it in. Let go, it slides home.
+func _draw(dt: float) -> void:
+	for d in _drawn:
+		if d.hand >= 0 and not (_there(d.hand) and host.grips[d.hand]):
+			host.plopped.emit(d.hand)
+			d.hand = -1
+			d.goal = 0.0
+		if d.hand >= 0:
+			var at := _ray(d.hand)[0]
+			var moved := at - d.from
+			var out := Vector3(d.at.x, 0, d.at.y).normalized()
+			d.goal = clampf((moved.y * d.side - moved.dot(out) * 0.6) * d.gain, -1.2, 4.6)
+			d.speed = (d.speed + (d.goal - d.long) * 130.0 * dt) * exp(-dt * 20.0)
+		else:
+			d.speed = (d.speed - d.long * 9.0 * dt) * exp(-dt * 3.6)
+		d.long += d.speed * dt
+	_drawn = _drawn.filter(func(d: Drawn) -> bool: return d.hand >= 0 or absf(d.long) > 0.01 or absf(d.speed) > 0.02)
+	for i in 2:
+		var show := 0.0
+		if _there(i) and not holding(i) and Body.read(["left", "right"][i] + ".raised") > 0.4:
+			var hit := _hits[i]
+			if hit.z != 0.0:
+				var at := _column_at(Vector2(hit.x, hit.y))
+				if at.length() > DANCE + 0.3:
+					if at != Vector2(_aims[i].x, _aims[i].y) or hit.z != _aims[i].w:
+						_aims[i] = Vector4(at.x, at.y, 0.0, hit.z)
+					show = 0.32
+		_aims[i].z = lerpf(_aims[i].z, show, 1.0 - exp(-dt / 0.25))
 
 
 ## Hands turn the hall around the listener, but never tilt the floor.
@@ -314,15 +480,19 @@ func _paint(_dt: float) -> void:
 		var far := 1.6 + 7.5 * r.x
 		rings.append(Vector4(far, r.y * smoothstep(0.0, 0.09, r.x) * exp(-r.x * 0.75), 0.75 + 0.35 * r.x, 0.0))
 	rings.resize(RINGS)
-	var lifts := PackedVector4Array()
-	for l in _lifts:
-		lifts.append(Vector4(l.at.x, l.at.y, l.high, 0.0))
-	lifts.resize(LIFTS)
+	var hushes := PackedVector4Array()
+	for h in _hushes:
+		hushes.append(Vector4(h.at.x, h.at.y, h.deep, h.side))
+	hushes.resize(HUSHES)
+	var drawn := PackedVector4Array()
+	for d in _drawn:
+		drawn.append(Vector4(d.at.x, d.at.y, d.long * d.side, d.side))
+	drawn.resize(DRAWN)
 	var steps := PackedVector4Array()
 	for s in Body.steps:  # the hall may be turned
 		var at := Vector2(s.x, s.y).rotated(_turn)
 		steps.append(Vector4(at.x, at.y, s.z, s.w * (1.0 if host.leading(self) else 0.0)))
 	for m in mats:
-		for p: Array in [["rings", rings], ["lifts", lifts], ["steps", steps], ["joy", _joy], ["throb", _throb], ["hot", _tints[0]], ["cold", _tints[1]], ["night", _tints[2]], ["still", _hush],
+		for p: Array in [["rings", rings], ["hushes", hushes], ["drawn", drawn], ["aims", PackedVector4Array(_aims)], ["steps", steps], ["joy", _joy], ["throb", _throb], ["hot", _tints[0]], ["cold", _tints[1]], ["night", _tints[2]], ["still", _hush],
 				["wide_open", _open], ["ember", _ember], ["organ", _organ], ["pop", _pop], ["arms", Vector2(_arm_left, _arm_right)], ["clock", _time]]:
 			m.set_shader_parameter(p[0], p[1])

@@ -3,12 +3,14 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 #include "res://shaders/common.gdshaderinc"
 #include "stone.gdshaderinc"
 uniform float side = 1.0;  // -1: the roof
+uniform vec4 aims[2];  // what each hand points at: x, z, how much to show it, which side
 
 varying vec3 at;  // as in the hall
 varying vec3 there;  // as in the room
 varying vec3 out_of;
 varying flat vec2 mine;
 varying flat float level;
+varying flat float quiet;
 varying float lower;  // where the neighbour ends
 varying vec4 kind;
 
@@ -23,6 +25,7 @@ void vertex() {
 	out_of = NORMAL * vec3(1.0, side, 1.0);
 	mine = UV;
 	level = a;
+	quiet = hushed(UV, side);
 	lower = low;
 	kind = COLOR;
 }
@@ -81,7 +84,7 @@ void fragment() {
 		c = mix(c, outside(m) * (f * 2.0 + 0.10) + cold * 0.035 * reach + c * 0.35 + hot * 0.05 * ember, wet);
 	}
 	// The glow from below.
-	float heat = ember * (0.75 + 0.5 * noise2(mine * 0.5 + clock * 0.15));
+	float heat = ember * (0.75 + 0.5 * noise2(mine * 0.5 + clock * 0.15)) * (1.0 - 0.75 * quiet);
 	if (side > 0.0) {
 		float deep = clamp(-above / 0.34, 0.0, 1.0);
 		if (!top) {
@@ -102,9 +105,15 @@ void fragment() {
 	} else {
 		c += rock * hot * max(-n.y, 0.18) * 0.16 * heat * exp(-r * 0.05) * (1.0 - 0.6 * wide_open);
 	}
-	for (int i = 0; i < LIFTS; i++) {
-		vec4 k = lifts[i];
-		if (k.z > 0.0 && side > 0.0) c += mix(hot, vec3(1.0), 0.2) * k.z * bump(length(mine - k.xy) / 1.15) * (smoothstep(0.8, 1.0, kind.g) * 0.25 + (top ? 0.05 : 0.12));
+	// The column a hand holds is hot, and the one it points at has a bright edge.
+	float edge = top ? smoothstep(0.80, 1.0, kind.g) : exp(-abs(down) * 2.5) * (0.35 + 0.65 * smoothstep(0.12, 0.0, min(kind.a, 1.0 - kind.a)));
+	for (int i = 0; i < DRAWN; i++) {
+		vec4 k = drawn[i];
+		if (k.w * side > 0.0 && length(mine - k.xy) < 0.03) c += mix(hot, vec3(1.0, 0.86, 0.62), 0.4) * min(abs(k.z) * 2.0, 1.0) * (edge * 0.8 + (top ? 0.06 : 0.16 * exp(-max(above, 0.0) * 0.9)));
+	}
+	for (int i = 0; i < 2; i++) {
+		vec4 k = aims[i];
+		if (k.w * side > 0.0 && length(mine - k.xy) < 0.03) c += mix(cold, vec3(1.0), 0.35) * edge * k.z;
 	}
 	c += rock * lit_by_hand(normalize(there - a_centre), 14.0) * mix(cold, vec3(1.0), 0.4) * 0.40;
 	// Spray hangs in the mouth.
