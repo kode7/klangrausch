@@ -40,6 +40,8 @@ var _stays := false  # M holds it
 var _sent := false  # M sent it away
 var _pointer := Vector2(-1, -1)  # outside
 var _heard := ""
+var _wondering := 0.0  # seconds since something else is heard, whose names are not known yet
+var _guessed := false  # the card shows the name of a file for want of a better one
 var _level := -1
 var _before := Window.MODE_WINDOWED
 var _frame := Rect2i()  # the window while it does not fill the screen
@@ -173,12 +175,21 @@ func leave(seconds: float) -> void:
 
 # --- What is said over the visual
 
-## A new track is announced when the bar is not there to show it.
+## Of a file of one's own only its name is known so far.
+func _vague() -> bool:
+	return Audio.own_current >= 0 and menu.own != null and not menu.own.about(Audio.own[Audio.own_current]).read
+
+
+## A new track is announced when the bar is not there to show it. Title and artist of a file have to
+## be read first; if that takes longer than a second its name will do until then.
 func _tell(room: Vector2, floor_y: float, delta: float) -> void:
-	if menu.playing and menu.heard() != _heard:
+	var vague := _vague()
+	_wondering = _wondering + delta if vague else 0.0
+	if menu.playing and menu.heard() != _heard and (not vague or _wondering > 1.0):
 		_heard = menu.heard()
-		if _shown < 0.5 and not _card.busy():
+		if _shown < 0.5 and (not _card.busy() or _guessed):
 			_card.say([menu.title, menu.over, menu.seen()], 5.0)
+			_guessed = vague
 	_card.position = Vector2(48.0 + (GAP + Menu.W if menu.leaf.visible and room.x >= WIDE else 0.0), floor_y - 40.0 - 40.0 * _hint.modulate.a)
 	var left := HINTS.keys().filter(func(what: String) -> bool: return what not in _can)
 	if _hinted < HINT_TIME and not left.is_empty() and menu.section < 0 and _shown == 1.0:

@@ -524,6 +524,36 @@ func _find_own(shelf: Node) -> void:
 	own.sort_by("seconds")
 	own.sort_by("seconds")
 	await _mix_own(shelf)
+	await _announce_own()
+
+
+## Over the bare visual a new track is announced by its real names, and by that of the file only if
+## those take too long.
+func _announce_own() -> void:
+	var desk: Node = app.desk
+	var told := func(i: int) -> Array:
+		desk._card._left = 0.0
+		desk._sent = true
+		await until(func() -> bool: return desk._shown == 0.0 and desk._card.modulate.a == 0.0, 3.0)
+		app.own._known.clear()
+		audio.play_own(i)
+		var seen := []
+		var end := Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < end:
+			if desk._card.busy() and (seen.is_empty() or seen[-1] != desk._card._lines[0]):
+				seen.append(desk._card._lines[0])
+			if seen.size() == 1:
+				app.own.process_mode = Node.PROCESS_MODE_INHERIT
+			await process_frame
+		return seen
+	var quick: Array = await told.call(1)
+	await shot("eigene_karte")
+	expect("Die Karte zeigt gleich den Titel: %s" % [quick], quick == ["Zweites Stück"])
+	app.own.process_mode = Node.PROCESS_MODE_DISABLED
+	var slow: Array = await told.call(0)
+	expect("Dauert das Lesen zu lange, erst die Datei, dann der Titel: %s" % [slow], slow == ["1 eins", "Über den Dächern"])
+	desk._stir()
+	await wait(0.4)
 
 
 ## Mixed and repeated by click, and kept for the next start.
