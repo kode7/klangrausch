@@ -98,7 +98,7 @@ void main() {
 	vec3 along = cross(out_dir, g / sqrt(steep + 0.02));
 	// The kick makes the sand hop off its plate, towards the listener: the lines gain depth and stay
 	// clear. It falls back before the next one.
-	v.xyz += (ball() * 0.2 - way * 1.8) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
+	v.xyz += (ball() * 0.12 - way * 1.2) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
 	v.xyz = swept(p.xyz, v.xyz, dt) * exp(-dt * 5.5);
 	slide *= 1.0 - fly;
 	// What a hand has wiped away trickles back bit by bit.

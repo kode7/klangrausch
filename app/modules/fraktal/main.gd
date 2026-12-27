@@ -39,7 +39,7 @@ func build() -> void:
 	_leap = chance * 90.0
 	mats[0].set_shader_parameter("tint", chance)
 	add_child(_globe)
-	link("hands.apart").only("hands.raised").unless_held().span(0.15, 0.9).smooth(1.2).to("_apart")
+	link("hands.apart").only("hands.raised").unless_held().span(0.15, 0.9).smooth(2.5).to("_apart")  # slowly: petals that come and go on the beat flicker
 
 
 ## One ball at first; soon mirrors close in from all sides until twelve of them, merging and
@@ -58,7 +58,7 @@ func step(delta: float) -> void:
 	_shut = move_toward(_shut, float(_there), delta / (CLOSES if _there else OPENS))
 	mats[0].set_shader_parameter("mirror", smoothstep(0.0, 1.0, _shut))
 	mats[0].set_shader_parameter("clock", _time)
-	mats[0].set_shader_parameter("size", _size * lerpf(0.72, 1.28, _apart))
+	mats[0].set_shader_parameter("size", _size * lerpf(0.78, 1.14, _apart))
 	mats[0].set_shader_parameter("apart", _apart)
 	mats[0].set_shader_parameter("away", 0.30 * sin(_time * 0.55) * (1.0 - minf(_bud + _open, 1.0)))
 	mats[0].set_shader_parameter("leap", _leap)

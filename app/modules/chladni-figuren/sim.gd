@@ -118,7 +118,7 @@ func _tune(dt: float) -> void:
 			_dial = figure
 		if hand != _tuner:
 			_held_at = y - _dial * NOTCH
-		_dial = lerpf(_dial, clampf((y - _held_at) / NOTCH, 0.0, FIGURES.size() - 1.0), 1.0 - exp(-dt / 0.12))
+		_dial = lerpf(_dial, clampf((y - _held_at) / NOTCH, 0.0, FIGURES.size() - 1.0), 1.0 - exp(-dt / 0.3))
 		_old = floori(_dial)
 		figure = mini(_old + 1, FIGURES.size() - 1)
 		_old_flip = _flip
@@ -175,7 +175,7 @@ func _pack(dt: float) -> PackedByteArray:
 	# Squared, so that the sand comes to rest where the music is quiet.
 	var drive := Audio.energy * Audio.energy * Audio.surge * (1.0 - _hush)
 	_spin += dt * 0.08 * drive
-	_tint = lerpf(_tint, pitch if _tuner == "" else _dial / FIGURES.size(), 1.0 - exp(-dt / (1.5 if _tuner == "" else 0.5)))
+	_tint = lerpf(_tint, pitch if _tuner == "" else _dial / FIGURES.size(), 1.0 - exp(-dt / (1.5 if _tuner == "" else 1.0)))
 	_mat.set_shader_parameter("start", _start)
 	_mat.set_shader_parameter("dance", _dance)
 	_mat.set_shader_parameter("pitch", _tint)
