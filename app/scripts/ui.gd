@@ -322,6 +322,13 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 			look.line(c, p, color, w, power)
 
 
+## The short glowing stroke below a key that is the chosen one: not everybody tells that by its color.
+static func mark(k: Tap, middle: Vector2, color: Color, wide := 40.0) -> void:
+	if k.on > 0.0:
+		var half := Vector2(wide * 0.5 * k.on, 0)
+		Look.now.line(k, PackedVector2Array([middle - half, middle + half]), color, 3.0, k.on)
+
+
 ## An arrow that turns over as its field unfolds.
 static func chevron(c: CanvasItem, at: Vector2, r: float, color: Color, turned: float) -> void:
 	var y := lerpf(0.45, -0.45, turned) * r

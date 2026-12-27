@@ -264,6 +264,7 @@ func _paint_tab(k: UI.Tap, i: int) -> void:
 	var color := look.lit if i % 2 == 0 else look.lit2
 	look.shine(k, Vector2(0, y), TABS[i][0], 22, look.dim.lerp(color, power), look.title, power, wide,
 		HORIZONTAL_ALIGNMENT_CENTER)
+	UI.mark(k, Vector2(wide * 0.5, y + 13.0), color)
 
 
 # --- Leaf ---------------------------------------------------------------------------------
@@ -416,6 +417,7 @@ func _chip(icon: String, text: String, small: String, fold: UI.Fold, active: Cal
 		UI.icon(k, icon, Vector2(36, k.size.y * 0.5), 17.0, look.dim.lerp(look.lit2, power), power)
 		look.write(k, Vector2(64, 43), text, 24, look.ink, look.strong, k.size.x - (106 if fold else 74))
 		look.write(k, Vector2(64, 71), small, 22, look.dim, look.text, k.size.x - 74)
+		UI.mark(k, Vector2(36, 77), look.lit2, 28.0)
 		if fold:
 			UI.chevron(k, Vector2(k.size.x - 28, 36), 8.0, look.dim.lerp(look.ink, k.heat), 1.0 if opened else 0.0))
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -530,7 +532,8 @@ func pill(text: String, active: Callable, action: Callable, even := false) -> UI
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, maxf(k.heat * 0.7, k.on)), 1.5, maxf(k.heat * 0.5, k.on))
 		look.write(k, Vector2(0, 32), text, 22, look.dim.lerp(look.ink, maxf(k.heat, k.on)), look.text, k.size.x,
-			HORIZONTAL_ALIGNMENT_CENTER), action)
+			HORIZONTAL_ALIGNMENT_CENTER)
+		UI.mark(k, Vector2(k.size.x * 0.5, 41.5), look.lit2, 28.0), action)
 	k.alive = true
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.size_flags_stretch_ratio = 1.0 if even else Look.now.wide(text, 22) + 20.0
@@ -671,6 +674,7 @@ class LoopMap:
 		look.write(k, Vector2(14, 32), look.fit(menu.playlists.all[i].name, 22, look.text, room), 22, tone)
 		if k.chosen:
 			UI.icon(k, "pencil", Vector2(k.size.x - 24, 24), 9.0, look.dim.lerp(look.lit2, k.heat), k.heat)
+		UI.mark(k, Vector2(14.0 + room * 0.5, 41.5), look.lit, 28.0)
 
 	func _parked() -> Array[int]:
 		var out: Array[int] = []

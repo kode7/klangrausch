@@ -87,7 +87,8 @@ func _how(wide: float, icon: String, text: Callable, on: Callable, action: Calla
 		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
 		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, strong), 1.5, strong * 0.6)
 		UI.icon(k, icon, Vector2(32, 28), 11.0, look.dim.lerp(look.lit2, strong))
-		look.write(k, Vector2(58, 36), text.call(), 22, look.dim.lerp(look.ink, maxf(strong, 0.4))), action)
+		look.write(k, Vector2(58, 36), text.call(), 22, look.dim.lerp(look.ink, maxf(strong, 0.4)))
+		UI.mark(k, Vector2(58.0 + look.wide(text.call(), 22) * 0.5, 45), look.lit2, 28.0), action)
 	k.alive = true
 	return k
 
