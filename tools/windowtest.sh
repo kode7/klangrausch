@@ -19,8 +19,8 @@ trap 'kill $SERVER; wait $SERVER 2>/dev/null; rm -rf "$MUSIC"' EXIT
 # Files to be dropped: two with tags, one without, one that is no music, a note, and a set of 22 minutes.
 mkdir "$MUSIC/Ordner"
 song() { ffmpeg -v error -y -stream_loop -1 -i app/demo/klangrausch_demo.mp3 -t "$2" -map_metadata -1 "${@:3}" "$MUSIC/$1"; }
-song "1 eins.mp3" 30 -c copy -metadata title="Über den Dächern" -metadata artist="Die Probe" &
-song "Ordner/2.flac" 45 -metadata title="Zweites Stück" -metadata artist="Björk & Söhne" &
+song "1 eins.mp3" 30 -c copy -metadata title="Über den Dächern" -metadata artist="Die Probe" -metadata album="Nachtfahrt" -metadata track="10/12" &
+song "Ordner/2.flac" 45 -metadata title="Zweites Stück" -metadata artist="Björk & Söhne" -metadata album="Nachtfahrt" -metadata track="2/12" &
 song "Ordner/3 ohne Namen.m4a" 40 &
 song "set.mp3" 1320 -c copy -metadata title="Langes Set" &
 echo "kein Ton" | tee "$MUSIC/Ordner/kaputt.mp3" > "$MUSIC/zettel.txt"

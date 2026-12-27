@@ -311,24 +311,34 @@ func choose_tracks() -> void:
 		f.open = f.inside.get_child(0) is AudiusShelf
 
 
-## Into the search field, wherever one is. For the keyboard in the window.
+## Into the search field, for the keyboard in the window: that of one's own files if they are playing
+## or in sight, or else that of Audius.
 func search() -> void:
-	if not Audius.available():
+	var in_sight := section == 0 and _wanted == 0 and _folds.any(func(f: UI.Fold) -> bool: return f.open and f.inside.get_child(0) is OwnShelf)
+	var mine := own != null and not Audio.own.is_empty() and (in_sight or Audio.own_current >= 0)
+	if not mine and not Audius.available():
 		return
-	_open_leaf(0)
-	var shelf: AudiusShelf
-	for f in _folds:
-		if f.inside.get_child(0) is AudiusShelf:
-			shelf = f.inside.get_child(0)
-			f.throw_open()
-		else:
-			f.open = false
-	audius.wake()
+	if not mine:
+		audius.wake()
+	var shelf := open_shelf(OwnShelf if mine else AudiusShelf)
 	while is_instance_valid(shelf) and _wanted == 0 and not shelf.field.is_visible_in_tree():
 		await get_tree().process_frame  # the leaf is still on its way
 	if is_instance_valid(shelf) and _wanted == 0:
 		shelf.field.grab_focus()
 		(shelf.field as LineEdit).select_all()
+
+
+## Unfolds the field with own files or with Audius at once.
+func open_shelf(kind: Script) -> Control:
+	_open_leaf(0)
+	var shelf: Control
+	for f in _folds:
+		if is_instance_of(f.inside.get_child(0), kind):
+			shelf = f.inside.get_child(0)
+			f.throw_open()
+		else:
+			f.open = false
+	return shelf
 
 
 ## The list of all keys.

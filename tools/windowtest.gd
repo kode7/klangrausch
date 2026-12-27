@@ -394,6 +394,7 @@ func _files() -> void:
 	await until(func() -> bool: return about.call() == right, 8.0)
 	expect("Namen und Längen: %s" % [about.call()], about.call() == right)
 	await shot("eigene")
+	await _find_own(shelf)
 	var line := func(i: int, part: int) -> Vector2: return middle(shelf.table._lines[shelf.table._shows.find(i)].get_child(part))
 	await click(line.call(1, 0))
 	expect("Klick spielt das zweite", await until(func() -> bool: return "Zweites" in menu.title and menu.playing and not audio.seeking(), 4.0) and audio.own_current == 1)
@@ -454,6 +455,44 @@ func _files() -> void:
 	own.note = ""
 	await key(KEY_ESCAPE)
 	await wait(0.5)
+
+
+## Searching and sorting the four files, while the first one is playing.
+func _find_own(shelf: Node) -> void:
+	var own: Node = app.own
+	var names := func() -> Array: return own.list.map(func(p: String) -> String: return p.get_file().left(1))
+	await key(KEY_F, KEY_MASK_CTRL)
+	expect("Strg F sucht in der eigenen Liste", await until(func() -> bool: return shelf.field.has_focus(), 3.0))
+	var found := {}
+	for what: String in ["dachern", "daechern", "söhne", "zweites nacht", "namen", "flac", "xqz"]:
+		await write(what)
+		found[what] = names.call()
+		await frames(2)
+		if what == "daechern":
+			await shot("eigene_suche")
+		if what != "xqz":
+			shelf.field.select_all()
+	expect("Gefunden: %s" % found, found == {"dachern": ["1"], "daechern": ["1"], "söhne": ["2"], "zweites nacht": ["2"], "namen": ["3"], "flac": ["2"], "xqz": []})
+	await key(KEY_ENTER)
+	await until(func() -> bool: return app.audius.list.size() == 24, 3.0)
+	expect("Nichts dabei: Die Eingabetaste sucht es bei Audius: %s" % app.audius.words, app.audius.words == "xqz" and app.menu._folds[1].open and app.audius.shelf == -1)
+	await wait(0.4)
+	app.menu.open_shelf(shelf.get_script())
+	shelf.field.clear()
+	own.sought = ""
+	await wait(0.4)
+	var heads: Array = shelf._head.get_children()
+	var sorted := []
+	for i: int in [2, 2, 2, 0, 1, 3]:
+		await click(middle(heads[i], 0.9 if i == 3 else 0.25 if i != 0 else 0.5))
+		await wait(0.1)
+		sorted.append("".join(names.call()))
+		if sorted.size() == 1:
+			await shot("eigene_album")
+	expect("Nach Album auf, ab, wie vorher, Titel, Künstler, Länge: %s" % [sorted], sorted == ["213k", "123k", "123k", "3k12", "213k", "132k"])
+	expect("Gespielt wird in dieser Reihenfolge", audio.own.find(audio.own_line.step(audio.own[0], 1, func(_p: String) -> bool: return true)) == 2 and audio.own[0].ends_with("1 eins.mp3"))
+	own.sort_by("seconds")
+	own.sort_by("seconds")
 
 
 func _window() -> void:

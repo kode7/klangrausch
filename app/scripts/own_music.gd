@@ -1,31 +1,43 @@
 class_name OwnMusic
 extends Node
 ## The listener's own files, in the window only. The list itself is Audio.own; here it is kept from
-## one start to the next, as mere paths. What a file is called and how long it lasts comes from
-## ffmpeg when somebody looks at it: for a whole collection at once that would take minutes.
+## one start to the next, as mere paths, and sorted and searched. What a file is called and how long
+## it lasts comes from ffmpeg: first for those somebody looks at, then for all the others.
 
 const NOTE := "user://eigene.json"
-const MOST := 40  # files that wait to be read; who scrolls past more of them does not need those
-const PATIENCE := 5000  # milliseconds for one file
+const AT_ONCE := 40  # files; ffmpeg tells about that many nearly as fast as about a single one
+const PATIENCE := 5000  # milliseconds for them
+const LAST := "\uffff"  # ranks what is not known
 
 var note := NOTE  # tests keep it elsewhere, or nowhere
 var word := ""  # what became of the files brought last, for a while; up to two lines
+var sought := "":
+	set(what):
+		sought = what
+		_sift()
+var order := ""  # what the list is sorted by: title, artist, album or seconds. Empty: as they came.
+var upwards := true
+var list: Array[String] = []  # what the shelf shows
+var _line: Array[String] = []  # all of them, sorted
 var _word_left := 0.0
-var _known := {}  # path -> title, artist, seconds, trouble
-var _wanted: Array[String] = []  # to be read, the last one first
-var _reading := ""
+var _known := {}  # path -> title, artist, album, disc, track, seconds, trouble, and how to find and sort it
+var _wanted: Array[String] = []  # somebody looks at these; the last one is read first
+var _rest: Array[String] = []  # and these after them
+var _reading: Array[String] = []
 var _answer := {}
 var _task := -1
 var _leaving := false
 
 
 func read() -> void:
-	var list: Variant = JSON.parse_string(FileAccess.get_file_as_string(note)) if FileAccess.file_exists(note) else null
-	if list is Array:
-		Audio.own.assign(list.filter(func(p: Variant) -> bool: return p is String))
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(note)) if FileAccess.file_exists(note) else null
+	if saved is Array:
+		Audio.own.assign(saved.filter(func(p: Variant) -> bool: return p is String))
+	_arrange()
 
 
 func _keep() -> void:
+	_arrange()
 	var file := FileAccess.open(note, FileAccess.WRITE) if note != "" else null
 	if file:
 		file.store_string(JSON.stringify(Audio.own))
@@ -40,15 +52,16 @@ func take(paths: PackedStringArray) -> int:
 	var first := Audio.add_own(PackedStringArray(sorted))
 	var fresh := Audio.own.size() - before
 	var bad := sorted.filter(func(p: String) -> bool: return not DirAccess.dir_exists_absolute(p) and not Audio._plays(p))
-	var words: PackedStringArray = []
+	var said: PackedStringArray = []
 	if fresh > 0:
-		words.append("1 Stück hinzugefügt" if fresh == 1 else "%d Stücke hinzugefügt" % fresh)
+		said.append("1 Stück hinzugefügt" if fresh == 1 else "%d Stücke hinzugefügt" % fresh)
 	if not bad.is_empty():
-		words.append("Nicht abspielbar: " + bad[0].get_file() + (" und %d weitere" % (bad.size() - 1) if bad.size() > 1 else ""))
+		said.append("Nicht abspielbar: " + bad[0].get_file() + (" und %d weitere" % (bad.size() - 1) if bad.size() > 1 else ""))
 	elif first < 0:
-		words.append("Darin ist keine Musik")
-	tell("\n".join(words))
+		said.append("Darin ist keine Musik")
+	tell("\n".join(said))
 	_keep()
+	look_again()
 	return first
 
 
@@ -57,8 +70,8 @@ func tell(what: String) -> void:
 	_word_left = 6.0
 
 
-func remove(i: int) -> void:
-	Audio.drop_own(i)
+func remove(path: String) -> void:
+	Audio.drop_own(Audio.own.find(path))
 	_keep()
 
 
@@ -67,25 +80,101 @@ func clear() -> void:
 	_keep()
 
 
-## What is known about a file. The first time that is only its name, the rest follows in a moment.
+# --- Sorted and searched
+
+## The same once more turns it round, and a third time brings back the order in which they came.
+func sort_by(what: String) -> void:
+	if order != what:
+		order = what
+		upwards = true
+	elif upwards:
+		upwards = false
+	else:
+		order = ""
+	_arrange()
+
+
+func _arrange() -> void:
+	_line = Audio.own.duplicate()
+	if order != "":
+		var rows := []  # an array sorts itself many times faster than sort_custom does
+		var unknown := []  # come last in both directions
+		for i in _line.size():
+			var rank: String = _known[_line[i]].ranks[order] if _is_read(_line[i]) else LAST
+			(unknown if rank.begins_with(LAST) else rows).append([rank, i])
+		rows.sort()
+		unknown.sort()
+		if not upwards:
+			rows.reverse()
+		_line.assign((rows + unknown).map(func(row: Array) -> String: return Audio.own[row[1]]))
+	Audio.lay_own(_line)
+	_sift()
+
+
+func _sift() -> void:
+	var asked := Array(sought.split(" ", false)).map(func(w: String) -> Array: return [_plain(w), _plain(_spelt_out(w))])
+	list = _line if asked.is_empty() else _line.filter(func(p: String) -> bool:
+		var hay: String = _known[p].hay if _is_read(p) else _plain(p.get_file())
+		return asked.all(func(w: Array) -> bool: return w[0] in hay or w[1] in hay))
+
+
+## Without accents, dots and capitals.
+static func _plain(s: String) -> String:
+	return TextServerManager.get_primary_interface().strip_diacritics(s.to_lower().replace("ß", "ss"))
+
+
+static func _spelt_out(s: String) -> String:
+	return s.to_lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+
+
+## For sorting: 2 comes before 10.
+static func _rank(s: String) -> String:
+	if s == "":
+		return LAST
+	var out := ""
+	var digits := ""
+	for ch in _plain(s) + " ":
+		if ch >= "0" and ch <= "9":
+			digits += ch
+		else:
+			out += digits.lpad(6, "0") + ch if digits != "" else ch
+			digits = ""
+	return out
+
+
+# --- What is known about a file
+
+## The first time that is only its name, the rest follows in a moment.
 func about(path: String) -> Dictionary:
 	if not _known.has(path):
-		_known[path] = _named(path)
+		_known[path] = _complete(path, {})
+		_known[path].read = false
 		_wanted.append(path)
-		if _wanted.size() > MOST:
-			_known.erase(_wanted.pop_front())
 	return _known[path]
 
 
-## Files that were missing may be back.
+func _is_read(path: String) -> bool:
+	return _known.has(path) and _known[path].read
+
+
+## Reads all of them. Files that were missing may be back.
 func look_again() -> void:
-	for path: String in _known.keys():
-		if _known[path].trouble != "" and path != _reading:
+	for path in Audio.own:
+		if _is_read(path) and _known[path].trouble != "":
 			_known.erase(path)
+	_rest = Audio.own.filter(func(p: String) -> bool: return not _is_read(p))
+	_rest.reverse()
 
 
-func _named(path: String) -> Dictionary:
-	return {"title": Audio.title_of(path), "artist": "", "seconds": 0.0, "trouble": ""}
+static func _complete(path: String, told: Dictionary) -> Dictionary:
+	var t := {"title": Audio.title_of(path), "artist": "", "album": "", "disc": 0, "track": 0, "seconds": 0.0, "trouble": "", "read": true}
+	t.merge(told, true)
+	var said := " ".join([t.title, t.artist, t.album, path.get_file()])
+	t.hay = _plain(said) + " " + _plain(_spelt_out(said))
+	var title := _rank(t.title)
+	var album := "%s\t%03d%04d\t%s" % [_rank(t.album), t.disc, t.track, title]
+	t.ranks = {"title": title, "artist": _rank(t.artist) + "\t" + album, "album": album, "seconds": "%09.1f" % t.seconds if t.seconds > 0.0 else LAST}
+	return t
 
 
 func _process(delta: float) -> void:
@@ -94,11 +183,19 @@ func _process(delta: float) -> void:
 		word = ""
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		_finish()
-		_known[_reading] = _answer
-		_reading = ""
-	if _task < 0 and not _wanted.is_empty():
-		_reading = _wanted.pop_back()
-		_task = WorkerThreadPool.add_task(_look_into.bind(_reading))
+		_known.merge(_answer, true)
+		_reading = []
+		if sought != "":
+			_sift()
+		if order != "" and _wanted.is_empty() and _rest.is_empty():
+			_arrange()
+	if _task < 0 and not (_wanted.is_empty() and _rest.is_empty()):
+		while _reading.size() < AT_ONCE and not (_wanted.is_empty() and _rest.is_empty()):
+			var path: String = (_rest if _wanted.is_empty() else _wanted).pop_back()
+			if not _is_read(path) and path not in _reading:
+				_reading.append(path)
+		if not _reading.is_empty():
+			_task = WorkerThreadPool.add_task(_look_into.bind(_reading.duplicate()))
 
 
 func _finish() -> void:
@@ -108,20 +205,34 @@ func _finish() -> void:
 
 
 ## On another thread, for starting a program can take longer than a frame.
-func _look_into(path: String) -> void:
-	_answer = _named(path)
-	if not FileAccess.file_exists(path):
-		_answer.trouble = "Datei fehlt"
-	elif NetPlayer.program() != "":
-		_answer.merge(understand(_ask(path)), true)
+func _look_into(paths: Array[String]) -> void:
+	_answer = {}
+	var left: Array[String] = []
+	for path in paths:
+		if not FileAccess.file_exists(path):
+			_answer[path] = _complete(path, {"trouble": "Datei fehlt"})
+		elif NetPlayer.program() == "":
+			_answer[path] = _complete(path, {})
+		else:
+			left.append(path)
+	while not left.is_empty() and not _leaving:
+		var parts := _ask(left).split("\nInput #")
+		for i in range(1, mini(parts.size(), left.size() + 1)):
+			_answer[left[i - 1]] = _complete(left[i - 1], understand(parts[i]))
+		left = left.slice(parts.size() - 1)
+		if not left.is_empty():  # ffmpeg gives up at the first one it cannot read
+			_answer[left[0]] = _complete(left[0], {"trouble": "Nicht abspielbar"})
+			left.pop_front()
 
 
-func _ask(path: String) -> String:
-	var pipe := OS.execute_with_pipe(NetPlayer.program(), ["-hide_banner", "-nostdin", "-format_whitelist", NetPlayer.FORMATS,
-		"-protocol_whitelist", "file", "-i", "file:" + path], false)
+func _ask(paths: Array[String]) -> String:
+	var how: PackedStringArray = ["-hide_banner", "-nostdin"]
+	for path in paths:
+		how.append_array(["-format_whitelist", NetPlayer.FORMATS, "-protocol_whitelist", "file", "-i", "file:" + path])
+	var pipe := OS.execute_with_pipe(NetPlayer.program(), how, false)
 	if pipe.is_empty():
 		return ""
-	var said := PackedByteArray()
+	var said := PackedByteArray([10])
 	var end := Time.get_ticks_msec() + PATIENCE
 	while not _leaving and Time.get_ticks_msec() < end:
 		var alive := OS.is_process_running(pipe.pid)  # asked first: what it left behind is still read
@@ -152,8 +263,10 @@ static func understand(said: String) -> Dictionary:
 		elif ours:
 			var key := line.get_slice(": ", 0).strip_edges().to_lower()  # FLAC writes it in capitals
 			var what := Audius._clean(line.substr(line.find(": ") + 2)) if ": " in line else ""
-			if key in ["title", "artist"] and what != "" and not out.has(key):
+			if key in ["title", "artist", "album"] and what != "" and not out.has(key):
 				out[key] = what
+			elif key in ["track", "disc"] and not out.has(key):
+				out[key] = what.get_slice("/", 0).to_int()  # of 7/12
 	if not sound:
 		return {"trouble": "Nicht abspielbar"}
 	return out

@@ -123,7 +123,7 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | N, P | nächster, voriger Titel. Die Medientasten gehen auch, solange das Fenster vorn ist |
 | Hoch, Runter, 0 | Lautstärke, stumm |
 | 1, 2, 3 | Musik, Visuals, Einstellungen |
-| Strg F oder / | suchen |
+| Strg F oder / | suchen, in der eigenen Musik oder bei Audius |
 | Strg O | eigene Dateien öffnen, mit Umschalt einen ganzen Ordner |
 | F, F11 | Vollbild |
 | A | automatisch weiter an und aus |
@@ -204,10 +204,10 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 
 ### Eigene Musik
 
-Nur [im Fenster](#im-fenster): Dateien oder ganze Ordner hineinziehen, das erste Stück spielt sofort, der Rest hängt sich an. Oder mit Strg O (am Mac auch Cmd O) auswählen. Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus, ohne `ffmpeg` nur die ersten drei, mit derselben Vorausschau wie bei Audius. *Musik → Eigene Musik* zeigt die Liste mit Titel, Künstler und Länge: anklicken spielt, das Minus nimmt ein Stück heraus, „Alles leeren“ alle. Die Dateien selbst bleiben, wo sie sind. Was fehlt oder nicht abspielbar ist, steht so in der Liste und wird übergangen.
+Nur [im Fenster](#im-fenster): Dateien oder ganze Ordner hineinziehen, das erste Stück spielt sofort, der Rest hängt sich an. Oder mit Strg O (am Mac auch Cmd O) auswählen. Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus, ohne `ffmpeg` nur die ersten drei, mit derselben Vorausschau wie bei Audius. *Musik → Eigene Musik* zeigt die Liste mit Titel, Künstler, Album und Länge: anklicken spielt, das Minus nimmt ein Stück heraus, „Alles leeren“ alle. Ein Klick auf eine Überschrift sortiert, und in dieser Reihenfolge wird auch gespielt. Strg F sucht darin, solange eigene Musik läuft oder ihre Liste offen ist, „ue“ findet auch „ü“. Ist nichts dabei, sucht die Eingabetaste bei Audius weiter. Die Dateien selbst bleiben, wo sie sind. Was fehlt oder nicht abspielbar ist, steht so in der Liste und wird übergangen.
 
-- `app/scripts/own_music.gd`: merkt sich die Pfade in `user://eigene.json` und liest Titel, Künstler und Länge aus dem, was ffmpeg über eine Datei sagt, aber erst, wenn jemand hinsieht. `own_shelf.gd`: das Feld im Menü
-- Abspielen und die Reihenfolge: `Audio.own`, `Audio.play_own()`
+- `app/scripts/own_music.gd`: merkt sich die Pfade in `user://eigene.json`, liest Titel, Künstler, Album und Länge aus dem, was ffmpeg über die Dateien sagt (3000 in rund 4 s, nebenher, sobald jemand die Liste öffnet), sortiert und sucht. `own_shelf.gd`: das Feld im Menü
+- Abspielen: `Audio.own`, `Audio.play_own()`. In welcher Reihenfolge: `own_line.gd`
 
 ### Audius
 
