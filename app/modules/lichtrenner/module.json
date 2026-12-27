@@ -1,7 +1,7 @@
 {
 	"id": "lichtrenner",
 	"name": "Lichtrenner",
-	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt und durch Berge aus lauter Dreiecken, der Abendsonne entgegen. Die Bergkette am Horizont hebt sich mit den Tönen. Halte den Griff und zeig zur Seite, um abzubiegen. Mit „Ruhige Fahrt“ geht es sonst immer geradeaus. Mit dem Trigger gehen Lichter an.",
+	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt und durch Berge aus lauter Dreiecken, der Abendsonne entgegen. Die Bergkette am Horizont hebt sich mit den Tönen. Greif mit beiden Händen zu, und du hast den Lenker: drehen oder neigen lenkt, nach vorn schieben gibt Gas. Mit einer Hand zeigst du nur, wo abgebogen wird. Mit „Ruhige Fahrt“ geht es sonst immer geradeaus. Mit dem Trigger gehen Lichter an.",
 	"author": "kode7",
 	"license": "MIT",
 	"version": "1.2.0",
