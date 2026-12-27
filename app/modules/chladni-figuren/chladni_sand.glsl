@@ -10,11 +10,11 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 from;  // n, m, l, share of the mirrored half
 	vec4 to;
 	vec4 c;     // turn from layer to layer, sand in the air, how high it flies, time
-	vec4 middle;  // of the figure; beside it one sees the curtains of sand at an angle, not edge-on
+	vec4 middle;  // of the figure; beside it one sees the curtains of sand at an angle, not edge-on. And how much one dances
 	vec4 hand[8];
 } u;
 layout(set = 0, binding = 1, rgba32f) uniform image2D pos;   // xyz, age
-layout(set = 0, binding = 2, rgba16f) uniform image2D look;  // velocity, heat
+layout(set = 0, binding = 2, rgba16f) uniform image2D look;  // velocity; whole part: how lately a hand has touched it, 0 to 15, rest: heat
 #include "res://compute/hands.glslinc"
 const float PI = 3.14159265;
 uint s;
@@ -36,11 +36,30 @@ vec4 wave(vec3 q, vec4 k) {
 		l * cn.x * cm.y * sl.z + m * cl.x * cn.y * sm.z + n * cm.x * cl.y * sn.z - w * (l * cm.x * cn.y * sl.z + m * cn.x * cl.y * sm.z + n * cl.x * cm.y * sn.z));
 	return vec4(g * -PI, f);
 }
+// A finger in the sand: what a beam passes over moves aside to its edge. Returns how much this
+// grain was touched. A hand has to move for that, or to pull its trigger.
+float wiped(inout vec3 x, float dt) {
+	float most = 0.0;
+	for (int n = 0; n < 2; n++) {
+		vec4 a = u.hand[n * 4], b = u.hand[n * 4 + 1];
+		if (a.w <= 0.0) continue;
+		vec3 way = normalize(b.xyz - a.xyz + 1e-5), d = x - a.xyz;
+		float far = dot(d, way);
+		if (far < 0.3) continue;
+		d -= way * far;
+		float r = length(d), rad = (0.12 + 0.12 * far) * (1.0 + 0.5 * b.w);
+		float might = max(b.w, smoothstep(0.35, 1.4, length(u.hand[n * 4 + 3].xyz)));
+		if (r < rad) x += d / max(r, 1e-3) * (rad - r) * (1.0 - exp(-dt * 13.0 * might));
+		most = max(most, might * smoothstep(1.35, 1.0, r / rad));
+	}
+	return most;
+}
 void main() {
 	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
 	uint id = uint(at.y) * 4096u + uint(at.x);
 	vec4 p = imageLoad(pos, at), v = imageLoad(look, at);
-	float dt = u.a.x;
+	float dt = u.a.x, touched = floor(v.w) / 15.0;
+	v.w = fract(v.w) / 0.95;
 	s = id * 1973u + uint(u.a.y) * 26699u;
 	rnd();
 	// A few loose shells, and curtains hanging between them.
@@ -49,6 +68,9 @@ void main() {
 		float shell = floor(fix(id, 3u) * 5.0);
 		home = 2.5 + shell * (0.75 + 0.09 * shell) + 0.22 * fix(id, 2u) * fix(id, 4u);
 	}
+	// Whoever dances sees a second figure step out of the first, nearer and turned.
+	float second = float(id & 1u) * u.middle.w;
+	home *= 1.0 - 0.24 * second;
 	home *= 1.0 + u.b.w * sin(home * 1.7 + fix(id, 4u) * 0.6);
 	// A drop throws it off the plates, towards the listener. Some grains fall back sooner than others.
 	float fly = smoothstep(0.0, 1.0, u.c.y * 1.6 - 0.6 * fix(id, 6u));
@@ -62,7 +84,7 @@ void main() {
 	float r = max(length(p.xyz), 0.05);
 	vec3 out_dir = p.xyz / r;
 	// Deeper layers are turned a little further, so the lines lean away into the distance.
-	float turn = u.b.x + u.c.x * (r - 4.0), c1 = cos(turn), s1 = sin(turn);
+	float turn = u.b.x + u.c.x * (r - 4.0) + second * (0.5 + 0.25 * sin(u.c.w * 0.3)), c1 = cos(turn), s1 = sin(turn);
 	mat3 spin = mat3(c1, 0.0, -s1, 0.0, 1.0, 0.0, s1, 0.0, c1) * mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6);
 	float size = 0.80 + 0.22 * u.c.x * (r - 4.0);
 	vec3 arm = p.xyz - u.middle.xyz, way = normalize(arm);
@@ -79,6 +101,11 @@ void main() {
 	v.xyz += (ball() * 0.2 - way * 1.8) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
 	v.xyz = swept(p.xyz, v.xyz, dt) * exp(-dt * 5.5);
 	slide *= 1.0 - fly;
+	// What a hand has wiped away trickles back bit by bit.
+	touched = max(touched - dt / 3.5, wiped(p.xyz, dt));
+	float lies = smoothstep(0.0, 0.55 + 0.4 * fix(id, 8u), touched);
+	slide *= 1.0 - 0.97 * lies;
+	along *= 1.0 - lies;
 	// Eddies, wide and slow, that never carry everything the same way.
 	vec3 e = p.xyz * 1.4 + vec3(0.0, 2.1, 4.2) + u.c.w * 0.5, f = p.zxy * 3.1 - u.c.w * 0.8;
 	v.xyz += (vec3(sin(e.z) + cos(e.y), sin(e.x) + cos(e.z), sin(e.y) + cos(e.x)) + 0.4 * sin(f)) * fly * dt * 5.0;
@@ -87,6 +114,7 @@ void main() {
 	p.xyz += out_dir * (home - r) * (1.0 - exp(-dt * mix(6.0, 2.2, fly)));
 	float lost = clamp(length(slide) * 5.0, 0.0, 1.0);  // how far from its line
 	v.w = mix(v.w, max(lost, min(length(v.xyz - way * dot(v.xyz, way)) * 0.8, 1.0)), 1.0 - exp(-dt * 5.0));
+	v.w = clamp(v.w, 0.0, 1.0) * 0.95 + floor(touched * 15.0 + rnd() * 0.999);  // by chance, or small steps would be lost
 	imageStore(pos, at, p);
 	imageStore(look, at, v);
 }

@@ -328,6 +328,27 @@ func sand() -> void:
 	expect("Chladni: nach dem zweiten liegt er wieder", sim._air < 0.01, sim._air)
 	expect("Chladni: nichts davon springt", seen.leap < 0.15, seen.leap)
 	audio.drop = 0.0
+	# A hand that holds on tunes the ball, wherever it happens to be, and the music waits.
+	var hold := func(y: float, grip: float) -> float:
+		for n in 60:
+			Body.feed({"at": Vector3(0, 1.6, 0), "basis": Basis.IDENTITY},
+				[{}, {"at": Vector3(0.2, y, -0.4), "basis": Basis.IDENTITY, "trigger": 0.0, "grip": grip}] as Array[Dictionary], Vector3.ZERO, DT)
+			sim._tune(DT)
+			sim._choose(true, DT)
+			if grip == 0.0:
+				sim._change = minf(sim._change + DT / sim._takes, 1.0)
+		return sim._old + sim._change
+	sim.figure = 3
+	sim._change = 1.0
+	sim.pitch = 0.9
+	var same: float = hold.call(1.3, 1.0)
+	var up: float = hold.call(1.3 + 3.6 * sim.NOTCH, 1.0)
+	expect("Chladni: ein fester Griff ändert nichts, höher macht er die Figur feiner", absf(same - 3.0) < 0.02 and absf(up - 6.6) < 0.05, "%.2f und %.2f" % [same, up])
+	hold.call(1.0, 0.0)
+	expect("Chladni: losgelassen bleibt die nächste stehen, die Musik wartet", sim.figure == 7 and sim._change == 1.0, sim.figure)
+	hold.call(1.0, 1.0)
+	expect("Chladni: ganz unten sind es wenige Linien", hold.call(-0.5, 1.0) < 0.02)
+	Body.feed({}, [{}, {}] as Array[Dictionary], Vector3.ZERO, DT)
 	sim.free()
 
 
