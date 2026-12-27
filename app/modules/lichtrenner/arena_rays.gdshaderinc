@@ -47,8 +47,8 @@ bool glass(vec3 o, vec3 d, inout float t, out vec3 n, out vec4 lot, out vec2 mid
 		vec2 cell = c + SIDE * 0.5 - 1.0;
 		if (all(greaterThanEqual(cell, vec2(0.0))) && all(lessThan(cell, vec2(SIDE)))) {
 			vec4 l = texelFetch(lots, ivec2(cell), 0);
-			l.x *= hop(l.xzwx);
 			vec2 m = c * LOT + mix(vec2(11.5), vec2(6.5), mod(c, 2.0));
+			l.x *= hop(l.xzwx) * stand(length(m - rider));
 			vec3 a = (vec3(m.x, l.x * 0.5, m.y) - o), inv = 1.0 / vec3(e.x, up, e.y);
 			vec3 r = abs(inv) * vec3(l.y, l.x, l.y) * 0.5, lo = a * inv - r, hi = a * inv + r;
 			float t0 = max(max(lo.x, lo.y), lo.z), t1 = min(min(hi.x, hi.y), hi.z);
@@ -157,7 +157,7 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 			float top = step(0.5, n.y);
 			vec2 q = p.xz - mid;
 			vec2 face = top > 0.5 ? q : vec2(abs(n.x) > 0.5 ? q.y : q.x, p.y - lot.x * 0.5);
-			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
+			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y + front(length(p.xz - rider))) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
 			back = 0.10 + 0.80 * pow(max(1.0 - cosine, 0.0), 3.0);
 		} else if (ground) {
 			own = street_lines(p.xz, vec2(px), rider, ring) + MINE * chosen(p.xz).x * 0.7;

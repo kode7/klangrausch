@@ -23,6 +23,7 @@ func go() -> void:
 	trance()
 	threads()
 	story()
+	gas()
 	quit(bad)
 
 
@@ -79,6 +80,7 @@ func trance() -> void:
 func threads() -> void:
 	audio.energy = 0.5
 	var v := start("fadenspiel")
+	v.host = load("res://scripts/visuals.gd").new()  # outside the tree it only answers
 	var day := func() -> bool: return v._day
 	var night := func() -> bool: return not v._day
 	until(v, 0.5, 10.0, day)
@@ -91,6 +93,32 @@ func threads() -> void:
 	var turns: int = v._turns
 	until(v, 0.5, 240.0, func() -> bool: return false)
 	expect("ohne Wechsel in der Musik tut es die Uhr", v._turns - turns >= 6, "%d mal in vier Minuten" % (v._turns - turns))
+	# Drops known twenty seconds ahead, whatever the figures and the day are at by then.
+	var dark := 0
+	var dawns := 0
+	var half := 0
+	var tight := 1.0
+	for k in 12:
+		until(v, 0.5, 23.0, func() -> bool: return false)
+		audio.score.events.assign([Vector3(20.0, Score.DROP, 1.0)])
+		audio.clock.time = -audio.offset
+		for n in int(24.0 / DT):
+			var t := n * DT - 20.0
+			audio.clock.time += DT
+			audio.tension = pow(clampf(1.0 + t / 8.0, 0.0, 1.0), 2.0) if t < 0.0 else 0.0
+			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
+			v.step(DT)
+			if n == int(20.0 / DT) - 1:
+				dark += int(not v._day)
+				tight = minf(tight, v._taut)
+				half += int(fposmod(v._tied, v.STAY + v.WEAVE) > v.STAY + 0.1)
+		dawns += int(v._day and v._breaks and absf(v._taut) < 0.1)
+		audio.drop = 0.0
+	expect("vor einem Drop ist Nacht, und kein Muster halb geknüpft", dark == 12 and half == 0, "%d und %d von 12" % [dark, half])
+	expect("die Fäden sind dann straff", tight > 0.7, "%.2f" % tight)
+	expect("mit dem Drop bricht der Tag an, und sie springen auf", dawns == 12, "%d von 12" % dawns)
+	audio.score.events.clear()
+	v.host.free()
 	v.free()
 
 
@@ -107,5 +135,87 @@ func story() -> void:
 		v.step(DT)
 		titles += int(v._title.visible)
 	expect("ein Titel, nur am Anfang", titles == 0)
+	# Drops known in time, wherever the story is: the heart bursts with them, or the spark falls. `last` is cancelled.
+	var met := 0
+	var aimed := 0
+	var hearts := 0
+	var slowest := INF
+	var fastest := 0.0
+	const TIMES := 60
+	for k in TIMES + 1:
+		var fall := 8.0 + 22.0 * fmod(k * 0.618, 1.0)
+		var last := k == TIMES
+		v._story = 3.2 + 25.6 * k / TIMES if not last else 12.0
+		v._pace = 1.0
+		audio.clock.time = -audio.offset
+		audio.score.events.assign([Vector3(fall, Score.DROP, 1.0)])
+		var toward := false
+		for n in int(fall / DT) + 6:
+			var t := n * DT - fall
+			audio.clock.time += DT
+			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
+			if last and t > -5.0:
+				audio.score.events.clear()
+				audio.drop = 0.0
+			v.step(DT)
+			toward = v.peaks if t < -0.1 else toward
+			if t < -0.1 and t > -12.0:
+				if toward and not last and (v._story < 3.0 or v._story > 5.3 and v._story < 25.0 or v._story > 26.0 and v._story < 28.8):
+					slowest = minf(slowest, v._pace)
+					fastest = maxf(fastest, v._pace)
+		if last:
+			expect("ein abgesagter Drop lässt die Geschichte normal weiterlaufen", not v.peaks and v._pace > 0.75 and v._pace < 1.3, "%.2f" % v._pace)
+		else:
+			aimed += int(toward)
+			met += int(toward and minf(absf(v._story - 26.0), absf(v._story - 5.2)) < 0.25)
+			hearts += int(toward and absf(v._story - 26.0) < 0.25)
+		audio.drop = 0.0
+	expect("das Herz platzt mit dem Drop, sonst fällt der Funke", met == aimed and aimed > TIMES * 0.9 and hearts > TIMES * 0.6, "%d von %d, %d mal das Herz" % [met, TIMES, hearts])
+	expect("dafür läuft sie nur wenig schneller oder langsamer", slowest > 0.55 and fastest < 1.65, "%.2f bis %.2f" % [slowest, fastest])
 	v.host.free()
 	v.free()
+
+
+## Music that rises towards a drop for eight seconds, as audio.gd tells it. `falls`: and then it comes.
+func rise(each: Callable, falls: bool) -> void:
+	for n in int(8.0 / DT):
+		audio.tension = pow(n * DT / 8.0, 2.0)
+		each.call()
+	audio.drop = 1.0 if falls else audio.drop
+	each.call()
+	for n in int(5.0 / DT):
+		audio.tension *= exp(-DT / 0.15)
+		audio.drop *= exp(-DT / 2.5)
+		each.call()
+
+
+## The gas gathers before a drop and is thrown apart by it, and only by it. Without the graphics card.
+func gas() -> void:
+	var sim: Node3D = load("res://modules/supernova/sim.gd").new()
+	sim._mat = ShaderMaterial.new()
+	var most := [0.0]
+	var each := func() -> void:
+		sim._gather(DT)
+		most[0] = maxf(most[0], sim._gathered)
+	rise(each, false)
+	expect("Supernova sammelt sich vor einem Drop", most[0] > 0.6, "%.2f" % most[0])
+	expect("ein abgesagter Drop wirft nichts auseinander", sim._wave > 90.0)
+	expect("und es löst sich wieder", sim._drawn < 0.01 and sim._gathered < 0.2, "%.2f" % sim._gathered)
+	rise(each, true)
+	expect("ein Drop mit Anlauf trifft voll", sim._hard > 0.95 and sim._wave < 5.1, "%.2f" % sim._hard)
+	audio.drop = 0.0
+	for n in int(20.0 / DT):
+		each.call()
+	audio.drop = 1.0
+	each.call()
+	expect("ein plötzlicher nur sanft", sim._hard < 0.35, "%.2f" % sim._hard)
+	audio.drop = 0.0
+	load("res://scripts/body.gd").groove = 1.0
+	var slow := 0.0
+	for n in int(8.0 / DT):
+		each.call()
+		if n == int(1.0 / DT):
+			slow = sim._dance
+	expect("wer mittanzt, macht die Wolke langsam größer", slow < 0.4 and sim._dance > 0.9, "%.2f nach 1 s, %.2f nach 8 s" % [slow, sim._dance])
+	load("res://scripts/body.gd").groove = 0.0
+	sim.free()

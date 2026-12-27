@@ -4,9 +4,9 @@
 	"description": "Eine Geschichte in fünf Kapiteln: Ein Funke fällt ins Wasser, Kristalle wachsen, am Ende steht der Sternenhimmel.",
 	"author": "kode7",
 	"version": "1.1.0",
-	"published": "2026-12-26",
+	"published": "2026-12-27",
 	"expires": null,
-	"api": 1,
+	"api": 3,
 	"engine": "4.8",
 	"mood": "ruhig",
 	"needs": [

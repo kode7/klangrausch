@@ -18,6 +18,7 @@ uniform float ripple = 9.0;  // seconds since the drop
 uniform vec4 spark = vec4(0.0, 0.0, -2.0, 1.0);
 uniform vec4 trail[12];
 uniform vec4 heart = vec4(30.0, 2.0, 0.0, 0.0);  // distance, size, light, burst
+uniform float tight = 0.0;  // before a drop its plates close and it glows through them
 uniform float stars = 0.0;
 uniform float ember = 0.0;  // they are embers rather than stars
 uniform float fall = 0.0;
@@ -75,12 +76,13 @@ float crystals(vec3 p, out vec4 info) {
 	}
 	return best;
 }
+float slits() { return mix(0.16, 0.62 - 0.36 * tight, heart.z); }
 float shell(vec3 p, out float kind) {
 	vec3 q = p - middle();
 	float l = length(q), size = heart.y;
 	kind = 0.0;
 	if (l > size * 1.12 + 0.4) return l - size * 1.12;
-	float f = 6.8 / size, open = mix(0.16, 0.62, heart.z) + 0.80 * heart.w;
+	float f = 6.8 / size, open = slits() + 0.80 * heart.w;
 	vec3 k = q * f + vec3(0.0, a_phase * 0.15, 0.0);
 	float plates = (open - abs(dot(sin(k), cos(k.zxy)))) / (f * 1.8);
 	float d = max(abs(l - size * 0.90) - size * 0.11 * (1.0 - 0.8 * heart.w), plates);
@@ -136,7 +138,7 @@ vec3 air(vec3 o, vec3 rd, float t) {
 	v = middle() - o;
 	b = clamp(dot(v, rd), 0.0, t);
 	float d2 = dot(v - rd * b, v - rd * b);
-	c += mix(warm, vec3(1.0), 0.25) * heart.z * (1.0 - heart.w) * 0.55 * heart.y * heart.y / (d2 * 2.2 + 2.0 * heart.y * heart.y) * 0.6;
+	c += mix(warm, vec3(1.0), 0.25) * heart.z * (1.0 + 0.9 * tight) * (1.0 - heart.w) * 0.55 * heart.y * heart.y / (d2 * 2.2 + 2.0 * heart.y * heart.y) * 0.6;
 	return c;
 }
 vec3 surface(vec3 o, vec3 rd, float t, vec4 info, float what, vec3 n) {
@@ -159,8 +161,8 @@ vec3 surface(vec3 o, vec3 rd, float t, vec4 info, float what, vec3 n) {
 	if (what > 2.5) {
 		// Dark stone, wet at the edges, with veins that already pulse before it is lit.
 		vec3 q = (p - middle()) * 6.8 / heart.y + vec3(0.0, a_phase * 0.15, 0.0);
-		float vein = smoothstep(0.30, 0.0, abs(abs(dot(sin(q), cos(q.zxy))) - mix(0.16, 0.62, heart.z)) - 0.05);
-		vec3 c = vec3(0.060, 0.030, 0.060) * (0.4 + face) + mix(cool, warm, 0.4) * (0.55 * rim + vein * (0.20 + 0.45 * a_calm)) + warm * near * (0.10 + 0.5 * max(dot(n, l), 0.0));
+		float vein = smoothstep(0.30, 0.0, abs(abs(dot(sin(q), cos(q.zxy))) - slits()) - 0.05);
+		vec3 c = vec3(0.060, 0.030, 0.060) * (0.4 + face) + mix(cool, warm, 0.4 + 0.6 * tight * heart.z) * (0.55 * rim + vein * (0.20 + 0.45 * a_calm + 0.9 * tight * heart.z)) + warm * near * (0.10 + 0.5 * max(dot(n, l), 0.0));
 		float inside = smoothstep(heart.y * 1.0, heart.y * 0.78, length(p - middle()));
 		return (c + warm * inside * heart.z * 0.9 + vec3(1.0) * shine * 0.6 + mix(cool, warm, 0.5) * rim * 0.25 * heart.z) * (1.0 - heart.w);
 	}

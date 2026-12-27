@@ -25,6 +25,7 @@ func go() -> void:
 	for gentle: bool in [false, true]:
 		ride(gentle, 120.0)
 	steer()
+	drop()
 	quit(bad)
 
 
@@ -134,3 +135,65 @@ func steer() -> void:
 	expect("sie leuchtet nach einer halben Sekunde", soon > 0.8, "%.2f" % soon)
 	expect("das Licht springt nicht", leap < 0.06, "%.3f je Bild" % leap)
 	expect("und geht danach wieder aus", dark < 0.05, "%.3f" % dark)
+
+
+## A drop known in time finds the sun ahead, whatever the route was, and nobody is turned faster for it.
+func drop() -> void:
+	audio.energy = 0.5
+	var facing := 0
+	var calm := 0
+	var kept := 0
+	var most := 0.0
+	var seen := 0
+	var ducks := 1.0
+	var rises := 1.0
+	const RIDES := 24
+	for k in RIDES:
+		seed(100 + k)
+		var gentle := k % 4 == 3
+		var r := ready_ride(gentle)
+		for n in 300 + k * 61:
+			r._process(DT)
+		audio.score.events.assign([Vector3(20.0, Score.DROP, 1.0)])
+		audio.clock.time = -audio.offset
+		var goal := Vector2i.ZERO
+		var wanted := Vector2.ZERO
+		if k % 3 == 0 and not gentle:  # the listener has just chosen a way; with few bends it may then be too late for the sun
+			r.steer(1)
+			goal = Vector2i(r._choices[0].crossing) + r._origin
+			wanted = Ride.WAYS[r._choices[0].out]
+			seen += 1
+		var ahead := true
+		var straight := true
+		var way: float = r._world.basis.get_euler().y
+		for n in int(25.0 / DT):
+			var t := n * DT - 20.0
+			audio.clock.time += DT
+			audio.tension = pow(clampf(1.0 + t / 8.0, 0.0, 1.0), 2.0) if t < 0.0 else 0.0
+			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
+			r._process(DT)
+			var now: float = r._world.basis.get_euler().y
+			var rate := rad_to_deg(wrapf(now - way, -PI, PI)) / DT
+			most = maxf(most, absf(rate) * (2.0 if gentle else 1.0))
+			way = now
+			if not gentle and n == int(20.0 / DT) - 1:
+				ducks = minf(ducks, r._crouch)
+				rises = minf(rises, 0.15 - r._high)
+			if not gentle and n == int(22.0 / DT):
+				rises = minf(rises, r._high - 0.15)
+			ahead = ahead and (t < -1.5 or r._me.facing.y < -0.99)
+			straight = straight and (t < -1.5 or t > 3.0 or absf(rate) < 1.0)
+			if wanted != Vector2.ZERO and Vector2i(r._me.legs[0].x, r._me.legs[0].y) + r._origin == goal and r._me.along > Ride.BEND * 0.5:
+				kept += int(r._me.facing.dot(wanted) > 0.999)
+				wanted = Vector2.ZERO
+		facing += int(ahead)
+		calm += int(straight)
+		audio.score.events.clear()
+		audio.tension = 0.0
+		audio.drop = 0.0
+		r.free()
+	expect("zum Drop steht die Sonne voraus", facing == RIDES, "%d von %d" % [facing, RIDES])
+	expect("und der Weg ist um ihn herum gerade", calm == RIDES, "%d von %d" % [calm, RIDES])
+	expect("die Stadt duckt sich, die Sonne sinkt und steigt mit dem Drop", ducks > 0.5 and rises > 0.08, "%.2f und %.2f" % [ducks, rises])
+	expect("eine gewählte Straße gilt trotzdem", kept == seen, "%d von %d" % [kept, seen])
+	expect("niemand wird dafür schneller gedreht", most <= 60.5, "%.1f Grad/s" % most)
