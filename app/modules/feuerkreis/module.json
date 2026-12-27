@@ -1,7 +1,7 @@
 {
 	"id": "feuerkreis",
 	"name": "Feuerkreis",
-	"description": "Du stehst in einem Steinkreis mitten im Feuer. Deine Hände brennen: Zieh sie auseinander und nach oben, und der Feuerring lodert um dich auf. Führ sie zusammen, und er wird klein und blau. Stoß eine Hand schnell weg, und eine Flamme fliegt davon. Beim Drop schließt sich das Feuer über deinem Kopf.",
+	"description": "Du stehst in einem Steinkreis mitten im Feuer. Deine Hände brennen: Zieh sie auseinander und nach oben, und der Feuerring lodert um dich auf. Führ sie zusammen, und er wird klein und blau. Mit der Faust ziehst du Feuer aus einer Schale zu dir. Kneifen nährt die Flamme in der Hand, und beim Loslassen fliegt sie davon. Beim Drop schließt sich das Feuer über deinem Kopf.",
 	"author": "kode7",
 	"license": "MIT",
 	"version": "1.0.0",
