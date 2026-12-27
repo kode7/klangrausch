@@ -1,0 +1,23 @@
+{
+	"id": "mondmeer",
+	"name": "Mondmeer",
+	"description": "Du fliegst auf einem Gleiter in Mantaform über das Nachtmeer. Jeder Bass ist eine Welle, die am Horizont auftaucht und genau im Schlag vor dir bricht. Zur Seite lehnen lenkt, der Griff zieht den Mond, und das Deck leuchtet unter deinen Schritten.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "ruhig",
+	"needs": [],
+	"sources": [
+		{
+			"title": "Music - Pirates",
+			"author": "iq",
+			"url": "https://www.shadertoy.com/view/ldXXDj",
+			"license": "CC-BY-NC-SA-3.0",
+			"use": "idea"
+		}
+	]
+}

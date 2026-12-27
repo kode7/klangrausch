@@ -1,0 +1,15 @@
+{
+	"id": "basalt",
+	"name": "Basalt",
+	"description": "Du tanzt in einer Höhle aus sechseckigen Basaltsäulen, in deren Fugen noch Glut steckt. Unter jedem Schritt leuchten sie auf, und rundum stehen die Säulen wie Orgelpfeifen so hoch, wie ihr Ton laut ist. Heb einen Arm, und seine Seite wächst. Mit dem Trigger holst du Stein aus dem Boden.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "treibend",
+	"needs": [],
+	"sources": []
+}
