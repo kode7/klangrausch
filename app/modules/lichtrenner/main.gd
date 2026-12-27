@@ -5,6 +5,8 @@ extends Visual
 ## it again. Being turned is what makes people sick: hence wide bends without a jerk, see _heading().
 ## Before a drop the city ducks and the sun goes down, and the ride turns towards it in time: the
 ## drop sends a ring of light through the streets, where the houses rise, and lifts the sun.
+## With a gentle ride nobody is turned who has not asked for it: it goes straight on towards the sun.
+## Whoever goes along with the beat lays warm light over the city, wave after wave.
 
 const BLOCK := 36.0
 const STREET := 5.0  # half width
@@ -86,6 +88,8 @@ var _surge := Vector3(1e3, 0.0, 0.0)  # the ring of the last drop: radius, how l
 var _high := 0.15  # of the sun
 var _rising := 0.0
 var _lift := 0.0
+var _joy := 0.0  # follows the groove of the listener over seconds
+var _straight := false  # the route has been laid for a gentle ride
 
 
 func _init() -> void:
@@ -93,6 +97,8 @@ func _init() -> void:
 
 
 func build() -> void:
+	_origin = Vector2i(int(chance * 997.0), int(chance * 631.0))  # another part of the city
+	_time = chance * 100.0
 	_world = Node3D.new()
 	add_child(_world)
 	var sky := _add(_sphere(235.0), material("arena_sky"), -10)
@@ -294,15 +300,15 @@ func _plan(r: Rider, count: int) -> void:
 	while r.legs.size() < count:
 		var leg := r.legs[-1]
 		var turn := 0
-		if r == _me:
+		if r == _me and not gentle:
 			var since := 0  # crossings since the last turn
 			while since < r.legs.size() - 1 and r.legs[-1 - since].z == r.legs[-2 - since].z:
 				since += 1
-			if since >= (4 if gentle else 3) or since >= (3 if gentle else 1) and randf() < 0.3:
+			if since >= 3 or since >= 1 and randf() < 0.3:
 				turn = 1 if randf() < 0.5 else -1
 				if randf() < 0.7:  # rather towards the sun than away from it
 					turn = {1: -1, 3: 1}.get(leg.z, turn)
-		else:
+		elif r != _me:
 			turn = [-1, 1, 0, 0][randi() % 4]
 		var step := Vector2i(WAYS[leg.z])
 		r.legs.append(Vector3i(leg.x + step.x, leg.y + step.y, posmod(leg.z + turn, 4)))
@@ -318,15 +324,21 @@ func _free() -> int:
 	return first
 
 
-## Lays the route so that the last bend before a drop leads towards the sun, and then goes straight on
-## for a while. Of some routes made as always it takes the one that turns last; the way the listener
-## has chosen stays. If there is none, nothing changes.
-func _aim(till: float) -> void:
+## The first one that may still be laid anew: the way the listener has chosen stays.
+func _open() -> int:
 	var first := _free()
 	if _choices[0].wanted:
 		for i in range(first, _me.legs.size()):
 			if Vector2(_me.legs[i].x, _me.legs[i].y) == _choices[0].crossing:
 				first = i + 1
+	return first
+
+
+## Lays the route so that the last bend before a drop leads towards the sun, and then goes straight on
+## for a while. Of some routes made as always it takes the one that turns last. If there is none,
+## nothing changes.
+func _aim(till: float) -> void:
+	var first := _open()
 	var until := maxi(ceili(till * _speed / BLOCK), first)  # where the drop falls, at the latest
 	var old := _me.legs
 	var best := old
@@ -460,7 +472,7 @@ func _follow(r: Rider, pose: Spot) -> void:
 	var place := pose.at + right * r.side * (1.0 - 0.4 * maxf(pose.bend * signf(r.side), 0.0))
 	var at := place - pose.way * 1.25  # the wall starts at the rear wheel
 	var bend := clampf(r.facing.angle_to(pose.way) / maxf(_delta, 0.004), -2.0, 2.0)
-	r.lean = lerpf(r.lean, bend * 0.4, 1.0 - exp(-_delta * 5.0))
+	r.lean = lerpf(r.lean, bend * 0.4, 1.0 - exp(-_delta * (lerpf(5.0, 2.0, _joy) if r == _me else 5.0)))
 	r.facing = pose.way
 	if r.trail.size() < 2:
 		r.trail = PackedVector2Array([at, at])
@@ -499,7 +511,7 @@ func _breathe(dt: float) -> void:
 		m.set_shader_parameter("crouch", _crouch)
 		m.set_shader_parameter("surge", _surge)
 	var till := Audio.score.coming(Score.DROP, Audio.clock.time + Audio.offset)
-	if till < SOON and absf(till + Audio.clock.time - _aimed) > 0.5:
+	if not gentle and till < SOON and absf(till + Audio.clock.time - _aimed) > 0.5:
 		_aimed = till + Audio.clock.time
 		_aim(till)
 
@@ -509,6 +521,11 @@ func _process(delta: float) -> void:
 	_time += dt
 	_delta = dt
 	_breathe(dt)
+	_joy = lerpf(_joy, Body.groove, 1.0 - exp(-dt / 3.0))
+	if gentle != _straight:
+		_straight = gentle
+		_me.legs.resize(_open())
+		_plan(_me, 6)
 	var clock := Audio.clock
 	# An even pace. Louder music only makes it a little faster over several seconds.
 	var wish := 9.0 + 3.0 * Audio.energy if gentle else 12.0 + 7.0 * Audio.energy
@@ -538,7 +555,7 @@ func _process(delta: float) -> void:
 	var yaw := atan2(-pose.way.x, -pose.way.y)
 	_world.basis = Basis(Vector3.UP, -yaw)
 	_world.position = -(_world.basis * Vector3(pose.at.x, 0, pose.at.y))
-	_me.cycle.basis = Basis(Vector3.BACK, -_me.lean * 0.4)
+	_me.cycle.basis = Basis(Vector3.BACK, -_me.lean * lerpf(0.4, 0.75, _joy))
 	var steady := clock.confidence > 0.35
 	var ring := fposmod(clock.position, 1.0) if steady else 1.0 - Audio.beat
 	var beats := int(clock.position) if steady else Audio.beat_count
@@ -556,6 +573,7 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("ring", ring)
 		m.set_shader_parameter("dance", _dance)
 		m.set_shader_parameter("narrow", _narrow)
+		m.set_shader_parameter("joy", _joy)
 	_draw_walls()
 	var goals := PackedVector3Array()
 	var turns := PackedVector4Array()

@@ -7,6 +7,7 @@ uniform float high = 0.15;  // how high the sun stands
 uniform float crouch = 0.0;  // before a drop the city ducks
 uniform vec3 surge = vec3(1e3, 0.0, 0.0);  // and rises where the ring of the drop has come: its radius, how low it finds the city, light
 uniform float narrow = 0.0;  // the edge of the view closes while the ride turns
+uniform float joy = 0.0;  // the listener goes along with the music
 const vec3 MINE = vec3(1.0, 0.60, 0.16);  // what the listener lights
 // How much taller a block is right now; half of the city moves on each beat. `info`: height, chance, band.
 float hop(vec4 info) {
@@ -17,6 +18,8 @@ float stand(float away) {
 	return (1.0 - crouch) * (1.0 - surge.y * smoothstep(surge.x - 26.0, surge.x, away) + 0.3 * surge.y * bump((surge.x - 38.0 - away) / 14.0));
 }
 float front(float away) { return surge.z * bump((away - surge.x) / (3.0 + 0.05 * surge.x)); }
+// Light of a dancer, in broad slow waves outwards.
+float merry(float away) { return joy * (0.42 + 0.30 * sin(away * 0.11 - a_phase * 0.7)); }
 // `v`: as seen from between the eyes, so that both see the same.
 float in_view(vec3 v) { return mix(1.0, smoothstep(0.72, 0.90, -normalize(v).z), narrow); }
 // Light of a hand on what lies there. It runs away from the listener in slow waves.
@@ -76,5 +79,5 @@ vec3 street_lines(vec2 w, vec2 px, vec2 from, float beat) {
 	float wave = bump((length(w - from) - 3.0 - 75.0 * beat) / (1.2 + 5.0 * beat)) * (1.0 - beat) * (1.0 - beat);
 	vec3 cyan = vec3(0.02, 0.62, 1.0), violet = vec3(0.42, 0.10, 1.0);
 	return mix(violet, cyan, 0.35) * fine * (0.16 + 0.9 * wave) + cyan * edge * (0.75 + 0.35 * a_calm) + cyan * halo * (0.045 + 0.10 * wave)
-		+ MINE * front(length(w - from)) * (0.12 + 1.2 * fine + edge);
+		+ MINE * (front(length(w - from)) * (0.12 + 1.2 * fine + edge) + merry(length(w - from)) * (0.02 + 0.8 * fine + 0.5 * halo));
 }
