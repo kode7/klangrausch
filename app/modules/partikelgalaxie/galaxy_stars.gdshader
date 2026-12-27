@@ -4,6 +4,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_dis
 uniform sampler2D pos_tex : filter_nearest, repeat_disable;
 uniform sampler2D look_tex : filter_nearest, repeat_disable;
 uniform float gain = 1.0;
+uniform float groove = 0.0;
 instance uniform int chunk = 0;
 varying flat vec3 tint;
 varying flat float hard;
@@ -31,6 +32,11 @@ void vertex() {
 	} else if (kind < 0.955) c = mix(vec3(1.0, 0.50, 0.16), vec3(1.0, 0.74, 0.42), pick);
 	else if (kind < 0.985) { c = mix(vec3(0.25, 0.42, 1.0), vec3(0.85, 0.40, 1.0), pick); life = 3.6; }
 	else c = mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.8, 0.6), pick);
+	// Somebody dances: the arms run from gold through rose into turquoise.
+	if (kind >= 0.5 && kind < 0.86) {
+		vec3 gold = mix(mix(vec3(1.0, 0.58, 0.12), vec3(1.15, 0.25, 0.60), smoothstep(0.3, 1.3, r)), vec3(0.10, 1.25, 1.20), smoothstep(1.2, 2.6, r));
+		c = mix(c, gold, 0.85 * groove);
+	}
 	float px = grain * unit / max(d, 0.1);
 	// Stars close by are big and would cost most of the frame: fewer of them, each brighter.
 	float kept = kind < 0.985 ? clamp(d * d * 0.42, 0.10, 1.0) : 1.0;

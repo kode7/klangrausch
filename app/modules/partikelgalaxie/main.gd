@@ -1,16 +1,18 @@
 extends Visual
 ## Two galaxies passing each other. The desktop computes every star, the light version draws a spiral.
-## Open sounds spread them out, before a drop they draw together.
+## Open sounds spread them out, before a drop they draw together. When the listener dances, the arms
+## slowly unwind and take on other colours.
 
 var _burst := 0.0
 var _room := 1.0
+var _groove := 0.0
 var _rest: Transform3D  # how it lies when nothing moves it
 
 
 func build() -> void:
 	peaks = true
 	whole = true
-	lasting = ["_room"]
+	lasting = ["_room", "_groove"]
 	settles = 2.6
 	if rich:
 		simulate(preload("sim.gd").new())
@@ -24,9 +26,12 @@ func step(delta: float) -> void:
 	var goal := lerpf(0.76, 1.24, Audio.wide) * (1.0 - 0.18 * Audio.tension) * (1.0 + 0.1 * Audio.drop)
 	_room = lerpf(_room, goal, 1.0 - exp(-delta / 0.35))
 	(sim if rich else get_child(0) as Node3D).transform = _rest * Transform3D(Basis.from_scale(Vector3.ONE * _room))
+	_groove = lerpf(_groove, Body.groove, 1.0 - exp(-delta / 3.0))
 	if rich:
 		sim.fills = maxf(_room, 1.0)
+		sim.groove = _groove
 	else:
+		mats[0].set_shader_parameter("groove", _groove)
 		_burst += (Audio.kick * 0.9 - _burst) * (1.0 - exp(-delta * 8.0))
 		mats[0].set_shader_parameter("burst", _burst)
 

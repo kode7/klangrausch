@@ -10,6 +10,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 uniform vec4 form = vec4(1.0, 0.0, 0.0, 0.0);  // tunnel, spiral, honeycomb, cobweb
 uniform float drift = 0.0;
 uniform float breath = 0.0;
+uniform float deep = 0.75;  // how far the shells lie apart
 uniform float clock = 0.0;
 uniform float shells = 14.0;
 const float KU = 8.0829;  // with 7 around the axis this makes regular hexagons
@@ -47,7 +48,7 @@ void fragment() {
 		q.x *= smoothstep(0.0, 0.02, rim);
 		q.y += k * 0.55 * sin(clock * 0.07) + 0.10 * sin(q.x * 2.0 + clock * 0.11);
 		q.x += 0.09 * sin(3.0 * q.y + clock * 0.13) + 0.05 * sin(5.0 * q.y - clock * 0.09);
-		q.x += drift + k * 0.75;
+		q.x += drift + k * deep;
 		float s = waves(q);
 		// Smaller copies of the honeycomb live inside the large shapes, as in a fractal.
 		float fine = comb(q * 3.0 + vec2(drift * 0.6, 0.0));

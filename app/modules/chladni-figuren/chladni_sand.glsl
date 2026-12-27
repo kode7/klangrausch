@@ -9,6 +9,8 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 b;     // spin, blend from old to new figure, unrest, breath
 	vec4 from;  // n, m, l, share of the mirrored half
 	vec4 to;
+	vec4 c;     // turn from layer to layer, sand in the air, how high it flies, time
+	vec4 middle;  // of the figure; beside it one sees the curtains of sand at an angle, not edge-on
 	vec4 hand[8];
 } u;
 layout(set = 0, binding = 1, rgba32f) uniform image2D pos;   // xyz, age
@@ -48,6 +50,10 @@ void main() {
 		home = 2.5 + shell * (0.75 + 0.09 * shell) + 0.22 * fix(id, 2u) * fix(id, 4u);
 	}
 	home *= 1.0 + u.b.w * sin(home * 1.7 + fix(id, 4u) * 0.6);
+	// A drop throws it off the plates, towards the listener. Some grains fall back sooner than others.
+	float fly = smoothstep(0.0, 1.0, u.c.y * 1.6 - 0.6 * fix(id, 6u));
+	float high = 0.55 + 0.45 * sin(dot(p.xyz, vec3(0.9, 1.3, -1.1)) + u.c.w);  // whole curtains, not single grains
+	home = max(home - u.c.z * fly * mix(high, fix(id, 7u), 0.3), min(home, 1.3));
 	if (p.w == 0.0 || rnd() < dt * 0.10) {
 		p = vec4(ball() * home, p.w == 0.0 ? 0.01 + 2.0 * rnd() : 0.01);
 		v = vec4(0.0);
@@ -56,25 +62,31 @@ void main() {
 	float r = max(length(p.xyz), 0.05);
 	vec3 out_dir = p.xyz / r;
 	// Deeper layers are turned a little further, so the lines lean away into the distance.
-	float turn = u.b.x + 0.10 * (r - 4.0), c1 = cos(turn), s1 = sin(turn);
+	float turn = u.b.x + u.c.x * (r - 4.0), c1 = cos(turn), s1 = sin(turn);
 	mat3 spin = mat3(c1, 0.0, -s1, 0.0, 1.0, 0.0, s1, 0.0, c1) * mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6);
-	float size = 0.80 + 0.022 * (r - 4.0);
-	vec3 q = transpose(spin) * out_dir * size;
+	float size = 0.80 + 0.22 * u.c.x * (r - 4.0);
+	vec3 arm = p.xyz - u.middle.xyz, way = normalize(arm);
+	vec3 q = transpose(spin) * way * size;
 	vec4 w = mix(wave(q, u.from), wave(q, u.to), u.b.y);
-	vec3 g = spin * w.xyz * size / r;
-	g -= out_dir * dot(g, out_dir);
+	vec3 g = spin * w.xyz * size / length(arm);
+	g -= way * dot(g, way);
 	float steep = dot(g, g);
 	vec3 slide = -w.w * g / (steep + 0.35);
 	slide *= min(1.0, 0.45 / max(length(slide), 1e-4));
 	vec3 along = cross(out_dir, g / sqrt(steep + 0.02));
-	// The kick throws the sand off its lines; it falls back before the next one.
-	v.xyz += (ball() * vec3(1.0) + out_dir * 0.5) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
+	// The kick makes the sand hop off its plate, towards the listener: the lines gain depth and stay
+	// clear. It falls back before the next one.
+	v.xyz += (ball() * 0.2 - way * 1.8) * u.a.z * (0.25 + 1.5 * rnd() * rnd());
 	v.xyz = swept(p.xyz, v.xyz, dt) * exp(-dt * 5.5);
+	slide *= 1.0 - fly;
+	// Eddies, wide and slow, that never carry everything the same way.
+	vec3 e = p.xyz * 1.4 + vec3(0.0, 2.1, 4.2) + u.c.w * 0.5, f = p.zxy * 3.1 - u.c.w * 0.8;
+	v.xyz += (vec3(sin(e.z) + cos(e.y), sin(e.x) + cos(e.z), sin(e.y) + cos(e.x)) + 0.4 * sin(f)) * fly * dt * 5.0;
 	vec3 move = slide * (1.0 - exp(-dt * 6.5)) + along * u.a.w * (0.4 + 1.2 * fix(id, 5u)) * dt;
 	p.xyz += move + v.xyz * dt + ball() * sqrt(dt) * u.b.z * rnd();
-	p.xyz += out_dir * (home - r) * (1.0 - exp(-dt * 2.2));
+	p.xyz += out_dir * (home - r) * (1.0 - exp(-dt * mix(6.0, 2.2, fly)));
 	float lost = clamp(length(slide) * 5.0, 0.0, 1.0);  // how far from its line
-	v.w = mix(v.w, max(lost, min(length(v.xyz) * 0.8, 1.0)), 1.0 - exp(-dt * 5.0));
+	v.w = mix(v.w, max(lost, min(length(v.xyz - way * dot(v.xyz, way)) * 0.8, 1.0)), 1.0 - exp(-dt * 5.0));
 	imageStore(pos, at, p);
 	imageStore(look, at, v);
 }

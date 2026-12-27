@@ -14,10 +14,10 @@ func expect(what: String, good: bool, seen: Variant = null) -> void:
 	bad += int(not good)
 
 
-func made(id: String) -> Node3D:
+func made(id: String, rich := true) -> Node3D:
 	var v: Node3D = load("res://modules/%s/main.gd" % id).new()
 	v.host = host
-	v.rich = true
+	v.rich = rich
 	host._now = v
 	root.add_child(v)
 	v.build()
@@ -131,6 +131,9 @@ func go() -> void:
 	squeeze()
 	gesture("kaleidoskop", func(v: Node3D) -> float: return pow(2.0, -uniform(v, "narrow")))
 	outlines()
+	sand()
+	jellies()
+	arms()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
@@ -246,6 +249,126 @@ func outlines() -> void:
 		expect("Kantenglättung: %s" % id, host.edges() == wanted[id], host.edges())
 		v.free()
 	host._now = null
+
+
+## A drop as Audio tells it: the tension rises for so many seconds, then it falls, or it does not.
+func drop(seconds: float, falls: bool, frame: Callable) -> void:
+	for n in int(seconds / DT):
+		audio.tension = lerpf(audio.tension, pow(1.0 - (seconds - n * DT) / 8.0, 2.0), 1.0 - exp(-DT / 0.4))
+		audio.drop *= exp(-DT / 2.5)
+		frame.call()
+	audio.drop = 1.0 if falls else audio.drop
+	for n in int(1.0 / DT):
+		frame.call()
+		audio.tension *= exp(-DT / 0.15)
+		audio.drop *= exp(-DT / 2.5)
+	audio.tension = 0.0
+
+
+## Before a drop the sand lies still on a few lines, then it flies up and falls into another figure.
+func sand() -> void:
+	var sim: Node = load("res://modules/chladni-figuren/sim.gd").new()
+	var seen := {"air": 0.0, "leap": 0.0, "plain": -1}
+	var frame := func() -> void:
+		var hush: float = sim._hush
+		var air: float = sim._air
+		sim._follow_drop(DT)
+		sim._choose(true, DT)
+		sim._change = minf(sim._change + DT / sim._takes, 1.0)
+		if audio.tension > 0.5 and audio.drop < 0.5:
+			seen.plain = sim.figure
+		seen.air = maxf(seen.air, sim._air)
+		seen.leap = maxf(seen.leap, maxf(absf(sim._hush - hush), absf(sim._air - air)))
+	drop(8.0, false, frame)
+	expect("Chladni: ein abgesagter Drop wirbelt nichts auf und löst sich langsam", seen.air == 0.0 and sim._hush > 0.3, sim._hush)
+	drop(8.0, true, frame)
+	expect("Chladni: vor dem Drop eine Figur aus wenigen Linien", seen.plain in range(sim.PLAIN), seen.plain)
+	expect("Chladni: der Drop wirbelt den Sand in eine andere", seen.air > 0.9 and sim.figure != seen.plain, sim.figure)
+	drop(3.0, true, frame)
+	for n in int(3.0 / DT):
+		frame.call()
+	expect("Chladni: nach dem zweiten liegt er wieder", sim._air < 0.01, sim._air)
+	expect("Chladni: nichts davon springt", seen.leap < 0.15, seen.leap)
+	audio.drop = 0.0
+	sim.free()
+
+
+## Before a drop they pause with open bells and sink, then they all strike at once.
+func jellies() -> void:
+	var v := made("quallen")
+	audio.energy = 0.5
+	var seen := {}
+	var frame := func() -> void:
+		var before: Array = v._jellies.map(func(j: Object) -> Vector2: return Vector2(j.y, j.squeeze))
+		v.step(DT)
+		v.turned(DT)
+		var strike := 0
+		for i in before.size():
+			var j: Object = v._jellies[i]
+			seen.leap = maxf(seen.leap, absf(j.squeeze - before[i].y))
+			if absf(j.y - before[i].x) < 1.0 and (audio.tension == 0.0 or audio.tension > 0.2):
+				seen.sunk -= (j.y - before[i].x) / before.size()
+			strike += int(j.squeeze > 0.6)
+			seen.light = maxf(seen.light, absf(v._glow(Vector3(sin(i), 0, cos(i)))))
+		seen.most = maxf(seen.most, float(strike) / before.size())
+		if audio.tension > 0.6 and audio.drop == 0.0:
+			seen.least = minf(seen.least, float(strike) / before.size())
+	var clear := func() -> void: seen.merge({"leap": 0.0, "sunk": 0.0, "most": 0.0, "least": 1.0, "light": 0.0}, true)
+	clear.call()
+	for n in 600:
+		frame.call()
+	var usual: float = seen.leap
+	expect("Quallen: sonst schlägt jede für sich und steigt", seen.most < 0.5 and seen.sunk < 0.0, "%.2f zugleich" % seen.most)
+	clear.call()
+	drop(8.0, false, frame)
+	expect("Quallen: vor dem Drop ruhen alle und sinken", seen.least == 0.0 and seen.sunk > 0.2 and seen.sunk < 1.5, "%.2f m" % seen.sunk)
+	for n in 240:
+		frame.call()
+	expect("Quallen: kommt er nicht, schwimmen sie einfach weiter", seen.most < 0.7 and seen.light == 0.0, "%.2f zugleich" % seen.most)
+	for run: Array in [["mit Anlauf", 8.0], ["ohne Anlauf", 0.0], ["kurz danach", 3.0]]:
+		clear.call()
+		drop(run[1], true, frame)
+		expect("Quallen: Drop %s, alle schlagen zugleich, ohne Sprung" % run[0], seen.most > 0.85 and seen.leap < usual * 1.3 and seen.light > 0.3,
+			"%.2f zugleich, Ruck %.2f statt %.2f" % [seen.most, seen.leap, usual])
+	audio.drop = 0.0
+	# The usual music, once without and once with a dancer.
+	var beat := func() -> void:
+		audio.clock.position += DT / audio.clock.period
+		frame.call()
+	for dances: float in [0.0, 1.0]:
+		Body.groove = dances
+		for n in 900:
+			beat.call()
+		clear.call()
+		var strokes := 0
+		var most := 0.0
+		for n in 600:
+			seen.most = 0.0
+			beat.call()
+			strokes += int(seen.most > 0.8 and most <= 0.8)
+			most = seen.most
+		expect("Quallen: %s" % ("mit dem Tänzer schlagen sie zusammen" if dances else "ohne Tänzer nicht"),
+			strokes in range(4, 9) if dances else strokes == 0, "%d mal in 10 s" % strokes)
+	Body.groove = 0.0
+	audio.energy = 0.0
+	v.free()
+
+
+## The galaxy opens its arms for a dancer, over seconds, and closes them as slowly.
+func arms() -> void:
+	var v := made("partikelgalaxie", false)
+	play(v, 5.0)
+	var still := uniform(v, "groove")
+	Body.groove = 1.0
+	play(v, 1.0)
+	var soon := uniform(v, "groove")
+	play(v, 9.0)
+	var open := uniform(v, "groove")
+	Body.groove = 0.0
+	play(v, 1.0)
+	expect("Partikelgalaxie: die Arme öffnen sich langsam und nur für Tänzer",
+		still == 0.0 and soon < 0.35 and open > 0.9 and uniform(v, "groove") > 0.6, "%.2f, %.2f" % [soon, open])
+	v.free()
 
 
 ## They close in soon, and come and go where the music turns a page.

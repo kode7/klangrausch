@@ -75,6 +75,54 @@ func trance() -> void:
 	until(v, 0.5, 4.0, func() -> bool: return false)
 	expect("der Atem folgt dem Stück", deep > 0.9 and v._breath < 0.2, "%.2f und %.2f" % [deep, v._breath])
 	v.free()
+	falls("Drop 20 s vorher bekannt", 20.0, INF)
+	falls("Drop 5 s vorher bekannt", 5.0, INF)
+	falls("Drop abgesagt", 20.0, 3.0)
+
+
+## Trance with a drop that comes in sight so many seconds before it falls, or is called off that long before.
+func falls(what: String, seen: float, off: float) -> void:
+	var v := start("trance")
+	until(v, 0.5, 10.0, func() -> bool: return false)  # so the first form has stood long enough
+	audio.clock.time = 100.0
+	var at: float = audio.clock.time + seen
+	audio.score.events.append(Vector3(at, load("res://scripts/score.gd").DROP, 1.0))
+	var old: int = v._form
+	var most := {}  # the fastest change of each value per second
+	var before := {}
+	var slowest := INF
+	var ready := 0.0
+	for n in int((seen + 14.0) / DT):
+		audio.clock.time += DT
+		var wait: float = at - audio.clock.time
+		if off < INF and wait < off:
+			audio.score.events.clear()
+			wait = INF
+		if wait <= 0.0 and wait > -DT:
+			audio.drop = 1.0
+			audio.part += 1
+			ready = v._melt if v._form != old else 0.0
+		audio.tension = pow(1.0 - wait / 8.0, 2.0) if wait > 0.0 and wait < 8.0 else 0.0
+		audio.drop *= exp(-DT / 2.5)
+		var drift: float = v._drift
+		v.step(DT)
+		var now := {"Form": smoothstep(0.0, 1.0, v._melt), "Atem": v._breath, "Tiefe": v._deep, "Fluss": (v._drift - drift) / DT}
+		slowest = minf(slowest, now.Fluss)
+		for key: String in before:
+			most[key] = maxf(most.get(key, 0.0), absf(now[key] - before[key]) / DT if absf(now[key] - before[key]) < 0.9 else 0.0)
+		before = now
+	expect("Trance, %s: nichts ändert sich schneller als in 1 s" % what, most.values().max() < 1.0, str(most))
+	if off < INF:
+		expect("Trance, %s: die neue Form wird trotzdem fertig, der Fluss geht weiter" % what, v._form != old and v._melt == 1.0 and before.Fluss > 0.08, "%.2f" % before.Fluss)
+	elif seen > 12.0:
+		expect("Trance, %s: die neue Form ist da, wenn er fällt" % what, ready > 0.98 and ready <= 1.0, "%.3f" % ready)
+	else:
+		expect("Trance, %s: die neue Form beginnt erst mit ihm" % what, ready == 0.0 and v._form != old)
+	if off == INF:
+		expect("Trance, %s: vorher steht der Fluss fast still" % what, slowest < 0.04, "%.3f" % slowest)
+	audio.score.events.clear()
+	audio.drop = 0.0
+	v.free()
 
 
 func threads() -> void:
