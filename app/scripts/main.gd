@@ -1192,7 +1192,7 @@ func _walks(leash: float, delta: float) -> bool:
 		_walking = 0.0
 		return false
 	if visuals.global_position.distance_to(camera.global_position) > leash + 0.2:
-		_walking = 0.8  # seconds of rest it takes
+		_walking = 1.5  # seconds of rest it takes
 	elif pace < 0.25:
 		_walking = maxf(_walking - delta, 0.0)
 	return _walking > 0.0

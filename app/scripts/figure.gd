@@ -29,6 +29,7 @@ var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _toes: Array[float] = [0.0, 0.0]  # where they point
 var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _turned: Array[float] = [0.0, 0.0]
+var _knees: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _going: Array[float] = [1.0, 1.0]  # 0 to 1 while a foot is in the air
 var _last := 0  # the foot that went last
 var _trod := 99.0  # seconds since the last step on the spot
@@ -213,6 +214,7 @@ func _leg(i: int, hip: Vector3, side: Vector3, ahead: Vector3, by: float) -> voi
 	var lifted := sin(PI * _going[i]) if _going[i] < 1.0 else 0.0
 	var ankle := _feet[i] + Vector3(0, (0.075 + 0.02 * lifted) * by, 0)
 	var knee := _bend(hip, ankle, 0.245 * tall, 0.246 * tall, ahead + points + side * 0.15)
+	_knees[i] = knee
 	_put(hip, knee, 0.078 * by, 0.052 * by, side, 1.0)
 	_put(knee, ankle, 0.052 * by, 0.034 * by, side, 1.0)
 	var heel := _feet[i] - points * 0.045 * by + Vector3(0, 0.032 + 0.05 * lifted, 0)
