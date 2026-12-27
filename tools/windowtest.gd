@@ -537,9 +537,11 @@ func _find_own(shelf: Node) -> void:
 	await _announce_own()
 
 
+var read_after := -1  # milliseconds until title and artist were known
+
+
 ## Over the bare visual a new track is announced by its real names, and by that of the file only if
 ## those take too long.
-var read_after := -1  # milliseconds until title and artist were known
 func _announce_own() -> void:
 	var desk: Node = app.desk
 	var told := func(i: int) -> Array:
