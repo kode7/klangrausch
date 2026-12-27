@@ -212,7 +212,7 @@ Nur [im Fenster](#im-fenster): Dateien, ganze Ordner oder Listen (M3U, M3U8) hin
 
 ### Audius
 
-Je Genre bis zu 300 Titel, eine Zeile je Titel. Ein Druck auf eine Spalte sortiert: Wiedergaben, Herzen, Kommentare, Tempo, Länge, Datum. Noch einmal dreht die Reihenfolge um, beim dritten Mal gilt wieder die von Audius. „Filter“ grenzt nach Zeitraum, Länge, Tempo, Wiedergaben, Herzen und Kommentaren ein. Sterne oder Noten gibt es bei Audius nicht, am nächsten kommen die Herzen.
+Je Genre bis zu 300 Titel, eine Zeile je Titel. Ein Druck auf eine Spalte sortiert: Wiedergaben, Herzen, Kommentare, Tempo, Länge, Datum. Noch einmal dreht die Reihenfolge um, beim dritten Mal gilt wieder die von Audius. „Filter“ grenzt nach Zeitraum, Länge, Tempo, Wiedergaben, Herzen und Kommentaren ein. Sterne oder Noten gibt es bei Audius nicht, am nächsten kommen die Herzen. Für Psytrance führt Audius kein Genre. Dieses Fach sucht das Wort bei den Trance-Titeln, die beliebtesten zuerst, deshalb gibt es dort keinen Zeitraum.
 
 - `app/scripts/audius.gd`: Listen, Suche, Sortieren und Filtern, `audius_shelf.gd`: das Feld im Menü, `track_table.gd`: die Tabelle darin
 - `tools/audiustest.sh` prüft Listen, Ton, Pause, Verbindungsabbruch und Titelwechsel gegen das echte Netzwerk

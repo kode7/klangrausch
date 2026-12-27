@@ -668,6 +668,16 @@ func _sizes() -> void:
 			if leaf.scale.x < 0.99:
 				faults.append("Blatt %d auf %.2f verkleinert" % [tab, leaf.scale.x])
 			await shot("%d_%d%s" % [size.x, tab, "_gross" if size.y == 802 else ""])
+			if tab == 0:
+				var shelf: Control = leaf.find_children("*", "AudiusShelf", true, false)[0]
+				shelf.turn(shelf.FILTER)
+				await wait(0.3)
+				var needed: float = shelf._body.get_child(0).get_combined_minimum_size().y
+				if needed > shelf._body.size.y or not is_equal_approx(leaf.size.y * leaf.scale.y, here.size.y):
+					faults.append("Filter brauchen %.0f von %.0f, Blatt %.0f statt %.0f" % [needed, shelf._body.size.y, leaf.size.y * leaf.scale.y, here.size.y])
+				await shot("%d_filter" % size.x)
+				shelf.turn(shelf.LIST)
+				await wait(0.1)
 			var writing := root.gui_get_focus_owner()
 			if writing:
 				writing.release_focus()

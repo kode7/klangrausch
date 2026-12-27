@@ -14,6 +14,7 @@ var page := LIST
 var table: TrackTable
 var field: Control
 var _fresh := false  # the first letter replaces the last search
+var _genres: Control
 var _body := Control.new()
 
 
@@ -27,28 +28,34 @@ func _init(m: Menu) -> void:
 	top.add_child(field)
 	top.add_child(_filter_key())
 	add_child(top)
-	var pills := UI.row(4)  # eleven words in one row
-	pills.add_child(menu.pill("Playlist", func() -> bool: return audius.shelf == Audius.KEPT, func() -> void:
+	var pills: Array[UI.Tap] = [menu.pill("Playlist", func() -> bool: return audius.shelf == Audius.KEPT, func() -> void:
 		audius.browse_kept(menu.playlists.now.tracks)
-		turn(LIST)))
+		turn(LIST))]
 	for i in Audius.SHELVES.size():
-		pills.add_child(menu.pill(Audius.SHELVES[i][0], func() -> bool: return audius.shelf == i, func() -> void:
+		pills.append(menu.pill(Audius.SHELVES[i][0], func() -> bool: return audius.shelf == i, func() -> void:
 			audius.browse(i)
 			turn(LIST)))
-	add_child(pills)
-	_body.custom_minimum_size.y = menu.body
+	_genres = Menu.two_rows(pills)
+	add_child(_genres)
 	_body.clip_contents = true
 	add_child(_body)
 	turn(LIST)
 
 
 func _process(_delta: float) -> void:
-	_body.custom_minimum_size.y = menu.body
+	_measure()
+
+
+## The filters need the room of the genres as well in a small window. The leaf stays as high as it is.
+func _measure() -> void:
+	_genres.visible = page != FILTER
+	_body.custom_minimum_size.y = menu.body + (58.0 if page == FILTER else -52.0)
 
 
 ## To the tracks, the keyboard or the filters.
 func turn(to: int) -> void:
 	page = to
+	_measure()
 	table = null
 	for c in _body.get_children():
 		_body.remove_child(c)
@@ -127,7 +134,7 @@ func _filter_key() -> UI.Tap:
 
 func _filters() -> Control:
 	var col := UI.column(8)
-	if audius.shelf >= 0:
+	if audius.has_span():
 		var line := menu.labelled("Zeitraum")
 		for s: Array in Audius.SPANS:
 			line.add_child(menu.pill(s[0], func() -> bool: return audius.span == s[1], func() -> void: audius.set_span(s[1]), true))
