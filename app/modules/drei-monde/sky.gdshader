@@ -36,7 +36,16 @@ void fragment() {
 	c *= 1.0 - 0.35 * hush;
 	float cover = 0.0;
 	vec3 sun = SUN;
-	vec3 moons = moon(d, AT_A, SIZE_A, moon_a, sun, 1.0, cover) + moon(d, AT_B, SIZE_B, moon_b, sun, 2.0, cover) + moon(d, AT_C, SIZE_C, moon_c, sun, 3.0, cover);
+	// The large one is the farthest: the others pass before it.
+	float hides = 0.0;
+	vec3 moons = moon(d, at_a, sizes.x, moon_a, sun, 1.0, cover);
+	vec3 next = moon(d, at_b, sizes.y, moon_b, sun, 2.0, hides);
+	moons = moons * (1.0 - hides) + next;
+	cover = max(cover, hides);
+	hides = 0.0;
+	next = moon(d, at_c, sizes.z, moon_c, sun, 3.0, hides);
+	moons = moons * (1.0 - hides) + next;
+	cover = max(cover, hides);
 	// Stars, but not in front of the moons.
 	vec3 g = d * 80.0, cell = floor(g);
 	float who = hash3(cell);
@@ -51,7 +60,7 @@ void fragment() {
 	float curtain = smoothstep(base - 0.015, base + 0.03, up) * exp(-max(up - base, 0.0) / tall * 2.4) * rays * smoothstep(0.25, 0.65, noise3(vec3(fold * 1.7 + 5.0, clock * 0.04)) + 0.25 * open);
 	c += mix(mix(low_down * 2.6, ice, 0.25), glow, smoothstep(base, base + tall * 0.9, up)) * curtain * (0.55 + 0.35 * a_calm) * (1.0 - 0.75 * hush) * (1.0 - cover);
 	// Ice in the air draws a ring around the large moon.
-	float halo = acos(clamp(dot(d, AT_A), -1.0, 1.0)) - 0.40;
+	float halo = acos(clamp(dot(d, at_a), -1.0, 1.0)) - 0.195 - sizes.x;
 	c += mix(moon_a, glow, smoothstep(0.02, -0.02, halo)) * bump(halo / 0.012) * 0.11 * (1.0 + open) * smoothstep(0.0, 0.1, d.y);
 	c = c * (1.0 - cover) + moons;
 	c = attuned(c, 0.06);

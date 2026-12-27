@@ -1,12 +1,15 @@
 extends Visual
 ## Night on another planet, on a frozen lake below three moons. Snowflakes grow around the
-## listener as large as sunflowers, on long thin stalks, clear as glass. Between them white crystals
+## listener as large as sunflowers, on long straight rods, clear as glass. Between them white crystals
 ## lie on the ice, balls full of thick knobs. All of them grow and shrink with the music, each with
 ## a tone of its own: the way real snow does it, an arm first, then its side arms, then theirs.
-## Under every step the ice cracks and shines. Where a hand points with the trigger pulled the
-## crystals grow, and two raised hands drawn apart open every flake at once.
-## Before a drop they all draw back into their buds. When it falls they shoot up, and spires of
-## ice break out of the lake in a ring that runs to the horizon.
+## Under every step the ice cracks and shines. A pinch sends a blue beam out of the hand, and what it
+## meets grows. A grip takes hold of a flake and slides it over the ice, or of a moon and pulls it
+## out of the sky; let go they return. Two raised hands drawn apart open every flake at once.
+## The moons rise and sink a little, each with tones of its own. Before a drop they draw together, and
+## the crystals back into their buds. When it falls the moons swing on until each stands where another
+## one was, the flakes shoot up, and spires of ice break out of the lake in a ring that runs to the
+## horizon.
 
 const FLAKES := 54  # as in ice.gdshaderinc
 const BALLS := 72
@@ -18,10 +21,45 @@ const COLOURS: Array[Array] = [  # overhead, the horizon, the ice, what glows in
 	[Color(0.032, 0.018, 0.045), Color(0.46, 0.20, 0.12), Color(1.00, 0.92, 0.86), Color(0.24, 0.52, 1.00), Color(1.00, 0.90, 0.76), Color(0.72, 0.84, 1.00), Color(1.00, 0.62, 0.50)],
 ]
 
+const MOON_SIZES: Array[float] = [0.205, 0.100, 0.066]
+const MOON_HOMES: Array[Vector2] = [Vector2(0.545, 3.24), Vector2(0.530, -0.13), Vector2(0.138, 0.70)]  # how far from their middle, and in which direction
+const MIDDLE := Vector2(0.14, 0.49)  # to the side and up, in radians
+
+
+class Moon:
+	var at := Vector2.ZERO  # to the side and up
+	var speed := Vector2.ZERO
+	var size := 1.0
+	var swell := 0.0
+	var tone := 0.0
+	var usual := 0.4
+
+
+## What a hand has taken: a flake, or a moon.
+class Hold:
+	var flake := -1
+	var moon := -1
+	var off := Vector2.ZERO  # from the hand's direction to the moon
+	var reach := 2.0  # metres to the flake
+	var pulled := 0.0
+	var palm := Vector3.ZERO
+
+
 var bloom := 0.0  # two raised hands
 var _feet := PackedVector4Array()  # of each stalk: x, z, height, how large its flake gets
 var _ways := PackedVector4Array()  # which way the flake looks, and its tone
 var _balls := PackedVector4Array()  # x, z, size, tone
+var _stand := PackedVector4Array()  # _feet and _ways, with what the hands have moved
+var _turned := PackedVector4Array()
+var _slid := PackedVector2Array()  # how far each stalk is from its place
+var _slides := PackedVector2Array()
+var _moons: Array[Moon] = []
+var _wheel := 0.0  # how far the moons have gone around their middle
+var _wheels := 0.0
+var _wheel_goal := 0.0
+var _holds: Array[Hold] = [null, null]
+var _beams: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where each beam ends
+var _power := Vector2.ZERO
 var _grown := PackedFloat32Array()
 var _pace := PackedFloat32Array()
 var _thick := PackedFloat32Array()
@@ -52,7 +90,7 @@ func _init() -> void:
 
 
 func ahead() -> Dictionary:
-	return {"flakes": _flakes(), "balls": _knobs(rich), "spires": _spires()}
+	return {"flakes": _flakes(), "balls": _knobs(rich), "spires": _spires(), "beams": _tubes()}
 
 
 func build() -> void:
@@ -71,13 +109,22 @@ func build() -> void:
 	_thick.fill(0.4)
 	_tones.resize(FLAKES + BALLS)
 	_tones.fill(0.4)
+	_stand = _feet.duplicate()
+	_turned = _ways.duplicate()
+	_slid.resize(FLAKES)
+	_slides.resize(FLAKES)
+	for i in 3:
+		var m := Moon.new()
+		m.at = _moon_home(i)
+		_moons.append(m)
 	mesh(ball(150.0), "sky", -10)
 	mesh(_lake(), "lake")
 	mesh(once("spires", _spires), "spires")
 	mesh(once("balls", _knobs.bind(rich)), "balls")
-	mesh(once("stalks", _stalks), "stalks")
+	mesh(once("stalks", _stalks), "stalks", 2)
 	mesh(once("flakes", _flakes), "flakes", 3)
 	mesh(once("dust", ribbons.bind(420 if rich else 140, 1)), "dust", 5)
+	mesh(once("beams", _tubes), "beam", 6)
 	for m in mats:
 		for p: Array in [["feet", _feet], ["ways", _ways], ["heaps", _balls]]:
 			m.set_shader_parameter(p[0], p[1])
@@ -205,30 +252,27 @@ static func _flakes() -> ArrayMesh:
 	return s.done()
 
 
-## Stalks with six sides, with knots and small thorns. y runs from 0 to 1.
+## Straight rods with six sides. y runs from 0 to 1.
 static func _stalks() -> ArrayMesh:
-	const PARTS := 16
 	var s := Shape.new()
 	for i in FLAKES:
 		for k in 6:
 			var a := k * TAU / 6.0
 			var b := (k + 1) * TAU / 6.0
 			var normal := Vector3(sin((a + b) * 0.5), 0, cos((a + b) * 0.5))
-			for y in PARTS:
-				for c: Array in [[a, y], [a, y + 1], [b, y], [b, y], [a, y + 1], [b, y + 1]]:
-					var t := float(c[1]) / PARTS
-					s.put(Vector3(sin(c[0]), t, cos(c[0])), normal, Vector2(i, 0), Vector4(1.0 + (0.9 if c[1] % 4 == 0 and c[1] > 0 else 0.0), 0, 0, 0))
-		for y in range(2, PARTS):  # thorns
-			var a := y * 2.4 + i
-			var out := Vector3(sin(a), 0, cos(a))
-			var side := Vector3(out.z, 0, -out.x)
-			var t := float(y) / PARTS
-			for k in 3:
-				var p := (side * cos(k * TAU / 3.0) + Vector3.UP * sin(k * TAU / 3.0))
-				var q := (side * cos((k + 1) * TAU / 3.0) + Vector3.UP * sin((k + 1) * TAU / 3.0))
-				var normal := (p + q).normalized()
-				for w: Array in [[p, 0.0], [out, 1.0], [q, 0.0]]:
-					s.put(w[0], normal, Vector2(i, 1), Vector4(out.x, out.z, t, w[1]))
+			for c: Array in [[a, 0], [a, 1], [b, 0], [b, 0], [a, 1], [b, 1]]:
+				s.put(Vector3(sin(c[0]), c[1], cos(c[0])), normal, Vector2(i, 0), Vector4.ZERO)
+	return s.done()
+
+
+## One for each hand; the shader lays them between two points.
+static func _tubes() -> ArrayMesh:
+	var s := Shape.new()
+	for i in 2:
+		for k in 14:
+			for c: Array in [[k, 0], [k, 1], [k + 1, 0], [k + 1, 0], [k, 1], [k + 1, 1]]:
+				var a: float = c[0] * TAU / 14.0
+				s.put(Vector3(sin(a), c[1], cos(a)), Vector3(sin(a), 0, cos(a)), Vector2(i, 0), Vector4.ZERO)
 	return s.done()
 
 
@@ -328,6 +372,8 @@ func step(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_time += dt
 	_breathe(dt)
+	_circle(dt)
+	_handle(dt)
 	_grow(dt)
 	_paint()
 
@@ -342,6 +388,8 @@ func _breathe(dt: float) -> void:
 		_hard = Audio.drop
 		_ring = 0.0
 		_shake = 1.0
+		if not gentle and _hard > 0.3:
+			_wheel_goal += TAU / 3.0
 	_fell = Audio.drop
 	var goal := _hard * much * (1.0 - smoothstep(8.0, 20.0, _fall)) if _fall < 20.0 else 0.0
 	_rise += ((goal - _open) * (24.0 if goal > _open else 0.5) - _rise * (5.2 if goal > _open else 1.5)) * dt
@@ -380,13 +428,15 @@ func _out(i: int, loud: float, dt: float) -> float:
 ## Every crystal hears one tone. It shoots up quickly and draws back slowly.
 func _grow(dt: float) -> void:
 	for i in FLAKES:
-		var f := _feet[i]
+		var f := _stand[i]
 		var x := 0.03 + 0.90 * _ways[i].w
 		var loud := _band(x)
 		var goal := 0.26 + 0.26 * clampf(loud * (0.9 + 0.7 * x), 0.0, 1.0) + 0.58 * _out(i, loud, dt) * smoothstep(0.02, 0.12, loud) + 0.16 * _usual + 0.10 * _joy
 		goal = lerpf(goal, 1.15, 0.8 * bloom)
 		goal = lerpf(goal, 0.10, _hush)
-		goal = maxf(goal, _open * (0.9 + 0.35 * _ways[i].w)) + 1.0 * _pointed(Vector3(f.x, Body.ground + f.z, f.y))
+		goal = maxf(goal, _open * (0.9 + 0.35 * _ways[i].w)) + 1.0 * _pointed(Vector3(f.x, _top(i), f.y))
+		if _holds.any(func(h: Hold) -> bool: return h != null and h.flake == i):
+			goal = maxf(goal, 1.1)
 		goal = clampf(goal, 0.08, 1.3)
 		_pace[i] += ((goal - _grown[i]) * (90.0 if goal > _grown[i] else 16.0) - _pace[i] * (11.0 if goal > _grown[i] else 6.0)) * dt
 		_grown[i] = clampf(_grown[i] + _pace[i] * dt, 0.05, 1.4)
@@ -394,20 +444,174 @@ func _grow(dt: float) -> void:
 		var b := _balls[i]
 		var loud := _band(0.02 + 0.5 * b.w)
 		var goal := 0.28 + (0.35 * loud + 0.65 * _out(FLAKES + i, loud, dt) * smoothstep(0.02, 0.12, loud)) * (1.0 - _hush) + 0.6 * _open
-		goal += 0.8 * _pointed(Vector3(b.x, Body.ground + b.z * 0.5, b.y))
+		goal += 0.8 * _pointed(Vector3(b.x, b.z * 0.5, b.y))
 		_thick[i] = lerpf(_thick[i], clampf(goal, 0.05, 1.7), 1.0 - exp(-dt * (15.0 if goal > _thick[i] else 3.6)))
 
 
-## How strongly a hand points there with its trigger pulled.
+# --- The moons
+
+## Where a moon stands without music and hands. They stand on a wheel that is a little flat.
+func _moon_home(i: int) -> Vector2:
+	var out := MOON_HOMES[i].x * (1.0 - 0.38 * _hush + 0.10 * _open)
+	return MIDDLE + Vector2(0, -0.05 * _hush) + Vector2.from_angle(MOON_HOMES[i].y + _wheel) * out * Vector2(1.0, 0.72)
+
+
+static func _direction(at: Vector2) -> Vector3:
+	return Vector3(sin(at.x) * cos(at.y), sin(at.y), -cos(at.x) * cos(at.y))
+
+
+static func _angles(way: Vector3) -> Vector2:
+	return Vector2(atan2(way.x, -way.z), asin(clampf(way.y, -1.0, 1.0)))
+
+
+func _circle(dt: float) -> void:
+	_wheels = (_wheels + (_wheel_goal - _wheel) * 1.5 * dt) * exp(-dt * 1.7)
+	_wheel += _wheels * dt
+	for i in 3:
+		var m := _moons[i]
+		var loud: float = _band([0.04, 0.32, 0.66][i])
+		m.usual = lerpf(m.usual, loud, 1.0 - exp(-dt / 4.0))
+		m.tone = lerpf(m.tone, clampf((loud - m.usual) / maxf(0.12, 0.6 * m.usual), -1.0, 1.0) * (1.0 - _hush), 1.0 - exp(-dt / 0.12))
+		var goal := _moon_home(i) + Vector2(sin(_time * 0.11 + i * 2.1) * 0.03, 0.05 * m.tone + sin(_time * 0.17 + i * 1.7) * 0.02)
+		var size := 1.0 + 0.09 * m.tone + 0.14 * _open
+		var hard := 9.0
+		for h in _holds.size():
+			if _holds[h] and _holds[h].moon == i:
+				goal = _angles(_ray(h)[1]) + _holds[h].off
+				goal.y = clampf(goal.y, -0.1, 1.35)
+				size = clampf(exp(_holds[h].pulled * 3.0), 0.45, 2.6)
+				hard = 40.0
+		var way := goal - m.at
+		way.x = wrapf(way.x, -PI, PI)
+		m.speed = (m.speed + way * hard * dt) * exp(-dt * (2.6 if hard < 20.0 else 9.0))
+		m.at += m.speed * dt
+		m.swell = (m.swell + (size - m.size) * 22.0 * dt) * exp(-dt * 5.0)
+		m.size = clampf(m.size + m.swell * dt, 0.3, 3.0)
+
+
+# --- The hands
+
+func _ray(hand: int) -> Array[Vector3]:
+	var from := ((GpuSim.hands[hand].from as Vector3) - global_position).rotated(Vector3.UP, -_turn)
+	var to := ((GpuSim.hands[hand].to as Vector3) - global_position).rotated(Vector3.UP, -_turn)
+	return [from - Vector3(0, Body.ground, 0), (to - from).normalized()]
+
+
+func _there(hand: int) -> bool:
+	return GpuSim.hands.size() > hand and GpuSim.hands[hand].on > 0.0 and host.leading(self)
+
+
+## The height of a flake's middle, from the ice.
+func _top(i: int) -> float:
+	return _feet[i].z * (0.5 + 0.5 * minf(_grown[i], 1.25))
+
+
+## A flake one points at more or less, or else a moon.
+func catch(hand: int) -> bool:
+	if not _there(hand):
+		return false
+	var ray := _ray(hand)
+	var best := 1.0
+	var h := Hold.new()
+	for i in 3:
+		var off := ray[1].angle_to(_direction(_moons[i].at)) / (MOON_SIZES[i] * _moons[i].size + 0.07)
+		if off < best:
+			best = off
+			h.moon = i
+	best = 0.75 if h.moon >= 0 else 2.6
+	for i in FLAKES:
+		var to := Vector3(_stand[i].x, _top(i), _stand[i].y) - ray[0]
+		var off := ray[1].angle_to(to) / atan(_stand[i].w * maxf(_grown[i], 0.4) / to.length())
+		if off < best and to.length() < 9.0:
+			best = off
+			h.flake = i
+			h.moon = -1
+			h.reach = Vector2(to.x, to.z).length()
+	if h.flake < 0 and h.moon < 0:
+		return false
+	if h.moon >= 0:
+		h.off = _moons[h.moon].at - _angles(ray[1])
+		h.off.x = wrapf(h.off.x, -PI, PI)
+		h.pulled = log(_moons[h.moon].size) / 3.0
+	h.palm = ray[0]
+	_holds[hand] = h
+	return true
+
+
+func holding(hand: int) -> bool:
+	return _holds[hand] != null
+
+
+func _handle(dt: float) -> void:
+	for i in 2:
+		var h := _holds[i]
+		if h:
+			if not _there(i) or not host.grips[i]:
+				_holds[i] = null
+				host.plopped.emit(i)
+			else:
+				var ray := _ray(i)
+				var along := (h.palm - ray[0]).dot(ray[1])
+				h.palm = ray[0]
+				h.pulled += along
+				h.reach = clampf(h.reach - along * 8.0, 1.1, 12.0)
+				h.off *= exp(-dt / 0.6)
+		_shine(i, dt)
+	for i in FLAKES:
+		var home := Vector2(_feet[i].x, _feet[i].y)
+		var goal := Vector2.ZERO
+		var held := false
+		for k in 2:
+			if _holds[k] and _holds[k].flake == i:
+				var ray := _ray(k)
+				var flat := Vector2(ray[1].x, ray[1].z)
+				var to := Vector2(ray[0].x, ray[0].z) + flat.normalized() * maxf(_holds[k].reach, 0.75 + _feet[i].w)
+				goal = to - home
+				held = true
+		if not held and _slid[i] == Vector2.ZERO:
+			continue
+		_slides[i] = (_slides[i] + (goal - _slid[i]) * (70.0 if held else 3.0) * dt) * exp(-dt * (14.0 if held else 2.6))
+		_slid[i] += _slides[i] * dt
+		if not held and _slid[i].length() < 0.004 and _slides[i].length() < 0.01:
+			_slid[i] = Vector2.ZERO
+		var now := home + _slid[i]
+		_stand[i] = Vector4(now.x, now.y, _feet[i].z, _feet[i].w)
+		var way := Vector3(_ways[i].x, _ways[i].y, _ways[i].z).rotated(Vector3.UP, -home.angle_to(now))
+		_turned[i] = Vector4(way.x, way.y, way.z, _ways[i].w)
+
+
+## The beam ends at the first thing in its way. A raised hand that does nothing has a trace of it.
+func _shine(i: int, dt: float) -> void:
+	var goal := 0.0
+	if _there(i):
+		if GpuSim.hands[i].grab > 0.4 and _holds[i] == null:
+			goal = 1.0
+		elif Body.read(["left", "right"][i] + ".raised") > 0.4:
+			goal = 0.12
+		if goal > 0.0:
+			var ray := _ray(i)
+			var far := 45.0 if ray[1].y > -0.01 else minf(ray[0].y / -ray[1].y, 45.0)
+			for k in FLAKES + BALLS:
+				var at := Vector3(_stand[k].x, _top(k), _stand[k].y) if k < FLAKES else Vector3(_balls[k - FLAKES].x, _balls[k - FLAKES].z * 0.4, _balls[k - FLAKES].y)
+				var wide := _stand[k].w * 0.7 * minf(_grown[k], 1.0) if k < FLAKES else _balls[k - FLAKES].z * 1.1
+				var along := (at - ray[0]).dot(ray[1])
+				if along > 0.3 and along < far and at.distance_squared_to(ray[0] + ray[1] * along) < wide * wide:
+					far = along
+			var last := _beams[i].length()
+			_beams[i] = ray[1] * (lerpf(last, far, 1.0 - exp(-dt / 0.05)) if _power[i] > 0.02 else far)
+	_power[i] = lerpf(_power[i], goal, 1.0 - exp(-dt / 0.12))
+
+
+## How strongly a beam makes something grow there.
 func _pointed(p: Vector3) -> float:
 	var out := 0.0
-	if not host.leading(self):
-		return out
-	for i in mini(GpuSim.hands.size(), 2):
-		if GpuSim.hands[i].grab > 0.4 and GpuSim.hands[i].on > 0.0:
-			var l: Vector4 = host.lamps[i]
-			var way := Vector3(l.x, l.y, l.z).rotated(Vector3.UP, -_turn)
-			out = maxf(out, exp(-(1.0 - way.normalized().dot(p.normalized())) * 30.0) * l.w)
+	for i in 2:
+		if _power[i] < 0.2 or not _there(i):
+			continue
+		var ray := _ray(i)
+		var along := clampf((p - ray[0]).dot(ray[1]), 0.0, _beams[i].length() + 0.5)
+		var off := p.distance_to(ray[0] + ray[1] * along) / (0.40 + 0.06 * along)
+		out = maxf(out, exp(-off * off) * _power[i])
 	return out
 
 
@@ -427,7 +631,18 @@ func _paint() -> void:
 	for s in Body.steps:
 		var at := Vector2(s.x, s.y).rotated(_turn)
 		steps.append(Vector4(at.x, at.y, s.z, s.w))
+	var beams: Array = [PackedVector3Array(), PackedVector3Array()]
+	for i in 2:
+		var from := _ray(i)[0] if _there(i) else Vector3.ZERO
+		beams[0].append(from)
+		beams[1].append(from + _beams[i])
+		if not _there(i):
+			_power[i] = 0.0
+	mats[-1].set_shader_parameter("starts", beams[0])
+	mats[-1].set_shader_parameter("ends", beams[1])
+	mats[-1].set_shader_parameter("power", _power)
+	var sizes := Vector3(MOON_SIZES[0] * _moons[0].size, MOON_SIZES[1] * _moons[1].size, MOON_SIZES[2] * _moons[2].size)
 	for m in mats:
-		for p: Array in [["grown", _grown], ["thick", _thick], ["steps", steps], ["high_up", _tints[0]], ["low_down", _tints[1]], ["ice", _tints[2]], ["glow", _tints[3]],
+		for p: Array in [["feet", _stand], ["ways", _turned], ["at_a", _direction(_moons[0].at)], ["at_b", _direction(_moons[1].at)], ["at_c", _direction(_moons[2].at)], ["sizes", sizes], ["grown", _grown], ["thick", _thick], ["steps", steps], ["high_up", _tints[0]], ["low_down", _tints[1]], ["ice", _tints[2]], ["glow", _tints[3]],
 				["moon_a", _tints[4]], ["moon_b", _tints[5]], ["moon_c", _tints[6]], ["hush", _hush], ["open", _open], ["ring", _ring], ["shake", _shake], ["joy", _joy], ["throb", _throb], ["clock", _time]]:
 			m.set_shader_parameter(p[0], p[1])

@@ -32,6 +32,7 @@ var _pressed := 0  # when, in milliseconds
 var _rest := 0.0
 var _owed := 0.0  # what is left of the turns of the wheel
 var _turn := Vector2.ZERO
+var _drawn := 0.0  # metres the hand has been pulled back, by the wheel while it holds something
 
 
 func _ready() -> void:
@@ -135,7 +136,11 @@ func _process(delta: float) -> void:
 	if absf(_owed) > 0.001:
 		var part := _owed * (1.0 - exp(-delta * 8.0))
 		_owed -= part
+		if grip:
+			_drawn = clampf(_drawn + part, -0.6, 0.6)
 		pulled.emit(part)
+	if not grip:
+		_drawn = lerpf(_drawn, 0.0, 1.0 - exp(-delta * 5.0))
 	var room := get_viewport().get_visible_rect().size
 	var side := ((_at / room - Vector2.ONE * 0.5) * 2.0).clampf(-1.0, 1.0) if _here or busy() else Vector2.ZERO
 	camera.position = camera.position.lerp(Vector3(side.x * LEAN.x, height - side.y * LEAN.y, 0), 1.0 - exp(-delta))
@@ -150,7 +155,7 @@ func _pose(hand: int, room: Vector2) -> Transform3D:
 	var up := camera.global_basis.y
 	if both:  # going around the middle turns the wrists against each other
 		up = up.rotated(ahead, (_at - room * 0.5).angle() * (-1.0 if hand == 1 else 1.0))
-	return Transform3D(Basis.looking_at(ahead, up), camera.global_position + ahead * (FAR_BOTH if both else FAR))
+	return Transform3D(Basis.looking_at(ahead, up), camera.global_position + ahead * ((FAR_BOTH if both else FAR) - _drawn))
 
 
 ## Where a place in the picture lies. The camera cannot tell while others draw it, see side_by_side.gd.

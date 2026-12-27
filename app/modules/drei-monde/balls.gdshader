@@ -41,7 +41,7 @@ void fragment() {
 	vec3 q = at / size * 9.0;
 	n = normalize(n + (vec3(noise3(q), noise3(q + 7.0), noise3(q + 13.0)) - 0.5) * 0.30 * fine);
 	// White crystal: light goes into it and comes out again elsewhere, warmer deep between the knobs.
-	vec3 lit = vec3(dot(n, AT_A), dot(n, AT_B), dot(n, AT_C)) * 0.5 + 0.5;
+	vec3 lit = vec3(dot(n, at_a), dot(n, at_b), dot(n, at_c)) * 0.5 + 0.5;
 	lit *= lit;
 	float deep = smoothstep(0.72, 1.00, length(from_middle)), loud = spec_calm(0.02 + 0.5 * tone);
 	vec3 white = (0.34 + mix(moon_a, vec3(1.0), 0.6) * lit.x * 0.50 + mix(moon_b, vec3(1.0), 0.4) * lit.y * 0.22 + mix(moon_c, vec3(1.0), 0.5) * lit.z * 0.16) * mix(ice, vec3(1.0), 0.6);
@@ -51,7 +51,7 @@ void fragment() {
 	float facing = clamp(-dot(n, v), 0.0, 1.0);
 	c += around(reflect(v, n)) * (0.05 + 0.75 * pow(1.0 - facing, 3.0));
 	vec3 r = reflect(v, n);
-	c += moon_a * pow(max(dot(r, AT_A), 0.0), 60.0) * 0.55 + moon_b * pow(max(dot(r, AT_B), 0.0), 60.0) * 0.40 + moon_c * pow(max(dot(r, AT_C), 0.0), 60.0) * 0.4;
+	c += moon_a * pow(max(dot(r, at_a), 0.0), 60.0) * 0.55 + moon_b * pow(max(dot(r, at_b), 0.0), 60.0) * 0.40 + moon_c * pow(max(dot(r, at_c), 0.0), 60.0) * 0.4;
 	c += step(0.985, hash3(floor(at / size * 26.0))) * fine * 0.35 * (0.5 + 0.5 * sin(clock * 3.0 + hash3(floor(at / size * 26.0)) * 900.0));
 	c *= smoothstep(-0.05, 0.10, at.y) * 0.55 + 0.45;
 	c += ice * lit_by_hand(normalize((MODEL_MATRIX * vec4(at, 1.0)).xyz - a_centre), 26.0) * 0.30;

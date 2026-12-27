@@ -62,7 +62,7 @@ void fragment() {
 	}
 	vec3 c = deep * (1.0 - f) + around(mirror) * f * 1.1 + around(mirror) * 0.05;
 	// Snow lies where the wind has left it.
-	vec3 lit = vec3(max(dot(n, AT_A), 0.0), max(dot(n, AT_B), 0.0), max(dot(n, AT_C), 0.0));
+	vec3 lit = vec3(max(dot(n, at_a), 0.0), max(dot(n, at_b), 0.0), max(dot(n, at_c), 0.0));
 	vec3 white = (moon_a * lit.x * 0.85 + moon_b * lit.y * 0.30 + moon_c * lit.z * 0.18 + low_down * 0.30) * mix(ice, vec3(1.0), 0.4);
 	white += step(0.988, hash2(floor(at.xz * 60.0))) * 0.6 * fine * (0.5 + 0.5 * sin(clock * 2.0 + hash2(floor(at.xz * 60.0)) * 700.0));
 	c = mix(c, white * 0.72 * (0.8 + 0.4 * h0), snow * 0.85);

@@ -311,7 +311,9 @@ func _sit_down() -> void:
 	mouse.camera = camera
 	mouse.hands = hands
 	mouse.height = HEIGHT
-	mouse.pulled.connect(func(nearer: float) -> void: visuals.hold(Vector3.ZERO, nearer))
+	mouse.pulled.connect(func(nearer: float) -> void:
+		if not (visuals.holding(0) or visuals.holding(1)):
+			visuals.hold(Vector3.ZERO, nearer))
 	add_child(desk)
 	var saved := {}
 	if _cfg.has_section("fenster"):

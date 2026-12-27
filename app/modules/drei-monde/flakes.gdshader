@@ -28,6 +28,7 @@ void vertex() {
 	vec3 xx = x * cos(a) + y * sin(a), yy = y * cos(a) - x * sin(a);
 	// The arms bend forward a little, like the petals of a flower.
 	p.z += 0.22 * far_out * far_out * (0.4 + 0.6 * open);
+	p.z += 0.05 * shake * far_out * sin(clock * 31.0 + tone * 90.0 + UV.y * 2.1);  // and quiver with the bass drum
 	VERTEX = reach <= 0.0 ? vec3(0.0, -900.0, 0.0) : stalk(i, 1.0) + (xx * p.x + yy * p.y + z * p.z) * big;
 	nn = xx * NORMAL.x + yy * NORMAL.y + z * NORMAL.z;
 	at = VERTEX;
