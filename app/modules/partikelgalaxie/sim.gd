@@ -31,6 +31,13 @@ func _init() -> void:
 	transform = Transform3D(Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.BACK, 0.16), Vector3(0, -0.75, -3.3))
 
 
+## The small one comes from the left or the right, never from where one stands.
+func begin(chance: float) -> void:
+	var by := Basis(Vector3.UP, fmod(chance * 2.0, 1.0) * 0.6 + (PI if chance >= 0.5 else 0.0))
+	_b_pos = by * _b_pos
+	_b_vel = by * _b_vel
+
+
 func _build() -> void:
 	var pos := _sheet(RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 	# Half floats would round away most of each frame's tiny velocity change.

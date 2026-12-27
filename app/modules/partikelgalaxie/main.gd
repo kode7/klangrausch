@@ -15,7 +15,9 @@ func build() -> void:
 	lasting = ["_room", "_groove"]
 	settles = 2.6
 	if rich:
-		simulate(preload("sim.gd").new())
+		var stars := preload("sim.gd").new()
+		stars.begin(chance)
+		simulate(stars)
 		_rest = sim.transform
 	else:
 		_rest = Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, -0.6, -3.8))

@@ -38,7 +38,7 @@ var treb := 0.0
 var energy := 0.0
 var beat := 0.0
 var beat_count := 0
-var phase := 0.0
+var phase := 0.0 if OS.has_environment("KR_CHANCE") else randf() * 600.0  # not the same colours after every start
 static var _told := {}
 var clock: BeatClock  # of what is being heard
 var score: Score
