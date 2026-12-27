@@ -137,7 +137,9 @@ func _jump() -> void:
 	await until(func() -> bool: return audio.net.ahead() > 28.0 and audio.net.position() > 1.0, 12.0)
 	var pid: int = audio.net._pipe.get("pid", 0)
 	var from := heard.size()
+	audio.net.level.gain = 7.0
 	audio.seek(20.25)
+	expect("Dabei bleibt es so laut: %+.1f dB" % audio.net.level.gain, audio.net.level.gain > 6.5)
 	var at_once: bool = not audio.seeking() and absf(audio.where() - 20.25) < 0.1
 	await until(func() -> bool: return audio.where() > 22.0, 5.0)
 	var on := 0
@@ -145,6 +147,8 @@ func _jump() -> void:
 		on += int(int(e.y) == Score.KICK)
 	expect("Innerhalb des Vorrats: sofort und ohne neue Verbindung, %d Schläge aus 4 s sind bekannt" % on,
 		at_once and pid == audio.net._pipe.get("pid", 0) and on >= 7 and on <= 9)
+	var rest := 32.0 - fposmod(audio.clock.time * 2.0, 32.0)
+	expect("Bis zur neuen Phrase %.1f Schläge, richtig %.1f" % [audio.phrase(), rest], absf(audio.phrase() - rest) < 1.0)
 	audio.seek(19.0)
 	expect("Ein Stück zurück auch", not audio.seeking() and pid == audio.net._pipe.get("pid", 0) and absf(audio.where() - 19.0) < 0.1)
 	await wait(0.7)
@@ -235,6 +239,23 @@ func _own() -> void:
 	audio.play_own(2)
 	await until(func() -> bool: return names.size() > 2 and not audio.seeking(), 6.0)
 	expect("Was keine Musik ist, wird genannt und übergangen: %s" % [names], names == ["9", "Nicht lesbar: 9", "10"] and audio.net.url.ends_with("10.opus"))
+
+
+func _guess() -> void:
+	audio.add_own([OS.get_environment("DIR") + "/guess"])
+	audio.play_own(0)
+	await until(func() -> bool: return audio.net.has_begun() and audio.length() > 0.0, 5.0)
+	var said: float = audio.length()
+	audio.seek(said - 4.0)
+	await until(func() -> bool: return not audio.seeking(), 4.0)
+	await wait(6.0)
+	expect("Angeblich %.0f s lang, wirklich 50: läuft bei %.1f s noch" % [said, audio.where()], said < 40.0 and audio.where() > said and audio.own_current == 0)
+	audio.play_own(1)
+	await until(func() -> bool: return audio.net.url.ends_with("lang.mp3") and audio.length() > 0.0, 5.0)
+	said = audio.length()
+	audio.seek(said - 5.0)
+	await until(func() -> bool: return audio.own_current == 0 and not audio.seeking(), 6.0)
+	expect("Angeblich %.0f s lang, wirklich 30: Wer dahinter klickt, hört das nächste, und kaputt ist nichts" % said, said > 40.0 and audio.own_current == 0 and audio.deck.refused.is_empty())
 
 
 ## The first track loads while the opening plays.

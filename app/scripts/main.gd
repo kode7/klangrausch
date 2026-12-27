@@ -363,8 +363,7 @@ func _go_on(brought: Dictionary) -> void:
 	if _has_music():
 		return  # somebody was quicker
 	if brought.has("titel") and not audius.list.is_empty():
-		audius.play(0)
-		Audio.seek(brought.get("stelle", 0.0))
+		audius.play(0, false, brought.get("stelle", 0.0))
 	else:
 		_first_music()
 
@@ -406,10 +405,8 @@ func _play_asked(again := false) -> bool:
 		return false
 	var mixed: bool = p.shuffle or shelf != Audius.KEPT
 	radio.leave()
-	audius.play(known if known >= 0 else _any_song() if mixed else 0, mixed)
+	audius.play(known if known >= 0 else _any_song() if mixed else 0, mixed, last.place if known >= 0 and last.file == "" else 0.0)
 	last.genre = Audius.SHELVES[shelf][0] if shelf >= 0 else ""
-	if known >= 0 and last.place > 0.0 and last.file == "":
-		Audio.seek(last.place)
 	_heard = audius.current.id  # this one belongs to the visual that is on
 	return true
 

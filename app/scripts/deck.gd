@@ -61,9 +61,12 @@ func jump(to: float) -> void:
 		var old := net
 		net = _make()
 		net.leads = true
+		var gain := old.level.gain
 		net.take_over(old, to)
 		net.start(HOP, old.stream_paused)
+		net.level.gain = gain
 		old.leave(HOP)
+		begun.emit(true)
 	else:
 		_same = true
 		_want(net.url, net.length(), to)

@@ -320,8 +320,8 @@ static func clock(seconds: float) -> String:
 	return "%d:%02d:%02d" % [s / 3600, s / 60 % 60, s % 60] if s >= 3600 else "%d:%02d" % [s / 60, s % 60]
 
 
-## `mixed`: whatever follows comes in random order.
-func play(i: int, mixed := false) -> void:
+## `mixed`: whatever follows comes in random order. `at`: where in it to begin.
+func play(i: int, mixed := false, at := 0.0) -> void:
 	if i >= 0 and i < list.size():
 		_queue = list.duplicate()
 		_at = i
@@ -330,7 +330,7 @@ func play(i: int, mixed := false) -> void:
 			_queue.shuffle()
 			_queue.push_front(first)
 			_at = 0
-		_anew()
+		_anew(at)
 
 
 func step(by: int) -> void:
@@ -358,13 +358,13 @@ func leave() -> void:
 	_wait = 0.0
 
 
-func _anew() -> void:
+func _anew(at := 0.0) -> void:
 	_misses = 0
 	_tries = 0
 	_blame = false
 	_wait = 0.0
 	_probe.cancel_request()
-	_start()
+	_start(at)
 
 
 func _start(at := 0.0) -> void:

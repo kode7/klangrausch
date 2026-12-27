@@ -222,7 +222,7 @@ func ahead() -> float:
 func left() -> float:
 	if _end >= 0 or not is_open():
 		return ahead()
-	return _length - position() if _length > 0.0 else INF
+	return _length - position() if _length > 0.0 and _from_net() else INF  # what a file says may be a guess
 
 
 ## Whether enough has arrived to be heard without a gap.
@@ -254,7 +254,8 @@ func _connect(at: float) -> void:
 			how.append_array(["-fflags", "+fastseek"])
 		how.append_array(["-ss", "%.3f" % at])
 	how.append_array(["-i", url if _from_net() else "file:" + url, "-vn", "-af", "ebur128=framelog=verbose",
-		"-ac", "2", "-ar", str(roundi(AudioServer.get_mix_rate())), "-f", "f32le", "-"])
+		"-ac", "2", "-ar", str(roundi(AudioServer.get_mix_rate())),
+		"-flush_packets", "0", "-f", "f32le", "-"])  # in large parts: a pipe of Windows holds only one at a time
 	_pipe = OS.execute_with_pipe(program(), how, false)
 
 
@@ -294,8 +295,14 @@ func _process(delta: float) -> void:
 	if not _pipe.is_empty():
 		_listen()
 		var alive := OS.is_process_running(_pipe.pid)  # asked first: what it left behind is still read
-		if _seconds(_stored) < RESERVE and _fetch() == 0 and not alive:
-			_judge(OS.get_process_exit_code(_pipe.pid))
+		for n in 4:  # a window that is put away has few frames
+			if _seconds(_stored) >= RESERVE:
+				break
+			var got := _fetch()
+			if got == 0 and n == 0 and not alive:
+				_judge(OS.get_process_exit_code(_pipe.pid))
+			if got == 0 or got > 32768:
+				break
 	elif _end < 0:
 		_try_again(delta)
 	_feed()
@@ -323,7 +330,7 @@ func _judge(code: int) -> void:
 	var place := _loaded() + _seconds(_stored)
 	var clean := code == 0 and (_cut < 0 or _seconds(_since - _cut) > 1.0)  # after a cut it may have found its way back
 	if not _from_net() or clean and is_finite(_length) and (_length - place < 4.0 or _seconds(_since) < 0.5):
-		_end = WHOLE if _any else REFUSED
+		_end = WHOLE if _any or code == 0 and _place > 0.0 else REFUSED  # nothing beyond a place: it ends before
 		_length = place
 		_leave_out_silence()
 	elif _refused and _since == 0:  # single bad frames are called invalid as well
