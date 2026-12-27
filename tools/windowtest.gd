@@ -726,7 +726,7 @@ func _twin() -> void:
 	expect("Auch bei 16:10: %s von %s" % [twin._at, twin.picture()], twin._at.x > twin.picture().x - 8 and twin._at.y > twin.picture().y - 8)
 	# Two fingers on the trackpad, with the pointer over the list.
 	await key(KEY_M)
-	app.menu._open_leaf(0)
+	app.menu.open_shelf(load("res://scripts/audius_shelf.gd"))
 	await wait(0.6)
 	var list: ScrollContainer = app.desk.find_children("*", "ScrollContainer", true, false).filter(func(c: Node) -> bool: return c.get_parent().get_script() == load("res://scripts/track_table.gd"))[0]
 	var over := list.get_global_rect().get_center() / Vector2(twin.stage.size_2d_override) * Vector2(root.size)
