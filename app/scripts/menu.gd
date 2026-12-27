@@ -43,8 +43,8 @@ const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellunge
 enum { LINE, CATALOG, LIST }  # the pages under Visuals
 const SIZES: Array[Array] = [["Klein", 0.8], ["Normal", 1.0], ["Groß", 1.3], ["Sehr groß", 1.6]]
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
-const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten und bewegen", "greifen, drehen, Kugeln werfen; im Lichtrenner: abbiegen"],
-	["Trigger halten", "Teilchen, Licht, Fäden oder Kugeln hinzufügen"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
+const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten", "festhalten, heranziehen, wegschieben; im Lichtrenner mit beiden: lenken"],
+	["Trigger halten", "Energie geben: Teilchen, Licht, Fäden, Kugeln"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 	["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]]
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
 	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["B", "3D-Brille an und aus"], ["Dateien ablegen", "eigene Musik spielen"]],

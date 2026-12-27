@@ -54,9 +54,9 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Trigger | Klicken / Ziehen |
 | Stick links/rechts | Visual wechseln |
 | Eine Griff-Taste kurz drücken | Nächstes Visual |
-| Eine Griff-Taste halten und die Hand bewegen | Visual greifen, drehen, heranholen; Attractor und Metaballs drehen sich dabei um ihre eigene Mitte; im Lichtrenner die nächste Abzweigung wählen; in der Supernova Teilchen einsammeln; eine Metaball-Kugel nehmen und werfen |
+| Griff-Taste halten | **Greifen**: festhalten, worauf die Hand zeigt, heranziehen, wegschieben, loslassen. Eine Qualle, eine Säule, ein Mond, ein Feuer, die Fäden; mit beiden Händen der Lenker im Lichtrenner. Der Raum, in dem man steht, dreht sich dabei nie |
 | Die Hände bewegen, ohne zu drücken | Ein schwächeres Handlicht: Fäden, Quallen und Muster folgen der Hand |
-| Trigger halten | Etwas hinzufügen: Teilchen, Fäden, Licht in den Spiegeln, eine neue Metaball-Kugel an der Hand; im Funkenflug den Funken locken |
+| Trigger halten | **Energie geben**: Teilchen, Licht, neue Fäden, eine Metaball-Kugel, eine größere Flamme; im Mondmeer springt ein Delfin |
 | Stick hoch/runter | Scrollen |
 | A / X | Play / Pause |
 | Auf Supernova oder Galaxie zeigen, schwenken | Wind, Partikel wegwischen |
@@ -72,8 +72,8 @@ Alles geht auch ganz ohne Controller:
 
 | Geste | Wirkung |
 | --- | --- |
-| Daumen und Zeigefinger kneifen | wie der Trigger |
-| Faust | greifen und drehen |
+| Daumen und Zeigefinger kneifen | Energie geben, wie der Trigger |
+| Faust | greifen, heranziehen, wegschieben |
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
 | Zweimal schnell klatschen, dann kurz still | Nächstes Visual. Wer im Takt mitklatscht, schaltet nichts |
 | Daumen und kleinen Finger eine halbe Sekunde kneifen | Voriges Visual |
@@ -93,7 +93,13 @@ Wer im Takt mitgeht, mit dem Kopf oder den Händen, verändert manche Visuals: I
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Was die Hände noch nie getan haben, sagt eine Zeile am unteren Bildrand: Menü, greifen, Licht, nächstes Visual. Jede kommt einmal, die fürs Menü höchstens zweimal, dann ist Ruhe.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Was die Hände noch nie getan haben, sagt eine Zeile am unteren Bildrand: Menü, greifen, Energie geben, nächstes Visual. Jede kommt einmal, die fürs Menü höchstens zweimal, dann ist Ruhe.
+
+Wer nach dem Aufsetzen erst an seinen Platz geht, nimmt die Visuals mit. Sobald man steht, bleiben sie im Raum.
+
+### Eigener Körper
+
+*Einstellungen → Eigener Körper*: ganz mit Beinen, nur der Oberkörper, Arme und Hände, nur die Hände oder gar nichts. Die Hände kommen von der Brille. Ellbogen, Knie und Füße berechnet die App aus Kopf und Handgelenken, sie sind also geschätzt.
 
 ### Brille absetzen
 
@@ -245,10 +251,11 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 ## Aufbau
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
+- `app/scripts/figure.gd`: der eigene Körper aus Kopf und Händen
 - `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 21 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: 18)
 - `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung, mit „Ruhige Fahrt“ nur geradeaus
 - `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, die in lauter Musik vor einem Neonhimmel leuchten und nachschwingen, wenn man sie loslässt
-- `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und einer halben Minute nach Art der 64K-Demos
+- `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln nach Art der 64K-Demos, deren Herz bis zum Drop brennt
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
 - Einstellungen "Bildqualität" (Auflösung, Rechenschritte, Teilchenzahl) und "Echte Spiegelungen": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille

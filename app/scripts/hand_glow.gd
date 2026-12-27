@@ -13,7 +13,7 @@ const HINT := 8.0  # that it stays
 const PAUSE := 30.0  # until the next one
 # As in Gestures.uses, what it is good for, and what a controller has for it.
 const LESSONS: Array[Array] = [["menu", "Menü", "B oder Y drücken"], ["grab", "Greifen", "Griff halten"],
-	["trigger", "Licht machen", "Trigger ziehen"], ["next", "Nächstes Visual", "Griff kurz drücken"]]
+	["trigger", "Energie geben", "Trigger ziehen"], ["next", "Nächstes Visual", "Griff kurz drücken"]]
 
 var knows: Array[String] = []
 var _lights: Array[MeshInstance3D] = []

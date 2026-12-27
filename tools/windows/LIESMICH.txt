@@ -36,7 +36,8 @@ STEUERN MIT BLOSSEN HÄNDEN
 - Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
 - Im Menü auswählen:  zeigen, dann Daumen und Zeigefinger zusammen
 - Listen scrollen:    dasselbe, zusammenhalten und ziehen
-- Umgebung greifen:   Faust machen und ziehen
+- Dinge greifen:      Faust machen, heranziehen, wegschieben, loslassen
+- Energie geben:      Daumen und Zeigefinger zusammenhalten
 - Nächstes Visual:    zweimal schnell klatschen, dann kurz still
 - Voriges Visual:     Daumen und kleinen Finger eine halbe Sekunde halten
 Controller gehen auch.
