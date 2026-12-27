@@ -157,7 +157,7 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 			float top = step(0.5, n.y);
 			vec2 q = p.xz - mid;
 			vec2 face = top > 0.5 ? q : vec2(abs(n.x) > 0.5 ? q.y : q.x, p.y - lot.x * 0.5);
-			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y + front(length(p.xz - rider))) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
+			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y + front(length(p.xz - rider)) + merry(length(p.xz - rider))) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
 			back = 0.10 + 0.80 * pow(max(1.0 - cosine, 0.0), 3.0);
 		} else if (ground) {
 			own = street_lines(p.xz, vec2(px), rider, ring) + MINE * chosen(p.xz).x * 0.7;

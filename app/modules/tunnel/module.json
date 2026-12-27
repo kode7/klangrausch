@@ -1,10 +1,10 @@
 {
 	"id": "tunnel",
 	"name": "Tunnel",
-	"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo. Lehn dich zur Seite, und du fliegst in die Kurve. Weite Klänge machen sie weit, laute hell, und vor einem Drop zieht sie sich dunkel zusammen.",
+	"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo. Lehn dich zur Seite, und du fliegst in die Kurve. Weite Klänge machen sie weit, laute hell. Vor einem Drop zieht sie sich dunkel zusammen, dann reißt sie weit auf, und neue Farben laufen hindurch.",
 	"author": "kode7",
 	"version": "1.3.0",
-	"published": "2026-12-26",
+	"published": "2026-12-27",
 	"expires": null,
 	"api": 3,
 	"engine": "4.8",

@@ -3,7 +3,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/common.gdshaderinc"
 // Raymarched tunnel through three worlds of pattern: peyote blossoms laid in yarn, as the
 // Wixarika make them; stepped frets and god's eyes; and the labyrinth lines of the Shipibo.
-// Bright stretches alternate with nearly black ones, where only the lines glow.
+// Neon on dark ground: every other yarn is deep, and the lines between them glow. Bright
+// stretches alternate with nearly black ones, where only the lines are left.
 // The walls also carry the last seconds of music as relief, running away from the listener.
 // Everything repeats after 1024 m, so `travel` can wrap without a visible jump.
 uniform sampler2D history : filter_linear, repeat_disable;
@@ -18,9 +19,14 @@ uniform vec2 steer = vec2(0.0);  // where the listener leans, at most 1
 uniform float room = 1.0;  // how wide it is
 uniform vec2 ripple = vec2(0.0);  // the wave of the last snare: how far it has come, how high it is
 uniform float glow = 0.5;  // how loud it has been lately, 0..1: loud passages are the bright ones
+uniform vec2 hues = vec2(0.0);  // how far the colours are turned behind the wave of the last drop, and ahead of it
+uniform float wave = 99.0;  // metres it has come
+uniform float burst = 0.0;  // and how much more the lines glow
+uniform float dance = 0.0;  // the listener goes along with the music
 const float even_out = 0.88;  // with less, the patterns flash as they rush by
 const float W = 0.006135923;  // TAU / 1024
 const float R = 2.75;
+const float DEEP = 0.15;  // how much light the dark yarns give back
 varying vec3 at;
 varying flat vec3 eye;
 varying flat vec4 course;  // where the path is here, and where it is heading
@@ -48,7 +54,7 @@ vec3 yarn(float k) {
 	k = mod(floor(k + 0.01), 8.0);
 	return k < 1.0 ? vec3(1.0, 0.07, 0.16) : (k < 2.0 ? vec3(1.0, 0.72, 0.05) : (k < 3.0 ? vec3(0.02, 0.62, 0.80)
 		: (k < 4.0 ? vec3(1.0, 0.10, 0.62) : (k < 5.0 ? vec3(0.10, 0.80, 0.32) : (k < 6.0 ? vec3(1.0, 0.36, 0.03)
-		: (k < 7.0 ? vec3(0.16, 0.12, 0.95) : vec3(0.95, 0.88, 0.70)))))));
+		: (k < 7.0 ? vec3(0.16, 0.12, 0.95) : vec3(0.58, 0.05, 1.0)))))));
 }
 // A hook with its stairs, eight by eight.
 const int FRET[8] = { 0, 255, 129, 189, 165, 180, 132, 252 };
@@ -95,6 +101,7 @@ vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
 		o.y += w.x * (smoothstep(1.0 - 2.2 * soft, 1.0, line) * seen * clear + 0.7 * exp(-r * r * 220.0));
 		if (w.x == most) {
 			o.z = floor(b) + floor(own * 8.0);
+			o.w = mix(0.6, mod(floor(b), 2.0) < 0.5 ? 1.0 : DEEP, clear);
 			mixed = 1.0 - clear;
 		}
 	}
@@ -114,6 +121,7 @@ vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
 			o.y += w.y * (smoothstep(1.0 - 2.4 * soft, 1.0, line) * seen * clear + 0.8 * smoothstep(0.07, 0.02, d));
 			if (w.y == most) {
 				o.z = floor(b) + own + (eye_of ? 0.0 : 3.0);
+				o.w = mix(0.6, mod(floor(b), 2.0) < 0.5 ? 1.0 : DEEP, clear);
 				mixed = 1.0 - clear;
 			}
 		} else {
@@ -126,6 +134,7 @@ vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
 			o.y += w.y * (1.0 - smoothstep(0.0, 0.5, abs(v - 0.5))) * 0.9 * seen * clear;
 			if (w.y == most) {
 				o.z = v > 0.5 ? row * 2.0 + mod(floor(u.y / 3.0), 3.0) : 6.0 + row;
+				o.w = mix(0.6, mix(DEEP, 1.0, v), clear);
 				mixed = 1.0 - clear;
 			}
 		}
@@ -151,7 +160,7 @@ vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
 		o.y += w.z * (smoothstep(0.03 + soft * 0.3, 0.0, abs(d - 0.088)) * clear + thin * 0.55 + dots * 0.5 * clear) * seen;
 		if (w.z == most) {
 			o.z = thick > 0.5 ? floor(u.y / 16.0) + 1.0 : (d1 < d2 ? 6.0 : 0.0);
-			o.w = mix(0.55, thick > 0.5 ? 1.0 : 0.35, clear);
+			o.w = mix(0.6, thick > 0.5 ? 1.0 : DEEP, clear);
 			mixed = 1.0 - clear;
 		}
 	}
@@ -174,7 +183,7 @@ void fragment() {
 	for (float i = 0.0; i < steps * fineness(); i++) {
 		d = gap(eye + rd * t, pixel);
 		if (d < px * t || t > 62.0) break;
-		t += d * 0.58 + 0.0015 * t;
+		t += d * 0.58 / max(room, 1.0) + 0.0015 * t;
 	}
 	vec3 p = eye + rd * t;
 	float e = max(0.010, 0.0030 * t), mixed;
@@ -185,8 +194,11 @@ void fragment() {
 	vec3 n = normalize(vec3(gap(p + vec3(e, 0, 0), pixel), gap(p + vec3(0, e, 0), pixel), gap(p + vec3(0, 0, e), pixel)) - gap(p, pixel));
 	float face = clamp(-dot(n, rd), 0.0, 1.0);
 
-	float tone = s * W * 6.0 / TAU + clock * 0.013;
-	vec3 paint = mix(yarn(w.z + floor(s / 64.0) * 3.0), mix(vec3(0.65, 0.46, 0.45), hue(tone + 0.1), 0.5), mixed);
+	float ahead = abs(p.z), passed = smoothstep(wave, wave - 9.0, ahead), turn = mix(hues.y, hues.x, passed);
+	float tone = s * W * 6.0 / TAU + clock * 0.013 + turn;
+	float knit = w.z + floor(s / 64.0) * 3.0;
+	vec3 paint = mix(yarn(knit + hues.y * 8.0), yarn(knit + hues.x * 8.0), passed);
+	paint = mix(paint, hue(tone + 0.1), mixed);
 	paint = mix(paint, hue(tone + 0.1), smoothstep(12.0, 30.0, t));
 	paint = mix(paint * paint * vec3(0.5, 0.4, 1.0), paint, light);  // night colours are deep
 	vec3 key = mix(hue(tone), paint, 0.85), other = hue(tone + 0.42);
@@ -198,30 +210,32 @@ void fragment() {
 	vec3 film = hue(face * 0.7 + w.x * 0.8 + tone + 0.2);  // oil-slick reflection
 	vec3 c = mix(key, vec3(1.0), 0.12) * (0.07 + 1.05 * max(dot(n, l1), 0.0) * near_lamp) + key * 0.22 * face + film * pow(1.0 - face, 2.5) * 0.40;
 	c += other * pow(max(dot(reflect(rd, n), l2), 0.0), 14.0) * 0.8 + film * 0.10 * face;
-	c *= (0.45 + open) * w.w * mix(0.07, 1.65, light);
-	// By day the lines are drawn dark between the colours, by night they are what shines.
-	c *= 1.0 - 0.75 * clamp(w.y, 0.0, 1.0) * light;
-	c += mix(hue(tone + 0.5 * w.x), vec3(1.0), 0.15) * w.y * mix(1.35, 0.25, light);
+	c *= (0.45 + open) * w.w * mix(0.07, 1.5, light);
 	// Waves of light overtake the listener and race ahead.
-	float wave = fract(s / 64.0 - clock * 0.16);
-	c += other * (bump((wave - 0.5) * 9.0) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm + 0.5 * a_pad) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
+	float run = fract(s / 64.0 - clock * 0.16);
+	c += other * (bump((run - 0.5) * 9.0) * (0.25 + w.y)) * (0.35 + 0.8 * a_calm + 0.5 * a_pad) * smoothstep(3.0, 9.0, t) * mix(0.35, 1.0, light);
 	// Close walls rush by: soften them with speed, as motion blur would.
 	// This is also what keeps the flight below three flashes a second (tools/flash.sh).
 	float reach = (2.5 + calm_speed * 2.2) * max(room, 1.0) * (1.0 + 0.4 * max(a_bright - 0.5, 0.0));
 	float rush = smoothstep(reach * 1.5, reach * 0.5, t) * smoothstep(0.5, 2.0, calm_speed);
 	// Colour may race past, brightness may not: form shows as hue, at even luminance.
 	c = mix(c, mix(hue(tone + n.x * 0.22 + n.y * 0.16 + w.x * 0.55), paint, 0.75) * (0.30 + 1.0 * open), rush * 0.45);
-	float even = mix(0.006, 0.26, light);
+	float slow = smoothstep(3.6, 2.0, calm_speed);  // only then may dark yarns pass by as dark
+	float even = mix(0.006, mix(0.15, 0.20, slow), light) * mix(1.0, w.w, 0.7 * slow);
 	float lum = dot(c * c, vec3(0.2126, 0.7152, 0.0722));
 	c *= pow(clamp(even / max(lum, 0.002), 0.05, 14.0), 0.5 * even_out * rush);
-	c += mix(hue(tone + 0.5 * w.x + 0.3), vec3(1.0), 0.1) * w.y * rush * (1.0 - light) * 0.5;
-	c *= mix(1.0, 1.0 - 0.6 * clamp(w.y, 0.0, 1.0), rush * light);
-	vec3 far = hue(clock * 0.013 + (travel + 40.0) * W * 6.0 / TAU + 0.16);
-	c = mix(c, far * (0.32 + 0.25 * a_calm) * mix(0.10, 1.25, day(travel + 34.0)), 1.0 - exp(-t * t * 0.0011 / room));
+	c -= 0.45 * min(c.r, min(c.g, c.b));  // neon has no grey in it
+	// The lines are what shines, by night they alone, and most of all as the wave of a drop runs along them.
+	float crest = burst * bump((ahead - wave) * 0.16);
+	vec3 wire = hue(tone + 0.5 * w.x + 0.3);
+	c += mix(wire, vec3(1.0), 0.10 + 0.2 * crest) * w.y * mix(mix(1.3, 0.7, light) + 0.5 * dance + 0.5 * burst + 0.8 * crest, 0.45, rush * (1.0 - slow))
+		+ wire * crest * 0.6;
+	vec3 far = hue(clock * 0.013 + (travel + 40.0) * W * 6.0 / TAU + 0.16 + turn);
+	c = mix(c, far * (0.32 + 0.25 * a_calm) * mix(0.10, 0.9, day(travel + 34.0)), 1.0 - exp(-t * t * 0.0011 / room));
 
 	// Sparks float in the open space and stretch with speed.
 	float side = max(length(rd.xy), 0.04);
-	float rare = 0.55 - 0.5 * min(a_lamp0.w + a_lamp1.w, 1.0);  // a trigger lets more of them in
+	float rare = 0.55 - 0.5 * min(a_lamp0.w + a_lamp1.w + 0.6 * dance, 1.0);  // a trigger or a dancer lets more of them in
 	for (float j = 0.0; j < 4.0; j++) {
 		float rs = (0.75 + 0.38 * j) * room, ts = rs / side;
 		for (int k = 0; k < 2; k++) {
@@ -240,6 +254,6 @@ void fragment() {
 		float size = (0.007 + 0.0012 * ts) * (1.0 + 0.5 * a_hat);
 		c += mix(other, vec3(1.0), 0.5) * exp(-dot(f, f) / (size * size)) * 0.9 * smoothstep(34.0, 14.0, ts) * smoothstep(rare, rare + 0.06, hs);
 	}
-	c = attuned(c * mix(0.7, 1.12, glow));
+	c = attuned(c * mix(0.7, 1.12, glow), 0.03);
 	ALBEDO = display(c / (1.0 + c * 0.38) * 0.95 * share_of(WHERE, glowing(c)));
 }

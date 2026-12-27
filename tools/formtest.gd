@@ -185,26 +185,37 @@ func threads() -> void:
 	var dawns := 0
 	var half := 0
 	var tight := 1.0
+	var past := -INF  # how far they swing to the other side at least
 	for k in 12:
 		until(v, 0.5, 23.0, func() -> bool: return false)
 		audio.score.events.assign([Vector3(20.0, Score.DROP, 1.0)])
 		audio.clock.time = -audio.offset
-		for n in int(24.0 / DT):
+		var least := 0.0
+		for n in int(25.0 / DT):
 			var t := n * DT - 20.0
 			audio.clock.time += DT
 			audio.tension = pow(clampf(1.0 + t / 8.0, 0.0, 1.0), 2.0) if t < 0.0 else 0.0
 			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
 			v.step(DT)
+			least = minf(least, v._taut)
 			if n == int(20.0 / DT) - 1:
 				dark += int(not v._day)
 				tight = minf(tight, v._taut)
 				half += int(fposmod(v._tied, v.STAY + v.WEAVE) > v.STAY + 0.1)
+		past = maxf(past, least)
 		dawns += int(v._day and v._breaks and absf(v._taut) < 0.1)
 		audio.drop = 0.0
 	expect("vor einem Drop ist Nacht, und kein Muster halb geknüpft", dark == 12 and half == 0, "%d und %d von 12" % [dark, half])
 	expect("die Fäden sind dann straff", tight > 0.7, "%.2f" % tight)
 	expect("mit dem Drop bricht der Tag an, und sie springen auf", dawns == 12, "%d von 12" % dawns)
+	expect("dabei schwingen sie nach", past < -0.2, "%.2f" % past)
 	audio.score.events.clear()
+	v.host.lamps[0].w = 0.25
+	until(v, 0.5, 6.0, func() -> bool: return false)
+	var drawn: float = v._plucks[0].x
+	v.host.lamps[0].w = 0.0
+	var back := until(v, 0.5, 2.0, func() -> bool: return v._plucks[0].x < -0.1)
+	expect("eine Hand zieht sie heran, losgelassen schwingen sie zurück", absf(drawn - 0.25) < 0.02 and back < 1.0, "%.2f, nach %.1f s" % [drawn, back])
 	v.free()
 
 

@@ -31,7 +31,7 @@ void fragment() {
 	float px = max(length(dFdx(p)), length(dFdy(p)));
 	vec3 d = normalize(at);
 	vec2 w = (inward * vec4(at + a_centre, 1.0)).xz;
-	float mine = hand_wave(info.w > 0.5 ? vec3(at.x, -3.2 - at.y, at.z) : at) + 0.9 * chosen(w).y + front(length(w - rider));
+	float mine = hand_wave(info.w > 0.5 ? vec3(at.x, -3.2 - at.y, at.z) : at) + 0.9 * chosen(w).y + front(length(w - rider)) + merry(length(w - rider));
 	vec3 c = facade(p, half_size, up, top, info, px, mine);
 	// Faint sheen of the sky on the glass.
 	float away = length(at.xz);

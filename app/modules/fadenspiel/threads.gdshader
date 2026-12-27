@@ -15,6 +15,8 @@ uniform float gaps = 0.0;
 uniform float ring = 1.0;  // from one beat to the next
 uniform float soft = 0.0;  // 1: broad and faint instead of thin and bright
 uniform float taut = 0.0;  // neighbouring threads are drawn together into strands
+uniform vec4 pluck0 = vec4(0.0);  // where a hand draws them, and how far; it swings to the other side when it lets go
+uniform vec4 pluck1 = vec4(0.0);
 varying vec2 q;  // along the thread, across it
 varying flat vec4 own;  // place in the figure, shift of its interruptions, strength, distance
 
@@ -109,8 +111,8 @@ vec3 glide(vec3 p, vec3 o, float m) {
 }
 vec3 plucked(vec3 p, vec4 lamp) {
 	float l = length(p);
-	vec3 d = p / l - lamp.xyz;
-	return mix(p, lamp.xyz * l, 0.35 * lamp.w * exp(-dot(d, d) * 3.0));
+	vec3 d = p / l - lamp.xyz * grab;
+	return mix(p, lamp.xyz * grab * l, 0.45 * lamp.w * exp(-dot(d, d) * 3.0));
 }
 void vertex() {
 	float i = VERTEX.z, t = VERTEX.x, strength = 1.0, u, v, k, l;
@@ -121,7 +123,7 @@ void vertex() {
 	if (mine) i = floor(mod((i - N) * 16.0, N)) + mod(i, 7.0);
 	figure(int(figures.x), i, a, b, u, k);
 	figure(int(figures.y), i, c, d, v, l);
-	if (taut != 0.0 && !mine) {
+	if (abs(taut) > 0.003 && !mine) {
 		strands(int(figures.x), i, a, b);
 		strands(int(figures.y), i, c, d);
 		strength *= 1.0 - 0.35 * taut;  // they shine on top of each other now
@@ -139,8 +141,8 @@ void vertex() {
 		a = lamp.xyz * 3.0;
 		if (lamp.w < 0.01) strength = 0.0;
 	} else {
-		a = plucked(plucked(a, lamp0), lamp1);
-		b = plucked(plucked(b, lamp0), lamp1);
+		a = plucked(plucked(a, pluck0), pluck1);
+		b = plucked(plucked(b, pluck0), pluck1);
 		if (a_quality < 1.7 && mod(i, 2.0) > 0.5) strength = 0.0;  // low effect strength: half of them
 	}
 	float size = exp2(-0.6 * pull);
@@ -172,10 +174,9 @@ void fragment() {
 	float power = own.z * whole * (0.50 + 0.55 * loud + 0.20 * bead) / (1.0 + own.w * own.w * 0.011);
 	vec3 c = neon(hue + 0.30 * q.x + 0.10 * sin(own.x * TAU));
 	float bell = (1.0 - y * y) * (1.0 - y * y);
-	vec3 night = mix(c * (core * 0.95 + halo * 0.30) + 0.22 * core, (c * 0.95 + 0.15) * bell * 0.38, soft) * power;
-	float cover = mix(core, bell * 0.32, soft) * clamp(own.z * whole * (0.75 + 0.3 * loud + 0.2 * bead), 0.0, 1.0), light = day(d);
-	vec3 ink = neon(hue + 0.30 * q.x) * (0.22 + 0.22 * bead);
-	float s = share_of(WHERE, 0.6 * core);
-	ALBEDO = (display(night) * (1.0 - light) + display(ink) * cover * light) * s * s;
-	ALPHA = clamp(cover * light * s, 0.0, 1.0);
+	vec3 glow = mix(c * (core * 0.95 + halo * 0.30) + 0.14 * core, (c * 0.95 + 0.15) * bell * 0.38, soft) * power;
+	// By day a thread hides the sky behind it, or its colour would mix with that to white.
+	float cover = mix(core, bell * 0.32, soft) * min(own.z * whole, 1.0) * day(d), s = share_of(WHERE, 0.6 * core);
+	ALBEDO = display(glow) * s * s;
+	ALPHA = clamp(cover * s, 0.0, 1.0);
 }

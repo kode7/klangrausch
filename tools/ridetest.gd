@@ -24,6 +24,7 @@ func go() -> void:
 	Ride = load("res://modules/lichtrenner/main.gd")
 	for gentle: bool in [false, true]:
 		ride(gentle, 120.0)
+	calm()
 	steer()
 	drop()
 	quit(bad)
@@ -81,7 +82,7 @@ func ride(gentle: bool, seconds: float) -> void:
 		"ruhig" if gentle else "normal", most, jerk, roundi(turned / 90.0), seconds, 100.0 * busy / seconds, slowest, fastest, room])
 	expect("nie schneller gedreht als erlaubt", most <= (30.5 if gentle else 60.5), "%.1f Grad/s" % most)
 	expect("die Drehung setzt weich ein", jerk < 2.5, "%.2f Grad/s je Bild" % jerk)
-	expect("etwa jede dritte Kreuzung" if not gentle else "noch seltener", turned / 90.0 < crossings * (0.3 if gentle else 0.45) and turned / 90.0 > 3.0, "%d von etwa %d" % [roundi(turned / 90.0), roundi(crossings)])
+	expect("etwa jede dritte Kreuzung" if not gentle else "nur geradeaus", turned < 0.1 if gentle else turned / 90.0 < crossings * 0.45 and turned / 90.0 > 3.0, "%d von etwa %d" % [roundi(turned / 90.0), roundi(crossings)])
 	expect("niemand streift ein Haus", room > 0.5, "%.2f m" % room)
 	r.free()
 
@@ -98,6 +99,36 @@ func next_house(r: Node3D, at: Vector2) -> float:
 		var beside: Vector2 = (at - middle).abs() - Vector2.ONE * lerpf(0.22, 0.44, c) * lot * 0.5
 		least = minf(least, maxf(beside.x, beside.y) if beside.x < 0.0 or beside.y < 0.0 else beside.length())
 	return least
+
+
+## Whoever switches to the gentle ride on the way is not turned any more after the bends already begun,
+## unless by a choice of one's own, and then only once.
+func calm() -> void:
+	audio.energy = 0.5
+	var late := 0.0
+	var own := 0.0
+	for k in 8:
+		seed(40 + k)
+		var r := ready_ride()
+		var turned := func(seconds: float) -> float:
+			var sum := 0.0
+			var way: float = r._world.basis.get_euler().y
+			for n in int(seconds / DT):
+				r._process(DT)
+				var now: float = r._world.basis.get_euler().y
+				sum += absf(wrapf(now - way, -PI, PI))
+				way = now
+			return rad_to_deg(sum)
+		turned.call(2.0 + k)
+		r.gentle = true
+		turned.call(10.0)
+		late = maxf(late, turned.call(30.0))
+		r.steer(1 if k % 2 else -1)
+		own = maxf(own, absf(turned.call(40.0) - 90.0))
+		r.gentle = false
+		r.free()
+	expect("unterwegs auf ruhig gestellt: danach nur noch geradeaus", late < 0.1, "%.1f Grad" % late)
+	expect("selbst abbiegen geht weiter, einmal", own < 1.0, "%.1f Grad daneben" % own)
 
 
 ## A held grip chooses the way: the road lights up at once but softly, and the ride goes there.
