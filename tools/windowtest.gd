@@ -375,7 +375,7 @@ func _files() -> void:
 	audio.deck.refused.clear()
 	app.radio.leave()
 	app.audius.leave()
-	audio.deck.close()
+	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
 	if menu.section != 0:
 		await key(KEY_1)
 	await wait(0.6)
@@ -388,7 +388,7 @@ func _files() -> void:
 	root.files_dropped.emit(PackedStringArray([music + "/zettel.txt", music + "/Ordner", music + "/1 eins.mp3"]))
 	expect("Abgelegt: %s" % own.word, audio.own.size() == 4 and "4 Stücke" in own.word and "zettel.txt" in own.word)
 	await until(func() -> bool: return menu.playing and audio.energy > 0.05 and "Die Probe" in menu.heard(), 6.0)
-	expect("Das erste spielt sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
+	expect("Es lief etwas anderes, also spielt das erste sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
 	var about := func() -> Array: return audio.own.map(func(p: String) -> String: return "%s|%s|%.0f|%s" % [own.about(p).title, own.about(p).artist, own.about(p).seconds, own.about(p).trouble])
 	var right := ["Über den Dächern|Die Probe|30|", "Zweites Stück|Björk & Söhne|45|", "3 ohne Namen||40|", "kaputt||0|Nicht abspielbar"]
 	await until(func() -> bool: return about.call() == right, 8.0)
@@ -420,7 +420,14 @@ func _files() -> void:
 	# The next start. What is gone meanwhile is shown and passed over.
 	app.desk._make_files()  # as if chosen in the system's dialog, which nobody here can click
 	app.desk._files.files_selected.emit(PackedStringArray([lost, music + "/set.mp3"]))
-	expect("Aus dem Dateidialog kommen zwei dazu, das erste davon spielt", audio.own.size() == 4 and audio.own[audio.own_current] == lost)
+	expect("Aus dem Dateidialog kommen zwei dazu, das Lied läuft weiter: %s" % own.word, audio.own.slice(2) == [lost, music + "/set.mp3"] and own.word == "2 Stücke hinzugefügt")
+	await wait(0.7)
+	expect("auch danach noch", menu.title == "Zweites Stück" and audio.own_current == 0 and not audio.seeking() and audio.sounding())
+	root.files_dropped.emit(PackedStringArray([lost]))
+	expect("Nochmal dasselbe: %s" % own.word, audio.own.size() == 4 and own.word == "Schon in der Liste")
+	audio.toggle()
+	root.files_dropped.emit(PackedStringArray([lost]))
+	expect("In der Pause spielt es", audio.own[audio.own_current] == lost and await until(func() -> bool: return menu.playing, 3.0))
 	app._pick({"own": 3})
 	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
 	audio.seek(700.0)

@@ -70,6 +70,8 @@ func take(paths: PackedStringArray) -> int:
 		said.append("Nicht abspielbar: " + bad[0].get_file() + (" und %d weitere" % (bad.size() - 1) if bad.size() > 1 else ""))
 	elif first < 0:
 		said.append("Darin ist keine Musik")
+	elif fresh == 0:
+		said.append("Schon in der Liste")
 	tell("\n".join(said))
 	_keep()
 	look_again()

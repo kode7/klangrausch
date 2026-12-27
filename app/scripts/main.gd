@@ -313,11 +313,13 @@ func _say(what: String) -> void:
 	desk.tell(what)
 
 
-## Files and folders for the window: the first one is heard at once. During the notice and before the
-## opening they only become what is heard after it.
+## Files and folders for the window: the first one is heard at once, unless one of them is playing
+## already. During the notice and before the opening they only become what is heard after it.
 func _bring(paths: PackedStringArray) -> void:
 	var first := own.take(paths)
 	desk.tell(own.word)
+	if menu.section == 0:
+		menu.open_shelf(OwnShelf)
 	if first < 0:
 		return
 	if _notice or _intro and not _intro.visible:
@@ -326,6 +328,8 @@ func _bring(paths: PackedStringArray) -> void:
 		return
 	if _intro:
 		_intro.skip()
+	elif Audio.own_current >= 0 and (Audio.sounding() or Audio.seeking()):
+		return
 	_pick({"own": first})
 
 
