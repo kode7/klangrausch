@@ -13,19 +13,30 @@ float map(vec3 p) {
 	return -log2(d) / 9.0;
 }
 uniform bool rays = false;
+uniform float form = 0.0;  // where the lamps are in changing their shape
 uniform int bounces = 3;
 vec3 slope(vec3 p) {
 	vec2 e = vec2(0.006, -0.006);
 	return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
 }
-// What chrome likes to stand in: a dark room, long lamps, a glowing horizon, a tiled floor.
+// A lamp takes other shapes, slowly: a long bar, a bent reed, a round disc, a ring. As wide as it is
+// short, so that it always gives about the same light. The two lamps are never in step.
+float lamp_shape(vec2 u) {
+	float f = form + 2.3 * step(0.0, u.x), slim = 0.5 + 0.5 * cos(f);
+	float high = mix(0.62, 2.2, slim), wide = mix(0.70, 0.23, sqrt(slim));
+	vec2 q = vec2(abs(u.x) - 0.9 + 0.30 * slim * sin(f * 0.61) * sin(u.y * 1.7 + f * 1.3), u.y);
+	q = abs(q) / vec2(wide, high);
+	float n = mix(2.0, 5.0, slim), r = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
+	float hollow = smoothstep(0.55, 0.15, slim) * smoothstep(-0.2, 0.6, sin(f * 0.5 + 0.8));
+	return smoothstep(1.25, 0.72, r) * (1.0 - hollow * smoothstep(0.66, 0.28, r));
+}
+// What chrome likes to stand in: a dark room, two lamps, a glowing horizon, a tiled floor.
 vec3 studio(vec3 d) {
 	vec3 c = mix(vec3(0.05, 0.01, 0.09), vec3(0.01, 0.03, 0.10), smoothstep(-0.3, 0.8, d.y));
 	c += pal(a_phase * 0.04 + 0.55) * exp(-abs(d.y - 0.02) * 9.0) * (0.35 + 0.35 * a_calm);
 	if (d.y > 0.05) {
 		vec2 u = rot(a_phase * 0.05) * d.xz / d.y;
-		float bar = smoothstep(0.30, 0.16, abs(abs(u.x) - 0.9)) * smoothstep(2.6, 1.8, abs(u.y));
-		c += mix(vec3(1.0), pal(a_phase * 0.05 + 0.2 + 0.2 * sign(u.x)), 0.45) * bar * (0.9 + 0.3 * a_calm);
+		c += mix(vec3(1.0), pal(a_phase * 0.05 + 0.2 + 0.2 * sign(u.x)), 0.45) * lamp_shape(u) * (0.9 + 0.3 * a_calm);
 	} else if (d.y < -0.05) {
 		vec2 u = d.xz / -d.y * 1.6 + vec2(0.0, a_phase * 0.12);
 		vec2 w = clamp(fwidth(u), 0.0, 1.0);

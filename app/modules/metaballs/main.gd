@@ -17,10 +17,12 @@ var _burst := 0.0  # how far the last drop drives them out
 var _reach := 0.84  # _wide with both of these
 var _speed := 0.0  # of that
 var _clock := 0.0
+var _form := 0.0  # of the lamps
 
 
 func build() -> void:
 	_clock = chance * 600.0
+	_form = chance * 100.0
 	edges = true
 	peaks = true
 	settles = 1.2
@@ -64,6 +66,8 @@ func step(delta: float) -> void:
 		_balls[8 + i] = Vector4(at.x, at.y, at.z, (_thrown[i].size as float) + 0.05 * Audio.beat + 0.10 * Audio.bands[6 + i * 5])
 	mats[0].set_shader_parameter("many", 8 + _thrown.size())
 	mats[0].set_shader_parameter("balls", _balls)
+	_form = fmod(_form + dt * (0.06 + 0.14 * Audio.energy), TAU * 100.0)
+	mats[0].set_shader_parameter("form", _form)
 
 
 func _gather(delta: float) -> void:
