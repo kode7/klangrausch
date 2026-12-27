@@ -483,7 +483,7 @@ func _breathe(dt: float) -> void:
 	_since += dt
 	_surge.x += 45.0 * dt
 	_surge.z = smoothstep(0.0, 0.3, _since) * exp(-_since / 3.0) * force
-	if Audio.drop > _fallen + 0.2:
+	if Audio.drop > _fallen + 0.05:
 		_lift = Audio.drop * force
 		if _surge.x > 130.0:  # or the first ring is still on its way
 			_since = 0.0

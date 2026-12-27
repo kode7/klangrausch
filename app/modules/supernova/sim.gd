@@ -143,13 +143,14 @@ func _dispatch(list: int, n: int) -> void:
 func _gather(dt: float) -> void:
 	_drawn = lerpf(_drawn, Audio.tension * (0.5 if Visual.gentle else 1.0), 1.0 - exp(-dt / 0.3))
 	_gathered = lerpf(_gathered, _drawn, 1.0 - exp(-dt / (1.0 if _drawn > _gathered else 2.5)))
-	if _drawn < 0.02 and Body.on("head.looks"):
+	# While it is drawn together or the ring runs, its middle stays, wherever one looks.
+	if _drawn < 0.02 and _gathered < 0.02 and _wave > 3.0 * RUN and Body.on("head.looks"):
 		var looks := global_basis.inverse() * (Body.read("head.looks") as Vector3)
 		looks.y = clampf(looks.y, -0.3, 0.3)
 		if Vector2(looks.x, looks.z).length() > 0.3:
 			_core = looks.normalized() * FAR
 	_wave += dt
-	if Audio.drop > _fallen + 0.2:
+	if Audio.drop > _fallen + 0.05:
 		_wave = 0.0
 		_hard = clampf(0.3 + _gathered * 1.2, 0.0, 1.0) * Audio.drop * (0.6 if Visual.gentle else 1.0)
 		_rise()

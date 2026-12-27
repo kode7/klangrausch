@@ -62,7 +62,7 @@ func _pack(dt: float) -> PackedByteArray:
 	_b_pos += _b_vel * step
 	for kind in 2:
 		var now: float = [Audio.kick, Audio.snare][kind]
-		var broke: bool = kind == 0 and Audio.drop > _fallen + 0.2
+		var broke: bool = kind == 0 and Audio.drop > _fallen + 0.05
 		if now > _last[kind] + 0.2 or broke:
 			_turn[kind] = 1 - _turn[kind]
 			var i: int = kind * 2 + _turn[kind]

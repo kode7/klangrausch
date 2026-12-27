@@ -53,7 +53,7 @@ void fragment() {
 	if (a_quality > 1.5) {
 		float b = dot(eye, ray), c = dot(eye, eye);
 		// Even steps in 1/r: that is even steps across the pattern, so no thin ridge is jumped.
-		float before = 0.0, t = 0.0, steps = floor(40.0 * fineness());
+		float before = 0.0, t = 0.0, steps = floor(40.0 * min(fineness(), 1.0));
 		for (float i = 0.0; i <= steps; i++) {
 			float shell = 1.0 / mix(1.0 / NEAR, 1.0 / FAR, i / steps);
 			before = t;

@@ -210,6 +210,19 @@ func juggle() -> void:
 	play(v, 6.0)
 	expect("Metaballs: geworfen kommt sie auch in der einen Kugel an", v._thrown[0].state == v.Ball.MERGED and v._thrown[0].at.length() < 0.4, v._thrown[0].at.length())
 	sims.hands = [] as Array[Dictionary]
+	# Whoever has stepped forward does not get one in the face.
+	var least := [INF]
+	var Body: GDScript = load("res://scripts/body.gd")
+	var ahead := Vector3(0, 0, -0.9)
+	for n in 6:
+		audio.phase = n * 7.3
+		toward_drop(v, 4.0, func(t: float) -> void:
+			Body.feed({"at": Vector3(0, 1.6, 0) + ahead, "basis": Basis.IDENTITY}, [{}, {}] as Array[Dictionary], Vector3(0, 1.6, 0), DT)
+			if t > 0.0:
+				for b: Vector4 in v._balls.slice(0, 8 + v._thrown.size()):
+					least[0] = minf(least[0], (v.pinned.position + v.grab.inverse() * Vector3(b.x, b.y, b.z)).distance_to(ahead) - b.w))
+	Body.feed({}, [{}, {}] as Array[Dictionary], Vector3.ZERO, DT)
+	expect("Metaballs: beim Drop kommt keine Kugel näher als %.2f m" % least[0], least[0] > 0.5)
 	audio.tension = 0.0
 	v.free()
 

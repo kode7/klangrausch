@@ -55,7 +55,7 @@ func _pass_the_day(delta: float) -> void:
 	_loud = Audio.sane(lerpf(_loud, Audio.energy, 1.0 - exp(-delta / 4.0)), 0.0, "loud")
 	_usual = Audio.sane(lerpf(_usual, Audio.energy, 1.0 - exp(-delta / 40.0)), 0.0, "usual")
 	_since += delta
-	if Audio.drop > _fallen + 0.2:
+	if Audio.drop > _fallen + 0.05:
 		_since = 0.0
 		_dawns = true
 	_fallen = Audio.drop

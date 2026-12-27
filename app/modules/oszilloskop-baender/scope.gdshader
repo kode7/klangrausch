@@ -59,6 +59,9 @@ void vertex() {
 	VERTEX.xz = rot(a_phase * 0.10 + k * 0.5 + start * TAU) * VERTEX.xz;
 	float stir;
 	VERTEX += plucked(normalize(VERTEX), stir) * length(VERTEX);
+	// However wide they swing, none comes nearer to the head than about a metre.
+	float off = length(VERTEX);
+	VERTEX *= 0.5 * (off + 1.1 + sqrt((off - 1.1) * (off - 1.1) + 0.04)) / max(off, 0.01);
 	e = spec_calm(k * 0.9);  // the ribbons leap with the music, their light follows slowly
 	e += 0.4 * lit_by_hand(normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre), 9.0);
 	tone = k * 0.7 + start;

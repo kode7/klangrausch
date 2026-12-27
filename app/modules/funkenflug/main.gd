@@ -101,7 +101,7 @@ func step(delta: float) -> void:
 	_pace = lerpf(_pace, towards if peaks else rate, 1.0 - exp(-delta / 0.4))
 	# The title comes after the blend, and the spark must not fall before it is gone.
 	var then := _story + delta * _pace * (0.3 if host.blending() and _title_time == 0.0 else 1.0)
-	if Audio.drop > _fallen + 0.2:
+	if Audio.drop > _fallen + 0.05:
 		if _story >= LIT and _story < BURST:
 			then = BURST
 		elif absf(_story - SPLASH) < 0.3:

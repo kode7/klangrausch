@@ -5,6 +5,7 @@ extends Visual
 
 enum Ball { GROWS, HOVERS, HELD, FLIES, MERGED }
 const BALLS := 8
+const CLEAR := 0.7  # metres that stay free in front of the face
 var _balls := PackedVector4Array()
 var _thrown: Array[Dictionary] = []  # balls from the hands
 var _dent := PackedVector3Array()  # how far each ball of the cluster is knocked away
@@ -52,12 +53,14 @@ func step(delta: float) -> void:
 		var p := turn * home + Vector3(sin(t * (0.7 + f * 0.09) + f * 2.4), sin(t * (0.9 - f * 0.05) + f * 1.7),
 			cos(t * (0.6 + f * 0.07) + f * 3.1)) * 0.33 * (1.0 - _one) + _dent[i]
 		p += home.normalized() * 0.08 * _one * _one * sin(_clock * (24.0 + f * 1.7) + f * 2.1)
-		p = _past_me(p)
-		var s := Audio.bands[4 + i * 6]
-		_balls[i] = Vector4(p.x, p.y, p.z, 0.21 + 0.13 * s + 0.07 * Audio.beat + 0.07 * _swell)
+		var size := 0.21 + 0.13 * Audio.bands[4 + i * 6] + 0.07 * Audio.beat + 0.07 * _swell
+		p = _past_me(p, size)
+		_balls[i] = Vector4(p.x, p.y, p.z, size)
 	_hand_balls(dt)
 	for i in _thrown.size():
 		var at: Vector3 = (_thrown[i].at as Vector3) * grab
+		if _thrown[i].state == Ball.MERGED:
+			at = _past_me(at, _thrown[i].size)
 		_balls[8 + i] = Vector4(at.x, at.y, at.z, (_thrown[i].size as float) + 0.05 * Audio.beat + 0.10 * Audio.bands[6 + i * 5])
 	mats[0].set_shader_parameter("many", 8 + _thrown.size())
 	mats[0].set_shader_parameter("balls", _balls)
@@ -75,12 +78,12 @@ func _gather(delta: float) -> void:
 	_reach += _speed * delta
 
 
-## No ball bursts into the listener's face.
-func _past_me(p: Vector3) -> Vector3:
+## No ball comes nearer to the listener's face than this, however far they burst.
+func _past_me(p: Vector3, size: float) -> Vector3:
 	if not Body.on("head.place"):
 		return p
 	var me := ((Body.read("head.place") as Vector3) - pinned.position) * grab
-	return me + (p - me).normalized() * maxf(p.distance_to(me), _burst)
+	return me + (p - me).normalized() * maxf(p.distance_to(me), maxf(size, 0.0) + CLEAR)
 
 
 ## Where a ball sits at a hand, seen from the middle of the cluster.
