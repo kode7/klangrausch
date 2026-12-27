@@ -113,6 +113,8 @@ func _ready() -> void:
 		visuals.plopped.connect(func(hand: int) -> void: print("WURF verschmolzen, Hand ", hand))
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
 	visuals.appeared.connect(func(info: Dictionary) -> void:
+		if _frozen:  # pictures and tests
+			return
 		if desk:
 			desk.credit(Licence.lines(info))
 		else:

@@ -52,7 +52,7 @@ static func lines(m: Dictionary) -> PackedStringArray:
 			return []
 		who.append("%s von %s" % [m.name, m.author])
 	if terms.is_empty() and own != "":
-		_add(terms, own)
+		terms.append(("eigener Code unter " if not m.get("sources", []).is_empty() else "") + name_of(own) + ("" if _asks(own) == NONE else ", " + _asks(own)))
 	return [" und ".join(who.slice(0, 2)) + (" und anderen" if who.size() > 2 else ""), "   ·   ".join(terms)]
 
 
