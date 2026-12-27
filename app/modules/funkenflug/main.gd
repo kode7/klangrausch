@@ -1,12 +1,16 @@
 extends Visual
 ## A story in five chapters: a spark falls into the water, crystals grow, a tunnel closes, a
 ## heart beats and bursts into stars. With a drop if one is near: the story hurries or waits for it.
+## The burning heart stays for most of a minute, and the crystals around it dance. A grip pulls it
+## closer or pushes it away, and a pinch feeds it: with enough of that it bursts at once.
 
 const CHAPTERS := [0.0, SPLASH, 11.5, 19.0, BURST]  # spark, crystals, geode, heart, stars
 const STORY := 29.0  # seconds
 const SPLASH := 5.2  # the spark sinks
 const LIT := 25.0  # the heart burns and could burst
 const BURST := 26.0
+const STAY := 50.0  # seconds the heart burns, unless a drop comes
+const FEED := 5.0  # seconds of light from a hand until it has had enough
 const AGAIN := 3.2  # told once more it begins here, shortly before the spark falls
 const TUBE := 3.4  # radius of the geode
 const MOODS := [[Color(0.30, 0.55, 1.0), Color(0.85, 0.92, 1.0)], [Color(0.05, 0.75, 0.80), Color(1.0, 0.62, 0.15)],
@@ -15,6 +19,12 @@ var _story := float(OS.get_environment("KR_STORY"))  # seconds into it
 var _told := 0  # how often it has come to its end
 var _pace := 1.0  # how fast it is told
 var _fallen := Audio.drop
+var _burnt := 0.0  # seconds the heart has burned
+var _fed := 0.0  # 0 to 1
+var _holder := -1  # the hand that holds the heart
+var _palm := Vector3.ZERO
+var _near := 0.0  # how far it has pulled it, in metres of the hand
+var _nears := 0.0
 var _tight := 0.0  # how far the heart draws together before a drop
 var _force := 0.0  # a drop has thrown the spark into the water
 var _travel := 0.0
@@ -66,23 +76,64 @@ static func _hover(t: float) -> Vector3:
 	return p.lerp(Vector3(0, 0.3, -2.6), _ease(3.0, 4.3, t))
 
 
+func _heart_is_there() -> bool:
+	return _story >= 21.0 and _story < BURST
+
+
+func _aims_at_heart(hand: int, wide: float) -> bool:
+	if GpuSim.hands.size() <= hand or GpuSim.hands[hand].on == 0.0 or not host.leading(self):
+		return false
+	var way := ((GpuSim.hands[hand].to as Vector3) - (GpuSim.hands[hand].from as Vector3)).normalized()
+	return way.angle_to(Vector3(0, 0.25, -7.0) - (GpuSim.hands[hand].from as Vector3) + global_position) < wide
+
+
+func catch(hand: int) -> bool:
+	if _holder >= 0 or not _heart_is_there() or not _aims_at_heart(hand, 0.6):
+		return false
+	_holder = hand
+	_palm = GpuSim.hands[hand].from
+	return true
+
+
+func holding(hand: int) -> bool:
+	return _holder == hand
+
+
+func _handle(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var goal := 0.0
+	if _holder >= 0:
+		if not host.grips[_holder] or GpuSim.hands[_holder].on == 0.0 or not _heart_is_there():
+			host.plopped.emit(_holder)
+			_holder = -1
+		else:
+			goal = clampf((GpuSim.hands[_holder].from as Vector3).z - _palm.z, -0.35, 0.40)
+	_nears = (_nears + (goal - _near) * (60.0 if _holder >= 0 else 16.0) * dt) * exp(-dt * (12.0 if _holder >= 0 else 2.6))
+	_near += _nears * dt
+	var feeds := 0.0
+	for i in 2:
+		if _story >= LIT and _story < BURST and GpuSim.hands.size() > i and GpuSim.hands[i].grab > 0.5 and _aims_at_heart(i, 0.7):
+			feeds += 1.0
+	_fed = clampf(_fed + dt * (feeds / FEED if feeds > 0.0 else -0.08), 0.0, 1.0) if _story < BURST else maxf(_fed - dt, 0.0)
+
+
 ## How fast the story has to be told for a drop in `fall` seconds to be answered, 0 if it cannot be:
-## best by the burst of the heart, else by the spark that falls into the water; this time or the next.
-## If the drop is late, the burning heart waits, and the spark falls ever so slowly.
+## best by the burst of the heart, which burns until then, else by the spark that falls into the
+## water. If the drop is late, that one falls ever so slowly.
 func _towards(fall: float) -> float:
 	if fall > 40.0:
 		return 0.0
-	for moment: Array in [[BURST, LIT], [SPLASH, 3.0]]:
-		for rest: float in [moment[0] - _story, moment[0] - _story + STORY - AGAIN]:
-			if rest >= fall * 0.6 and rest <= fall * 1.6:
-				return rest / fall
-		var rest: float = moment[0] - _story
-		var before := maxf(moment[1] - _story, 0.0)
-		if rest < 0.0:
-			rest += STORY - AGAIN
-			before = rest - (moment[0] - moment[1])
-		if rest < fall * 0.6 and fall - before / 0.6 < 12.0:
-			return 0.6 if before > 0.0 else rest / fall
+	if _story >= LIT and _story < BURST:
+		return 1.0
+	var rest := fposmod(BURST - _story, STORY - AGAIN)
+	if rest <= fall * 1.6:
+		return maxf(rest / fall, 1.0)
+	rest = SPLASH - _story + (0.0 if _story < SPLASH else STORY - AGAIN)
+	if rest >= fall * 0.6 and rest <= fall * 1.6:
+		return rest / fall
+	var before := maxf(rest - SPLASH + 3.0, 0.0)
+	if rest < fall * 0.6 and fall - before / 0.6 < 12.0:
+		return 0.6 if before > 0.0 else rest / fall
 	return 0.0
 
 
@@ -100,7 +151,8 @@ func step(delta: float) -> void:
 		var first := (1.0 - fposmod(clock.position, 1.0)) * clock.period
 		var real := first + maxf(roundf((rest - first) / clock.period), 0.0) * clock.period
 		rate = clampf(rest / maxf(real, 0.02), 0.8, 1.25)
-	var towards := _towards(Audio.score.coming(Score.DROP, clock.time + Audio.offset))
+	var fall := Audio.score.coming(Score.DROP, clock.time + Audio.offset)
+	var towards := _towards(fall)
 	peaks = towards > 0.0
 	_pace = lerpf(_pace, towards if peaks else rate, 1.0 - exp(-delta / 0.4))
 	# The title comes after the blend, and the spark must not fall before it is gone.
@@ -110,8 +162,17 @@ func step(delta: float) -> void:
 			then = BURST
 		elif absf(_story - SPLASH) < 0.3:
 			_force = 0.5 if gentle else 1.0
+	if _story >= LIT and _story < BURST:
+		_burnt += delta
+		if _fed >= 1.0:
+			then = BURST
+		elif then < BURST and (fall > BURST - _story if fall < 40.0 else _burnt < STAY):
+			then = _story
+	else:
+		_burnt = 0.0
 	_fallen = Audio.drop
 	_story = then
+	_handle(delta)
 	_tight = lerpf(_tight, Audio.tension * (0.5 if gentle else 1.0), 1.0 - exp(-delta / 0.25))
 	if _story >= STORY:
 		_story += AGAIN - STORY
@@ -148,14 +209,14 @@ func step(delta: float) -> void:
 		bright = lerpf(0.35 + 1.4 * _force, 1.15, _ease(5.8, 8.0, t))
 		var ahead := _ease(12.0, 16.0, t) * (1.0 - _ease(18.5, 21.0, t))
 		p += Vector3(0.95 * sin(t * 1.9), 0.75 * cos(t * 1.4), -3.4 - 0.9 * Audio.beat) * ahead
-	var far := lerpf(27.0, 7.0, _ease(19.0, 22.5, t))
+	var far := lerpf(27.0, 7.0, _ease(19.0, 22.5, t)) * pow(2.0, clampf(-_near * 3.0, -1.0, 0.9))
 	var centre := Vector3(0, 0.25, -far)
 	if t >= 21.0:
 		p = p.lerp(centre, _ease(21.0, 23.4, t))
 		bright *= 1.0 - _ease(23.2, 23.8, t)
 	var lit := _ease(23.2, 25.0, t)
 	var burst := _ease(BURST, BURST + 2.4, t)
-	var size := 2.1 * (1.0 + 0.05 * Audio.beat * lit) * (1.0 - 0.4 * _tight) + 24.0 * burst
+	var size := 2.1 * (1.0 + 0.08 * Audio.beat * lit + 0.16 * smoothstep(0.0, 40.0, _burnt) + 0.30 * _fed) * (1.0 - 0.4 * _tight) + 24.0 * burst
 	if t >= BURST:  # one of the stars is the next spark
 		p = Vector3(0.6, 2.2, -4.5).lerp(_hover(AGAIN), _ease(26.8, STORY, t))
 		bright = _ease(26.8, 28.6, t)

@@ -70,7 +70,9 @@ float crystals(vec3 p, out vec4 info) {
 	float best = 0.38 * min(lot, long_lot);
 	for (int i = 0; i < 4; i++) {
 		vec2 id = base + vec2(float(i & 1), float(i >> 1));
-		vec2 key = vec2(mod(id.x, around), mod(id.y, 512.0)) + 0.37;
+		// Counted from below to both sides: while the world rolls up only the top may be dealt anew.
+		float half_way = floor(around * 0.5);
+		vec2 key = vec2(mod(id.x + half_way, around) - half_way, mod(id.y, 512.0)) + 0.37;
 		vec3 own = three(key);
 		float a = own.x, b = own.y, k = own.z, up = 1.0;
 		vec2 place = vec2((id.x + 0.5) * lot, (id.y + 0.5) * long_lot);
