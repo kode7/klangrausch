@@ -13,6 +13,7 @@ var title := ""
 var rich := false  # the desktop renderer: finer meshes, compute shaders
 var level := 1  # effect strength: 0 low, 1 medium, 2 ultra
 var rays := false  # ray tracing is wanted
+var chance := 0.0  # 0 to 1, another one each time it appears: may decide where it begins. Not in ahead()
 var kept := {}  # shaders and meshes that outlive the visual, so that no switch builds them again; see once()
 
 # --- Chosen in build()

@@ -99,6 +99,7 @@ Diese Werte bekommst du:
 
 | Wert | Bedeutung |
 | --- | --- |
+| `chance` | 0 bis 1, bei jedem Auftritt gewürfelt: Lass das Visual damit anders beginnen, mit anderem Startpunkt, anderer Anordnung oder Farbe. In `ahead()` steht der Wert noch nicht fest. Beim Prüfen hält ihn `KR_CHANCE=0.4` fest |
 | `rich`, `level`, `rays` | volle Fassung am PC, Bildqualität 0 bis 2, echte Spiegelungen gewünscht |
 | `mats` | alle Materialien in der Reihenfolge, in der sie entstanden sind |
 | `kept` | was `ahead()` und `once()` aufgehoben haben |

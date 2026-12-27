@@ -5,6 +5,7 @@
 #   tools/modul.sh bild <id> [seconds]          takes the preview anew, that long after it appeared
 #   tools/modul.sh pc <id>                      onto the gaming PC, without building the app again
 cd "$(dirname "$0")/.."
+export KR_CHANCE=${KR_CHANCE:-0}
 G=.tools/godot/Godot.app/Contents/MacOS/Godot; what=${1:-}; id=${2:-}; M="app/modules/$id"
 [[ "$id" =~ ^[a-z][a-z0-9-]{1,39}$ ]] || { sed -n 2,6p "$0"; exit 1; }
 [ "$what" = neu ] || [ -f "$M/module.json" ] || { echo "$M/module.json gibt es nicht"; exit 1; }

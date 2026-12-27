@@ -19,6 +19,7 @@ var _clock := 0.0
 
 
 func build() -> void:
+	_clock = chance * 600.0
 	edges = true
 	peaks = true
 	settles = 1.2

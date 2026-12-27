@@ -82,7 +82,7 @@ func build() -> void:
 	_waves.resize(6)
 	_waves.fill(100.0)
 	var dice := RandomNumberGenerator.new()
-	dice.seed = 11
+	dice.seed = 11 + int(chance * 1000.0)
 	for i in _count():
 		var j := Jelly.new()
 		var far := 2.1 + 8.2 * sqrt((i + 0.5) / _count())

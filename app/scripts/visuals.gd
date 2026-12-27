@@ -104,6 +104,7 @@ func _make(id: String) -> Visual:
 	v.rich = rich
 	v.level = level
 	v.rays = rays
+	v.chance = float(OS.get_environment("KR_CHANCE")) if OS.has_environment("KR_CHANCE") else randf()
 	if not _kept.has(v.folder()):
 		_kept[v.folder()] = {}
 	v.kept = _kept[v.folder()]
