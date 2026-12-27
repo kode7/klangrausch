@@ -1,0 +1,23 @@
+{
+	"id": "lichtnetz",
+	"name": "Lichtnetz",
+	"description": "Du stehst auf einem gespannten Netz aus Licht, rundum schwingt jede Linie wie eine Saite in ihrem Ton. Nimm mit dem Griff einen Knoten und zieh ihn heraus, das Gewebe kommt mit und schnellt zurück. Bass und Schritte schicken Lichtwellen von deinen Füßen hinauf.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "ruhig",
+	"needs": [],
+	"sources": [
+		{
+			"title": "Demo - Volumetric Lines",
+			"author": "iq",
+			"url": "https://www.shadertoy.com/view/4slGz4",
+			"license": "proprietary",
+			"use": "idea"
+		}
+	]
+}
