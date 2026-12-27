@@ -48,7 +48,7 @@ const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten u
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
 	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["B", "3D-Brille an und aus"], ["Dateien ablegen", "eigene Musik spielen"]],
 	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
-	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg O", "eigene Musik öffnen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Vollbild aus"]]]
+	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg O", "eigene Musik öffnen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Maus frei, Vollbild aus"]]]
 
 var flat := false  # in the window
 var dock: Panel3D

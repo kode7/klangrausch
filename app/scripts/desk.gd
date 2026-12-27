@@ -47,6 +47,8 @@ var _level := -1
 var _before := Window.MODE_WINDOWED
 var _frame := Rect2i()  # the window while it does not fill the screen
 var _choosing := false  # files, in the dialog
+var _let_go := false  # Esc gave the mouse back to the system
+var _told_mouse := false
 var _noted := {}  # what has been kept
 var _settled := {}  # what it was a moment ago
 var _clock := 0.0
@@ -125,13 +127,37 @@ func _place_leaf(room: Vector2) -> void:
 		room.y - DeskBar.TALL - GAP * 2.0)
 
 
+## Glasses are a screen of their own. A mouse that slips out of it is lost to whoever wears them, so it
+## is held while they fill the picture: until Esc, or until another program comes to the front.
+func _holds_mouse() -> bool:
+	return twin != null and _full() and not _let_go and not _choosing and get_window().has_focus() and DisplayServer.get_screen_count() > 1
+
+
 ## Hidden is hidden everywhere on a Mac. So never outside the window, or in the system's own dialog.
 func _show_pointer(on: bool) -> void:
-	var how := Input.MOUSE_MODE_VISIBLE if on and not twin or _choosing or _pointer.x < 0.0 else Input.MOUSE_MODE_HIDDEN
+	var free := twin != null and (_let_go or not get_window().has_focus())
+	var how := Input.MOUSE_MODE_VISIBLE if on and not twin or free or _choosing or _pointer.x < 0.0 else Input.MOUSE_MODE_HIDDEN
 	if twin:
-		twin.pointer.visible = on
-	if Input.mouse_mode != how:
+		twin.holds = _holds_mouse()
+		twin.pointer.visible = on and not free
+		if twin.holds:
+			how = Input.MOUSE_MODE_CAPTURED
+			if visible and not _told_mouse:
+				_told_mouse = true
+				_card.say(["Die Maus bleibt in der Brille, Esc gibt sie frei"], 5.0)
+	var was := Input.mouse_mode
+	if was != how:
 		Input.mouse_mode = how
+		if was == Input.MOUSE_MODE_CAPTURED and free:
+			_hand_back_mouse()
+
+
+## Onto the other screen, where it can be seen.
+func _hand_back_mouse() -> void:
+	for i in DisplayServer.get_screen_count():
+		if i != get_window().current_screen:
+			DisplayServer.warp_mouse(DisplayServer.screen_get_position(i) + DisplayServer.screen_get_size(i) / 2 - get_window().position)
+			return
 
 
 ## The system's own dialog. It cannot offer files and folders at the same time.
@@ -259,6 +285,7 @@ func _input(e: InputEvent) -> void:
 			_stir()
 		_pointer = e.position
 	elif e is InputEventMouseButton and e.pressed:
+		_let_go = false
 		var writing := get_viewport().gui_get_focus_owner()
 		if writing and not writing.get_global_rect().has_point(e.position):
 			writing.release_focus()
@@ -336,6 +363,9 @@ func _obey_once(k: InputEventKey) -> bool:
 		KEY_ESCAPE:
 			if menu.section >= 0:
 				menu.fold_up()
+			elif twin and (twin.holds or _let_go):
+				_let_go = not _let_go
+				_card.say(["Maus frei, noch einmal Esc holt sie zurück" if _let_go else "Die Maus ist wieder hier"], 4.0)
 			elif _full():
 				turn_full()
 			stirs = false
@@ -365,6 +395,7 @@ func _hold_or_send() -> void:
 ## both are another screen, twice as wide as others, and the window goes there by itself.
 func wear(glasses: SideBySide, home: Node = null) -> void:
 	twin = glasses
+	_let_go = false
 	reparent(twin.stage if twin else home, false)
 	if twin and SideBySide.screen() >= 0:
 		_fill(SideBySide.screen())

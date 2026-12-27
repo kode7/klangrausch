@@ -4,7 +4,7 @@ extends CanvasLayer
 ## of XREAL in their 3D mode, for 3D projectors and televisions. A picture as wide as two screens
 ## (3840x1080) is shown as it is. On an ordinary one both are squeezed, as such devices expect.
 ## Whatever lies flat in the window goes on the `stage`, which both eyes see. The mouse too: the
-## system would draw its pointer for one eye only.
+## system would draw its pointer for one eye only, and let it slip out onto the screen next to it.
 
 const APART := 0.064  # metres between the eyes
 ## How far the horizon lies apart, in widths of the picture. More would force the eyes outwards,
@@ -19,9 +19,11 @@ var depth := 1.0  # as if the eyes were that much farther apart
 var eyes: Array[SubViewport] = []
 var stage := SubViewport.new()
 var pointer := Arrow.new()
+var holds := false  # the mouse belongs to this alone, see desk.gd; then only its steps are told
 var _halves: Array[Control] = []
 var _at := Vector2.ZERO  # the pointer, in pixels of a picture
 var _was := Vector2.INF  # and the one of the system
+var _held := false
 var _size := Vector2i(1920, 1080)
 
 
@@ -62,7 +64,7 @@ func _ready() -> void:
 	get_viewport().disable_3d = true  # nobody sees the middle
 	get_window().content_scale_factor = 1.0
 	_process(0.0)
-	_at = get_viewport().get_mouse_position() / get_viewport().get_visible_rect().size * Vector2(_size)
+	_at = get_viewport().get_mouse_position() / get_viewport().get_visible_rect().size * Vector2(stage.size)
 
 
 func _exit_tree() -> void:
@@ -97,7 +99,7 @@ func picture() -> Vector2i:
 
 ## `scale` pixels for each one the menu is drawn with.
 func fit(scale: float) -> void:
-	stage.size_2d_override = Vector2i(Vector2(_size) / scale)
+	stage.size_2d_override = Vector2i(Vector2(stage.size) / scale)
 	pointer.scale = _on_stage(Vector2.ONE) * _size.y / 1080.0
 	pointer.position = _at * _on_stage(Vector2.ONE)
 
@@ -105,7 +107,7 @@ func fit(scale: float) -> void:
 func _process(_delta: float) -> void:
 	var room := get_window().size
 	_size = Vector2i(room.x / 2 if whole(room) else roundi(room.y * 16.0 / 9.0), room.y)
-	stage.size = _size
+	stage.size = Vector2i(ceili(_size.x * (1.0 + NEARER)), _size.y)  # wider, so that no edge shows a gap
 	var half := get_viewport().get_visible_rect().size * Vector2(0.5, 1.0)
 	var tall := 2.0 * head.near * tan(deg_to_rad(head.fov) * 0.5)
 	for i in 2:
@@ -114,8 +116,9 @@ func _process(_delta: float) -> void:
 		_halves[i].position = Vector2(half.x * i, 0.0)
 		_halves[i].size = half
 		_halves[i].get_child(0).size = half
-		_halves[i].get_child(1).size = half * Vector2(1.0 + NEARER, 1.0)  # so that no edge shows a gap
-		_halves[i].get_child(1).position.x = -half.x * NEARER * i
+		# Pixel by pixel where there is room for both pictures. A hair wider or beside it, and writing goes soft.
+		_halves[i].get_child(1).size = half * Vector2(stage.size) / Vector2(_size)
+		_halves[i].get_child(1).position.x = (half.x - _halves[i].get_child(1).size.x) * i
 		var eye: Camera3D = eyes[i].get_child(0)
 		eye.global_transform = head.global_transform.translated_local(Vector3.RIGHT * side * APART * depth * 0.5)
 		eye.set_frustum(tall, Vector2(-side * HORIZON * 0.5 * tall * _size.x / _size.y, 0.0), head.near, head.far)
@@ -127,20 +130,28 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouse:
 		var before := _at
 		var seen := get_viewport().get_visible_rect().size
-		if not _was.is_finite():  # it has just come in
-			_at = e.position / seen * Vector2(_size)
+		var step := Vector2.ZERO
+		if holds or _held:
+			if not _was.is_finite():
+				stage.notify_mouse_entered()
+			if holds and _held and e is InputEventMouseMotion:
+				step = e.relative * maxf(_size.x / seen.x, 1.0)
+			_at = (_at + step).clamp(Vector2.ZERO, Vector2(stage.size) - Vector2.ONE)
+			_held = holds
+		elif not _was.is_finite():  # it has just come in
+			_at = e.position / seen * Vector2(stage.size)
 			before = _at
 			stage.notify_mouse_entered()
 		else:
 			# The system's pointer stops at the edge, by then this one has to be there too.
-			_at = (_at + (e.position - _was) * maxf(_size.x / seen.x, 1.0)).clamp(Vector2.ZERO, Vector2(_size) - Vector2.ONE)
+			_at = (_at + (e.position - _was) * maxf(_size.x / seen.x, 1.0)).clamp(Vector2.ZERO, Vector2(stage.size) - Vector2.ONE)
 		_was = e.position
 		var small := _on_stage(Vector2.ONE)
 		given = e.duplicate()
 		given.position = _at * small
 		given.global_position = given.position
 		if given is InputEventMouseMotion:
-			given.relative = (_at - before) * small
+			given.relative = (step if holds else _at - before) * small  # to look around there is no edge
 	elif e is InputEventPanGesture:
 		given = e.duplicate()
 		given.position = _at * _on_stage(Vector2.ONE)
@@ -152,7 +163,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _on_stage(pixels: Vector2) -> Vector2:
-	return pixels * Vector2(stage.size_2d_override) / Vector2(_size) if stage.size_2d_override.x > 0 else pixels
+	return pixels * Vector2(stage.size_2d_override) / Vector2(stage.size) if stage.size_2d_override.x > 0 else pixels
 
 
 func _notification(what: int) -> void:

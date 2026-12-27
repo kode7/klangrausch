@@ -82,6 +82,9 @@ var _air := Environment.new()
 var _intro: Intro  # while the opening runs
 var twin: SideBySide  # a picture for each eye, in the window
 var _thrift := Thrift.new()
+## Makes many pixels of fewer without going soft. A Mac has a way of its own, which costs it least.
+var _enlarger := Viewport.SCALING_3D_MODE_BILINEAR if RenderingServer.get_current_rendering_method() != "forward_plus" \
+	else Viewport.SCALING_3D_MODE_METALFX_SPATIAL if OS.get_name() == "macOS" else Viewport.SCALING_3D_MODE_FSR
 var _intro_held := true  # a button held since before does not skip it
 var _off_head := OffHead.new()
 var _low := false  # the music was turned down for that, and comes up again once it is heard
@@ -1530,11 +1533,10 @@ func _govern_desktop(delta: float) -> void:
 	if visuals.blending():
 		_govern_clock = -1.0
 	var base := visuals.render_scale()
-	# What is meant for the many pixels of a headset looks jagged in a small window.
-	var pixels := 1.0
-	for view in _views():
-		pixels += view.get_visible_rect().size.x * view.get_visible_rect().size.y if view is SubViewport else float(get_window().size.x * get_window().size.y)
-	var few := maxf(sqrt(2560.0 * 1440.0 / pixels), 1.0) if desk else 1.0
+	# What is meant for the many pixels of a headset looks jagged in a small window. What one eye
+	# gets to see counts, not both together; if that is too much, see thrift.gd.
+	var seen := twin.picture() if twin else get_window().size
+	var few := maxf(sqrt(2560.0 * 1440.0 / maxf(seen.x * seen.y, 1.0)), 1.0) if desk else 1.0
 	var id := visuals.ids[maxi(visuals.shown(), 0)]
 	var look := minf(minf(snappedf(base * few, 0.05), 1.0) * [0.75, 1.0, 1.2][visuals.level], 1.0) * (_thrift.scale(id) if desk else 1.0)
 	var filter := visuals.edges() and (xr == null or EDGES_IN_HEADSET)
@@ -1544,6 +1546,8 @@ func _govern_desktop(delta: float) -> void:
 	if look != _last_look:
 		_last_look = look
 		for view in _views():
+			if desk:
+				view.scaling_3d_mode = _enlarger if look < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 			view.scaling_3d_scale = look * (float(OS.get_environment("KR_SCALE")) if OS.has_environment("KR_SCALE") else 1.0)
 		_govern_clock = -1.0
 	_govern_clock += delta

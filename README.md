@@ -133,10 +133,10 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | B | 3D-Brille an und aus |
 | Strg +, Strg –, Strg 0 | Größe von Pult und Blatt, auch unter *Einstellungen* |
 | H | diese Liste in der App |
-| Esc | Blatt schließen, dann Vollbild verlassen |
+| Esc | Blatt schließen, dann Vollbild verlassen. Auf der 3D-Brille: Maus freigeben und zurückholen |
 
 - `app/scripts/desk.gd`: Pult, Blatt, Tasten und Fenster, `desk_bar.gd`: das Pult selbst, `pane_flat.gd`: das Blatt, `mouse_hand.gd`: die Maus als Hand. Sie bewegt dieselben Knoten wie die Controller, Module merken keinen Unterschied
-- `thrift.gd`: rechnet ein Visual gröber, solange die Grafikkarte keine 60 Bilder je Sekunde schafft
+- `thrift.gd`: rechnet ein Visual gröber, solange die Grafikkarte keine 60 Bilder je Sekunde schafft. Hochgerechnet wird es mit MetalFX auf dem Mac, sonst mit FSR
 - `handover.gd`: der Wechsel in die Brille. Eigene Dateien gehen nicht mit, dort spielt weiter, was zuletzt von Radio oder Audius lief
 - `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`. `tools/windowtest.sh files` nur den Teil mit den eigenen Dateien, so geht es mit jedem
 - `--xr-mode off --fenster` startet unter Windows immer im Fenster, auch wenn SteamVR läuft
@@ -148,11 +148,13 @@ Display-Brillen wie die XREAL One und 1S zeigen Klangrausch räumlich, ohne Stea
 1. Brille als eigenen Bildschirm anschließen, nicht als Spiegelung.
 2. An der Brille den 3D-Modus einschalten, bei XREAL im Menü unter *Spatial Screen → 3D Mode → Full SBS*.
 3. In Klangrausch B drücken. Das Fenster wechselt von selbst auf den Bildschirm der Brille und füllt ihn. Zieht man sie ab, ist es wieder ein Bild, bis sie zurück ist.
+4. Die Maus bleibt in der Brille, damit sie nicht auf den anderen Bildschirm rutscht. Esc gibt sie frei und holt sie zurück, ein Wechsel zu einem anderen Programm gibt sie auch frei.
 
 Unter *Einstellungen → 3D-Brille wie XREAL* lässt sich die Tiefe in drei Stufen wählen. Umsehen geht mit der mittleren Maustaste, am Trackpad mit Strg und Ziehen. Die Kopfbewegung der Brille liest Klangrausch nicht aus.
 
 - `app/scripts/side_by_side.gd`: zwei Kameras, zwei Bilder nebeneinander, links das fürs linke Auge. Ein doppelt breiter Bildschirm (3840x1080) zeigt sie unverzerrt (Full SBS), auf einem gewöhnlichen sind sie gestaucht (Half SBS). Pult, Blatt und Mauszeiger liegen auf einer Bühne, die beide Augen sehen
 - `KR_SBS=1` beginnt gleich mit zwei Bildern
+- `tools/twintest.sh` prüft die festgehaltene Maus, ohne Brille und ohne Fenster
 
 ### Auf dem Mac
 
