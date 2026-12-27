@@ -1,0 +1,30 @@
+{
+	"id": "urwelle",
+	"name": "Urwelle",
+	"description": "Du stehst auf schwarzem Glas. Vor dir schwebt ein Schwarm aus Kristallen, der sich im Takt faltet, und jeder Bassschlag schickt eine Kugel aus Licht durch dich hindurch. Dreh die Handgelenke, und er faltet sich um. Zieh die Hände auseinander, und er geht auf. Mit dem Griff ziehst du ihn zu dir und lässt ihn schnellen.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "treibend",
+	"needs": [],
+	"sources": [
+		{
+			"title": "Creation",
+			"author": "Danilo Guanabara (Silexars)",
+			"url": "https://www.shadertoy.com/view/XsXXDn",
+			"license": "CC-BY-NC-SA-4.0",
+			"use": "idea"
+		},
+		{
+			"title": "fractal pyramid",
+			"author": "bradjamesgrant",
+			"url": "https://www.shadertoy.com/view/tsXBzS",
+			"license": "CC-BY-NC-SA-4.0",
+			"use": "idea"
+		}
+	]
+}

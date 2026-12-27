@@ -245,7 +245,7 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 ## Aufbau
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
-- `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 20 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: 17)
+- `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 19 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: 16)
 - `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung, mit „Ruhige Fahrt“ nur geradeaus
 - `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, die in lauter Musik vor einem Neonhimmel leuchten und nachschwingen, wenn man sie loslässt
 - `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und einer halben Minute nach Art der 64K-Demos
@@ -253,13 +253,12 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 - Einstellungen "Bildqualität" (Auflösung, Rechenschritte, Teilchenzahl) und "Echte Spiegelungen": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
 - `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster, oder die Höhe einer Hand, die zugreift
-- Sechs Visuals sind um den Platz herum gebaut, an dem man steht und tanzt, und der Boden antwortet dort auf Schritte:
+- Fünf Visuals sind um den Platz herum gebaut, an dem man steht und tanzt, und der Boden antwortet dort auf Schritte:
   - `app/modules/mondmeer`: "Mondmeer", Flug auf einem Gleiter übers nächtliche Meer
   - `app/modules/basalt`: "Basalt", eine Halle aus sechseckigen Säulen
   - `app/modules/lichtnetz`: "Lichtnetz", ein Netz aus Licht, dessen Knoten man greifen und ziehen kann
-  - `app/modules/mischpult`: "Mischpult", Regler zum Anfassen und Wände aus Studiogeräten, die sich verwandeln
-  - `app/modules/arrangement`: "Arrangement", der laufende Titel als Spuransicht, durch die man fährt. Es liest bis zu 27 Sekunden voraus
   - `app/modules/drei-monde`: "Drei Monde", ein Eisplanet, auf dem Schneeflocken und Kristalle mit der Musik wachsen
+  - `app/modules/urwelle`: "Urwelle", ein Schwarm aus einem einzigen, tausendfach gefalteten Kristall, von dem Lichtkugeln durch einen hindurchlaufen
 
 ## Lizenz
 

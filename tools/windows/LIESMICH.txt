@@ -51,5 +51,5 @@ WENN ETWAS NICHT GEHT
                             (leichtere Fassung mit weniger Visuals)
 - Das Protokoll liegt hier: %APPDATA%\Godot\app_userdata\Klangrausch\logs\godot.log
 
-Alle 20 Visuals sind schon dabei. Neue kommen über den Katalog im Menü.
+Alle 19 Visuals sind schon dabei. Neue kommen über den Katalog im Menü.
 Quelltext und Lizenz: https://github.com/kode7/klangrausch
