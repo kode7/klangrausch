@@ -1,0 +1,15 @@
+{
+	"id": "arrangement",
+	"name": "Arrangement",
+	"description": "Du stehst mitten im Arrangement des laufenden Titels, wie in einer Audio-Workstation. Clips, Wellen und jeder einzelne Schlag kommen von vorn auf dich zu und erreichen den Abspielkopf genau, wenn du sie hörst. Deine Schritte werden aufgenommen und kommen als Loop zurück.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "treibend",
+	"needs": [],
+	"sources": []
+}
