@@ -56,6 +56,7 @@ var surge := 1.0  # speed factor: races on the beat, rests before the next; aver
 var _opening := false
 var offset := 0.0  # seconds the listener wants the visuals earlier
 var latency := 0.0  # seconds from the mixer to the ear, as far as the system knows
+var title := ""  # of what is playing
 var part := 0  # counts the sections of the track: goes up where the music turns a page
 var own: Array[String] = []  # files the listener has chosen
 var own_current: int:  # which of them is playing, or -1
@@ -120,6 +121,7 @@ var _groups := [[0, 7, 0.05, 0.0, 0.02, 0.0], [30, 46, 0.03, 0.0, 0.02, 0.0], [5
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	track_changed.connect(func(t: String) -> void: title = t)
 	bands.resize(BANDS)
 	wave.resize(WAVE)
 	_data.resize(WAVE * 4)

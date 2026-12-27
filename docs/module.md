@@ -340,6 +340,8 @@ Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im 
 | `attuned(farbe)` | passt die fertige Farbe an `a_bright` an: dunkel und gedämpft oder hell und leicht. Direkt vor `display()` aufrufen |
 | `attuned(farbe, weiß)` | dasselbe mit eigenem Weißanteil bei hellem Klang, sonst 0.17. Was leuchtet und sich überlagert, nimmt weniger, etwa 0.05, sonst wird es weiß |
 
+In GDScript liegt der Titel selbst offen: `Audio.score.events` sind alle Schläge mit Zeit, Art und Stärke, `Audio.score.tones` die Lautstärke von Bass, Körper, Snare-Bereich und Höhen in Dezibel, 100 Werte je Sekunde, beides bis `Audio.score.until`. `Audio.title` ist sein Name, und gehört wird gerade die Stelle `Audio.clock.time + Audio.offset`. `arrangement` zeichnet daraus eine ganze Spuransicht. Ohne Vorausschau ist das alles leer, dann braucht es einen Ersatz.
+
 `a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.
 
 Ohne Musik testen: `KR_WIDE=1 KR_BRIGHT=1 KR_TENSION=0 KR_DROP=0 tools/modul.sh bild mein-modul`. Mit `KR_SHOW=1` läuft alle sechs Sekunden ein Drop mit vollem Stimmungswechsel durch, das ist der strengste Blitztest.
@@ -403,7 +405,7 @@ void fragment() {
 Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt deshalb nie direkt dem Schlag:
 
 - Bewegung darf auf den Takt reagieren, Helligkeit nur auf `a_calm`, `spec_calm` oder selbst geglättete Werte.
-- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände und bei Verknüpfungen noch einmal mit bewegtem Körper samt Handlicht. Ohne Verknüpfungen geht das mit `KR_BODY=1 tools/flash.sh nummer` (hämmert auf den Trigger) und `KR_BODY=2` (tanzt nur mit). Was später kommt, musst du selbst im Blick haben. Das ist eine grobe Prüfung und kein Zertifikat.
+- `tools/modul.sh test` misst bei 90, 128 und 174 Schlägen pro Minute. Gefilmt werden sechs Sekunden kurz nach dem Erscheinen, ohne Hände und bei Verknüpfungen noch einmal mit bewegtem Körper samt Handlicht. Ohne Verknüpfungen geht das mit `KR_BODY=1 tools/flash.sh nummer` (hämmert auf den Trigger) und `KR_BODY=2` (tanzt nur mit). Was später kommt, musst du selbst im Blick haben. Gefilmt wird mit einem künstlichen Takt ohne Vorausschau: Ein Visual, das `Audio.score` zeichnet, zeigt dort nur einen Teil von sich, also sieh es dir auch mit echter Musik an. Das ist eine grobe Prüfung und kein Zertifikat.
 
 ## Häufige Fehler
 

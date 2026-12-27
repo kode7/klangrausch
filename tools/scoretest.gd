@@ -89,6 +89,13 @@ func _paper() -> void:
 			if int(e.y) == kind[1]:
 				got.append(e.x)
 		_compare(kind[0], kind[2].filter(func(t: float) -> bool: return t < score.until - 3.0), got, 0.02)
+	var bass := func(at: float) -> float:
+		var loudest := Score.FLOOR
+		for i in 50:
+			loudest = maxf(loudest, score.tones[int(at * Score.HOPS) + i].x)
+		return loudest
+	expect("Lautstärke je Tonbereich: Bass im Beat %.0f dB, in der Pause %.0f" % [bass.call(4.0), bass.call(12.0)],
+		score.tones.size() == score.low.size() and bass.call(4.0) > bass.call(12.0) + 15.0)
 	var turns := score.events.filter(func(e: Vector3) -> bool: return int(e.y) in [Score.PAD, Score.DROP])
 	expect("Fläche ab %.0f s und Drop bei %.0f s erkannt: %s" % [BREAK, DROP, turns], turns.size() == 2
 		and int(turns[0].y) == Score.PAD and absf(turns[0].x - BREAK) < 0.4 and int(turns[1].y) == Score.DROP and absf(turns[1].x - DROP) < 0.15)

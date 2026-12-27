@@ -30,7 +30,8 @@ var events: Array[Vector3] = []  # time, what, strength 0..1; in order
 var low := PackedFloat32Array()  # power of the lowest octaves for each hop, for the beat clock
 var snap := PackedFloat32Array()  # the same where snares are
 var deep := PackedFloat32Array()  # the same below some 60 Hz
-var first := 0  # the hop that low[0], snap[0] and deep[0] are
+var tones := PackedVector4Array()  # decibels of bass, body, snap and air for each hop, for whoever draws the track
+var first := 0  # the hop that low[0], snap[0], deep[0] and tones[0] are
 var moods := PackedVector3Array()  # for each block: width 0..1, brightness 0..1, loudness in decibels
 var first_mood := 0
 
@@ -63,6 +64,7 @@ func begin(at := 0.0) -> void:
 	low.clear()
 	snap.clear()
 	deep.clear()
+	tones.clear()
 	moods.clear()
 	first = 0
 	first_mood = 0
@@ -122,6 +124,7 @@ func _take() -> void:
 	low.append_array(_out.low)
 	snap.append_array(_out.snap)
 	deep.append_array(_out.deep)
+	tones.append_array(_out.tones)
 	moods.append_array(_out.moods)
 	events.append_array(_out.events)
 	events.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
@@ -134,6 +137,7 @@ func _forget(before: float) -> void:
 		low = low.slice(hops)
 		snap = snap.slice(hops)
 		deep = deep.slice(hops)
+		tones = tones.slice(hops)
 		first += hops
 	var blocks := int((before - start) * HOPS / BLOCK) - first_mood
 	if blocks > 40:
@@ -220,6 +224,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 	var lows := PackedFloat32Array()
 	var snaps := PackedFloat32Array()
 	var deeps := PackedFloat32Array()
+	var tone := PackedVector4Array()
 	for frames in part:
 		for v in frames:
 			var m := (v.x + v.y) * 0.5
@@ -266,6 +271,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 				_bands[2].append(_db(e2 / hop))
 				_bands[3].append(_db(e3 / hop))
 				_bands[4].append(_db(e4 / hop))
+				tone.append(Vector4(_bands[0][-1], _bands[1][-1], _bands[2][-1], _bands[3][-1]))
 				e0 = 0.0
 				e1 = 0.0
 				e2 = 0.0
@@ -280,7 +286,7 @@ func _listen(part: Array[PackedVector2Array], rate: float, wait: int, late: int)
 			break
 	_sums = PackedFloat64Array([e0, e1, e2, e3, e4, e5])
 	_n = n
-	_out = {"low": lows, "snap": snaps, "deep": deeps}
+	_out = {"low": lows, "snap": snaps, "deep": deeps, "tones": tone}
 	_judge(wait, late)
 
 
