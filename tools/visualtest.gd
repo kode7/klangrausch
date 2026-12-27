@@ -123,6 +123,7 @@ func go() -> void:
 	host = load("res://scripts/visuals.gd").new()
 	mirrors()
 	gesture("fraktal", func(v: Node3D) -> float: return uniform(v, "size"))
+	globe()
 	pace()
 	gesture("metaballs", func(v: Node3D) -> float: return v._reach)
 	juggle()
@@ -137,6 +138,38 @@ func go() -> void:
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
 	quit(int(bad > 0))
+
+
+## Alone it turns on the spot like a globe. Behind mirrors all of it turns, and when they go the ball is ahead again.
+func globe() -> void:
+	var v := made("fraktal")
+	var spin := func(seconds: float) -> void:
+		for n in ceili(seconds / DT):
+			v.spin = Vector3(0.4, 1.0, 0.3)
+			play(v, DT)
+			v.turned(DT)
+	spin.call(2.0)
+	expect("Fraktal: allein dreht sich die Kugel auf der Stelle", v.pinned != null and v._room.is_equal_approx(Basis.IDENTITY) and not v._own.is_equal_approx(Basis.IDENTITY))
+	expect("Fraktal: und zwar vor einem", v.pinned.position.distance_to(Vector3(0, 0, -2.15)) < 0.01, v.pinned.position)
+	spin.call(14.0)
+	var own: Basis = v._own
+	spin.call(2.0)
+	expect("Fraktal: mit Spiegeln dreht sich der ganze Raum", v.pinned == null and v._own.is_equal_approx(own) and not v._room.is_equal_approx(Basis.IDENTITY))
+	v.spin = Vector3.ZERO
+	var all: Array = v.once("same", v._alike)
+	var near: Basis = v._nearest(v._room)
+	expect("Fraktal: sechzig Drehungen zeigen dasselbe, eine davon ist nah", all.size() == 60 and near.get_rotation_quaternion().get_angle() < 0.8, "%d, %.0f Grad" % [all.size(), rad_to_deg(near.get_rotation_quaternion().get_angle())])
+	play(v, 14.0)
+	audio.part += 1
+	var fastest := 0.0
+	for n in int(11.0 / DT):
+		var before: Basis = v._room
+		play(v, DT)
+		v.turned(DT)
+		if v._shut < 0.89:  # the change to the nearest one is not to be seen
+			fastest = maxf(fastest, before.get_rotation_quaternion().angle_to(v._room.get_rotation_quaternion()) / DT)
+	expect("Fraktal: gehen sie, kommt die Kugel sanft wieder nach vorn", v.pinned != null and v._room.is_equal_approx(Basis.IDENTITY) and fastest < 0.5, "%.0f Grad/s" % rad_to_deg(fastest))
+	v.free()
 
 
 ## Whoever gets sick easily flies slowly, and no beat pushes.
