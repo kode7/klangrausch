@@ -340,7 +340,7 @@ Titel von Audius sind schon viele Sekunden vorher geladen. Die App hört sie im 
 | `attuned(farbe)` | passt die fertige Farbe an `a_bright` an: dunkel und gedämpft oder hell und leicht. Direkt vor `display()` aufrufen |
 | `attuned(farbe, weiß)` | dasselbe mit eigenem Weißanteil bei hellem Klang, sonst 0.17. Was leuchtet und sich überlagert, nimmt weniger, etwa 0.05, sonst wird es weiß |
 
-In GDScript liegt der Titel selbst offen: `Audio.score.events` sind alle Schläge mit Zeit, Art und Stärke, `Audio.score.tones` die Lautstärke von Bass, Körper, Snare-Bereich und Höhen in Dezibel, 100 Werte je Sekunde, beides bis `Audio.score.until`. `Audio.title` ist sein Name, und gehört wird gerade die Stelle `Audio.clock.time + Audio.offset`. `arrangement` zeichnet daraus eine ganze Spuransicht. Ohne Vorausschau ist das alles leer, dann braucht es einen Ersatz.
+In GDScript liegt der Titel selbst offen: `Audio.score.events` sind alle Schläge mit Zeit, Art und Stärke, `Audio.score.tones` die Lautstärke von Bass, Körper, Snare-Bereich und Höhen in Dezibel, 100 Werte je Sekunde, beides bis `Audio.score.until`. `Audio.title` ist sein Name, und gehört wird gerade die Stelle `Audio.clock.time + Audio.offset`. Ohne Vorausschau ist das alles leer, dann braucht es einen Ersatz.
 
 `a_wide` und `a_bright` ändern sich langsam und stehen ohne Musik auf 0.5. Dort soll das Visual so aussehen wie ohne sie.
 
