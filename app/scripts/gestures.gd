@@ -18,6 +18,10 @@ const ACTIONS: Array[Array] = [["trigger", "Auswählen, Licht"], ["grab", "Greif
 const TOUCH := 0.28  # thumb and fingertip meet
 const PART := 0.42  # and let go
 const CLEAR := 0.06  # by so much the next finger is farther off, or it is no pinch but a loose fist
+# With the hand open the middle finger often only seems to stop short of the thumb, at 0.29 to 0.34, and
+# its neighbour comes along. No fist looks like that, so there it may be less exact.
+const SPREAD := 0.80  # how far the fingertips are from the palm then, on average
+const NEARLY := 0.35
 const CURLED := 0.72  # fingertips on average this near the middle of the palm make a fist
 const STRAIGHT := 0.90  # but not with one of them stretched
 const OUTSIDE := 0.70
@@ -25,7 +29,7 @@ const OPENED := 0.98
 const STEADY := 0.05  # seconds a shape has to last before it counts
 const FACING := 0.7
 const HELD: Array[String] = ["menu", "back"]  # these want to be held for a moment
-const HOLD := 0.5
+const HOLD := 0.38
 # Metres, and metres per second.
 const CLAP_NEAR := 0.18  # the cameras rarely see clapping palms nearer than 0.16
 const CLAP_APART := 0.05  # farther than at the last clap
@@ -110,13 +114,15 @@ static func tell(gaps: Array[float], curls: Array[float], before := "", pinch :=
 	var best := gaps.find(gaps.min())
 	var others := gaps.duplicate()
 	others.remove_at(best)
-	var meets: bool = gaps[best] < (PART if pinch and best == 0 else TOUCH) and others.min() - gaps[best] > CLEAR
+	var mean := (curls[0] + curls[1] + curls[2] + curls[3]) * 0.25
+	var easy := best == 1 and mean > SPREAD
+	var meets: bool = gaps[best] < (PART if pinch and best == 0 else (NEARLY if easy else TOUCH)) and others.min() - gaps[best] > (0.0 if easy else CLEAR)
 	var held := FINGERS.find(before)
 	var stays := held >= 0 and gaps[held] < PART  # with its finger, though a neighbour may come nearer
 	# Seen from behind, single fingers of a fist look straighter than they are: so all count together.
 	# And one may pinch with the other fingers closed: then the pinching one is not in the palm.
 	var closed: bool = curls.max() < OPENED if before == "fist" else \
-		(curls[0] + curls[1] + curls[2] + curls[3]) * 0.25 < CURLED and curls.max() < STRAIGHT
+		mean < CURLED and curls.max() < STRAIGHT
 	if closed and not (stays and curls[held] > OUTSIDE) and not (meets and curls[best] > OUTSIDE):
 		return "fist"
 	if stays:

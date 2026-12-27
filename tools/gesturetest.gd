@@ -151,6 +151,10 @@ func _init() -> void:
 	expect("Hände langsam zusammenführen ist kein Klatschen", rest.call(clap(0.3) + clap(0.3)) == 0)
 	expect("gemessen: Zeigefinger", told([2.1, 6.8, 7.1, 7.6], [9.4, 11.8, 10.7, 9.2], 10.3) == "index")
 	expect("gemessen: Mittelfinger", told([6.2, 2.5, 3.3, 6.6], [11.1, 9.5, 8.8, 8.8], 10.4) == "middle")
+	# From a session in which the menu often opened only at the second or third try.
+	expect("gemessen: Mittelfinger, scheinbar zu weit weg", told([4.4, 3.1, 4.4, 8.1], [10.0, 9.5, 8.8, 8.9], 10.4) == "middle")
+	expect("gemessen: Mittelfinger, Ringfinger geht mit", told([4.1, 2.2, 2.5, 6.0], [10.3, 9.5, 8.5, 8.6], 10.4) == "middle")
+	expect("gemessen: Mittelfinger, Zeigefinger fast so nah", told([3.7, 3.4, 4.8, 7.8], [10.0, 9.9, 9.4, 9.0], 10.4) == "middle")
 	expect("gemessen: Ringfinger", told([7.6, 7.3, 1.9, 3.1], [11.2, 11.4, 6.8, 5.8], 10.4) == "ring")
 	expect("gemessen: kleiner Finger", told([7.0, 5.4, 2.2, 0.8], [10.4, 9.5, 7.2, 6.4], 10.4) == "pinky")
 	expect("gemessen: Faust, von hinten gesehen", told([6.5, 7.4, 8.7, 10.4], [6.9, 6.1, 4.7, 5.0], 10.3) == "fist")
