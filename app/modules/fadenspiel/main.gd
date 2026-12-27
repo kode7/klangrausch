@@ -1,14 +1,15 @@
 extends Visual
 ## String art: straight threads between two rings tie themselves into one figure after the
-## other, bright on dark while the music is quiet and dark on bright when it is loud.
-## Before a drop the threads are drawn into tight strands; it lets them go and breaks the day.
+## other, on black while the music is quiet and before a deep glowing sky when it is loud.
+## Before a drop the threads are drawn into tight strands; it lets them go, so that they swing,
+## and breaks the day. A hand draws them near, and they swing as well when it lets go.
 
 const FIGURES := 6
 const STAY := 9.0  # seconds a figure stands
 const WEAVE := 11.0  # seconds to tie the next one
 const ANGLES := [120.0, 144.0, 108.0, 72.0, 90.0, 135.0]  # degrees, a new one every eight beats
 const NIGHT := 28.0  # neon on black, as long as the music stays as it is
-const DAY := 20.0  # dark on a glowing ground
+const DAY := 20.0  # before a coloured sky
 const SWEEP := 7.0  # seconds for the border to travel around the listener
 const AHEAD := 14.0  # seconds before a drop from which on the night waits for it
 var _time := 0.0
@@ -25,6 +26,9 @@ var _since := 99.0  # seconds since the last drop
 var _tied := 0.0  # seconds spent on the figures
 var _taut := 0.0  # how far the threads are drawn together into strands
 var _taut_speed := 0.0
+var _dance := 0.0  # follows the groove of the listener over seconds
+var _plucks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # how far each hand has drawn them, and the speed of that
+var _tint := 0.0
 var _turns := 0
 var _clock := 0.0
 var _angle := 2.0
@@ -38,6 +42,8 @@ func build() -> void:
 	whole = true
 	lasting = ["_clock", "_angle", "_loose", "_span", "_usual"]
 	var threads := 1536 if rich else 768
+	_tied = floorf(chance * FIGURES) * (STAY + WEAVE)
+	_tint = chance
 	hand_light = 0.25  # more of it, and thin threads flicker past a head that sways
 	mesh(ball(40.0), "threads_ground", -10)
 	mesh(once("ribbons", ribbons.bind(threads + threads / 8, 10)), "threads").get_surface_override_material(0) \
@@ -106,11 +112,17 @@ func step(delta: float) -> void:
 	_time += delta
 	_pass_the_day(delta)
 	_tie(delta)
-	# Drawn tight before a drop, they spring apart and swing a little too far.
+	# Drawn tight before a drop, they spring apart and swing for a while. With a dancer they
+	# draw together and let go in time. Swinging sideways, a web like this one would flicker.
 	var dt := minf(delta, 0.05)
-	var goal := pow(Audio.tension, 0.7) * (0.5 if gentle else 0.85)
-	_taut_speed += ((goal - _taut) * 25.0 - _taut_speed * 5.5) * dt
+	_dance = lerpf(_dance, Body.groove, 1.0 - exp(-delta / 3.0))
+	var sway := 0.32 * _dance * (0.5 - 0.5 * cos(Audio.clock.position * TAU / 4.0))
+	var goal := maxf(pow(Audio.tension, 0.7), sway) * (0.5 if gentle else 0.85)
+	_taut_speed += ((goal - _taut) * 25.0 - _taut_speed * (5.5 if gentle else 1.8)) * dt
 	_taut += _taut_speed * dt
+	for i in 2:
+		_plucks[i].y += ((host.lamps[i].w - _plucks[i].x) * 34.0 - _plucks[i].y * 2.2) * dt
+		_plucks[i].x += _plucks[i].y * dt
 	_clock += delta * (1.0 - 0.75 * Audio.tension) * (0.5 + 1.2 * Audio.energy) * lerpf(1.0, Audio.surge, 0.6)
 	var at := fposmod(_tied / (STAY + WEAVE), FIGURES)
 	var figure := int(at)
@@ -133,8 +145,11 @@ func step(delta: float) -> void:
 	_soft = lerpf(_soft, moves, 1.0 - exp(-delta / (0.3 if moves > _soft else 1.5)))
 	var where := 1.24 - 0.4 * sqrt(_swept) - 2.08 * _swept * _swept if _breaks else lerpf(1.25, -1.25, _swept)  # a dawn is slow where one looks
 	for mat in mats:
+		for i in 2:
+			var to := host.lamps[i]
+			mat.set_shader_parameter("pluck%d" % i, Vector4(to.x, to.y, to.z, _plucks[i].x))
 		for p: Array in [["border", Vector4(_axis.x, _axis.y, _axis.z, where)],
-				["sides", Vector2(1.0, 0.0) if _day else Vector2(0.0, 1.0)], ["hue", Audio.phase * 0.006 + (figure + weave) * 0.17],
+				["sides", Vector2(1.0, 0.0) if _day else Vector2(0.0, 1.0)], ["hue", _tint + Audio.phase * 0.006 + (figure + weave) * 0.17],
 				["figures", Vector2(figure, (figure + 1) % FIGURES)], ["weave", weave], ["clock", _clock], ["angle", _angle],
 				["times", 2.0 + floorf(m) + part], ["gaps", _loose], ["soft", _soft], ["taut", _taut], ["melts", 0.24 if _breaks else 0.13],
 				["ring", fposmod(clock.position / _span, 1.0) if steady else 1.0 - Audio.beat]]:
