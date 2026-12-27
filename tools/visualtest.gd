@@ -128,6 +128,7 @@ func go() -> void:
 	juggle()
 	light()
 	gesture("oszilloskop-baender", func(v: Node3D) -> float: return uniform(v, "spread"))
+	pluck()
 	squeeze()
 	gesture("kaleidoskop", func(v: Node3D) -> float: return pow(2.0, -uniform(v, "narrow")))
 	outlines()
@@ -210,6 +211,43 @@ func juggle() -> void:
 	expect("Metaballs: geworfen kommt sie auch in der einen Kugel an", v._thrown[0].state == v.Ball.MERGED and v._thrown[0].at.length() < 0.4, v._thrown[0].at.length())
 	sims.hands = [] as Array[Dictionary]
 	audio.tension = 0.0
+	v.free()
+
+
+## The ribbons follow a hand a little way, slip off and swing until they rest.
+func pluck() -> void:
+	var v := made("oszilloskop-baender")
+	var hand := {"from": Vector3.ZERO, "to": Vector3.FORWARD * 4.5, "v_from": Vector3.ZERO, "v_to": Vector3.ZERO, "on": 1.0, "grab": 0.0}
+	var sims: GDScript = load("res://scripts/gpu_sim.gd")
+	sims.hands = [hand] as Array[Dictionary]
+	var drawn := func() -> Vector3:
+		var sum := Vector3.ZERO
+		for p: Object in v._plucks:
+			sum += p.drawn
+		return sum
+	play(v, 1.0)
+	expect("Bänder: eine ruhige Hand lässt sie in Ruhe", drawn.call() == Vector3.ZERO)
+	hand.grab = 1.0
+	play(v, 1.0, func(t: float) -> void: hand.to = Vector3.FORWARD.rotated(Vector3.UP, -0.4 * t) * 4.5)
+	expect("Bänder: sie folgen der Hand", drawn.call().x > 0.3, "%.2f" % drawn.call().x)
+	hand.grab = 0.0
+	var seen := {"back": 0.0, "leap": 0.0, "last": drawn.call().x}
+	play(v, 1.0, func(_t: float) -> void:
+		var x: float = drawn.call().x
+		seen.back = minf(seen.back, x)
+		seen.leap = maxf(seen.leap, absf(x - seen.last))
+		seen.last = x)
+	expect("Bänder: losgelassen schwingen sie zurück und darüber hinaus", seen.back < -0.15 and seen.leap < 0.08, "%.2f, höchstens %.3f je Bild" % [seen.back, seen.leap])
+	play(v, 5.0)
+	expect("Bänder: und kommen zur Ruhe", drawn.call().length() < 0.02, "%.3f" % drawn.call().length())
+	var most := [0.0]
+	host.lamps[0].w = 0.5  # the light of a hand that merely moves
+	play(v, 2.0, func(t: float) -> void:
+		hand.to = Vector3.FORWARD.rotated(Vector3.UP, -1.2 * t) * 4.5
+		most[0] = maxf(most[0], v._plucks.map(func(p: Object) -> float: return p.drawn.length()).max()))
+	expect("Bänder: eine bloße Hand zupft eines nach dem anderen", v._plucks.filter(func(p: Object) -> bool: return p.swings()).size() > 1 and most[0] < 0.75, "%.2f" % most[0])
+	host.lamps[0].w = 0.0
+	sims.hands = [] as Array[Dictionary]
 	v.free()
 
 
