@@ -297,7 +297,9 @@ func _line() -> void:
 
 
 func _guess() -> void:
-	audio.add_own([OS.get_environment("DIR") + "/guess"])
+	var haul: RefCounted = load("res://scripts/haul.gd").new()
+	haul.gather([OS.get_environment("DIR") + "/guess"])
+	audio.add_own(haul.found)
 	audio.play_own(0)
 	await until(func() -> bool: return audio.net.has_begun() and audio.length() > 0.0, 5.0)
 	var said: float = audio.length()
