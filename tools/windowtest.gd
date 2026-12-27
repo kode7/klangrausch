@@ -539,6 +539,7 @@ func _find_own(shelf: Node) -> void:
 
 ## Over the bare visual a new track is announced by its real names, and by that of the file only if
 ## those take too long.
+var read_after := -1  # milliseconds until title and artist were known
 func _announce_own() -> void:
 	var desk: Node = app.desk
 	var told := func(i: int) -> Array:
@@ -549,16 +550,20 @@ func _announce_own() -> void:
 		audio.play_own(i)
 		var seen := []
 		var end := Time.get_ticks_msec() + 2500
+		read_after = -1
 		while Time.get_ticks_msec() < end:
 			if desk._card.busy() and (seen.is_empty() or seen[-1] != desk._card._lines[0]):
 				seen.append(desk._card._lines[0])
+			if read_after < 0 and app.own._is_read(audio.own[i]):
+				read_after = Time.get_ticks_msec() - end + 2500
 			if seen.size() == 1:
 				app.own.process_mode = Node.PROCESS_MODE_INHERIT
 			await process_frame
 		return seen
 	var quick: Array = await told.call(1)
 	await shot("eigene_karte")
-	expect("Die Karte zeigt gleich den Titel: %s" % [quick], quick == ["Zweites Stück"])
+	# On a busy computer reading takes longer than the card waits.
+	expect("Die Karte zeigt gleich den Titel: %s, gelesen nach %d ms" % [quick, read_after], quick == ["Zweites Stück"] or read_after > 900 and quick == ["2", "Zweites Stück"])
 	app.own.process_mode = Node.PROCESS_MODE_DISABLED
 	var slow: Array = await told.call(0)
 	expect("Dauert das Lesen zu lange, erst die Datei, dann der Titel: %s" % [slow], slow == ["1 eins", "Über den Dächern"])
@@ -604,10 +609,11 @@ func _window() -> void:
 	await wait(1.5)
 	var kept := {}
 	app.desk.kept.connect(func(what: String, v: Variant) -> void: kept[what] = v)
-	audio.volume = 0.8
-	root.size = Vector2i(1100, 760)
+	var size := Vector2i(1100, 760) if root.size.x != 1100 else Vector2i(1120, 770)  # another one at the next try, too
+	audio.volume = 0.8 if audio.volume != 0.8 else 0.7
+	root.size = size
 	await wait(3.5)
-	expect("gemerkt: Lautstärke %s, Fenster %s" % [kept.get("laut"), kept.get("rahmen")], kept.get("laut") == 0.8 and kept.get("rahmen", Rect2i()).size == Vector2i(1100, 760))
+	expect("gemerkt: Lautstärke %s, Fenster %s" % [kept.get("laut"), kept.get("rahmen")], kept.get("laut") == audio.volume and kept.get("rahmen", Rect2i()).size == size)
 	audio.volume = 1.0
 	audio.play_net(OS.get_environment("KR_SONG"), 60.0)
 	await until(func() -> bool: return audio.where() > 0.5, 15.0)
@@ -715,10 +721,12 @@ func _twin() -> void:
 	await mouse(Vector2(1278, 798))
 	expect("Auch bei 16:10: %s von %s" % [twin._at, twin.picture()], twin._at.x > twin.picture().x - 8 and twin._at.y > twin.picture().y - 8)
 	# Two fingers on the trackpad, with the pointer over the list.
+	audio.clear_own()
+	app.audius.play(0)
 	await key(KEY_M)
 	app.menu._open_leaf(0)
 	await wait(0.6)
-	var list: ScrollContainer = app.desk.find_children("*", "ScrollContainer", true, false).filter(func(c: Node) -> bool: return c.get_parent().get_script() == load("res://scripts/track_table.gd"))[0]
+	var list: ScrollContainer = app.desk.find_children("*", "ScrollContainer", true, false).filter(func(c: ScrollContainer) -> bool: return c.is_visible_in_tree() and c.get_v_scroll_bar().max_value > c.size.y)[0]
 	var over := list.get_global_rect().get_center() / Vector2(twin.stage.size_2d_override) * Vector2(root.size)
 	await mouse(Vector2(-3, 300))
 	await mouse(over)
