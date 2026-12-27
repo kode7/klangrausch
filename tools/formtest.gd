@@ -135,6 +135,43 @@ func story() -> void:
 		v.step(DT)
 		titles += int(v._title.visible)
 	expect("ein Titel, nur am Anfang", titles == 0)
+	# Drops known in time, wherever the story is: the heart bursts with them, or the spark falls. `last` is cancelled.
+	var met := 0
+	var aimed := 0
+	var hearts := 0
+	var slowest := INF
+	var fastest := 0.0
+	const TIMES := 60
+	for k in TIMES + 1:
+		var fall := 8.0 + 22.0 * fmod(k * 0.618, 1.0)
+		var last := k == TIMES
+		v._story = 3.2 + 25.6 * k / TIMES if not last else 12.0
+		v._pace = 1.0
+		audio.clock.time = -audio.offset
+		audio.score.events.assign([Vector3(fall, Score.DROP, 1.0)])
+		var toward := false
+		for n in int(fall / DT) + 6:
+			var t := n * DT - fall
+			audio.clock.time += DT
+			audio.drop = exp(-t / 2.5) if t >= 0.0 else 0.0
+			if last and t > -5.0:
+				audio.score.events.clear()
+				audio.drop = 0.0
+			v.step(DT)
+			toward = v.peaks if t < -0.1 else toward
+			if t < -0.1 and t > -12.0:
+				if toward and not last and (v._story < 3.0 or v._story > 5.3 and v._story < 25.0 or v._story > 26.0 and v._story < 28.8):
+					slowest = minf(slowest, v._pace)
+					fastest = maxf(fastest, v._pace)
+		if last:
+			expect("ein abgesagter Drop lässt die Geschichte normal weiterlaufen", not v.peaks and v._pace > 0.75 and v._pace < 1.3, "%.2f" % v._pace)
+		else:
+			aimed += int(toward)
+			met += int(toward and minf(absf(v._story - 26.0), absf(v._story - 5.2)) < 0.25)
+			hearts += int(toward and absf(v._story - 26.0) < 0.25)
+		audio.drop = 0.0
+	expect("das Herz platzt mit dem Drop, sonst fällt der Funke", met == aimed and aimed > TIMES * 0.9 and hearts > TIMES * 0.6, "%d von %d, %d mal das Herz" % [met, TIMES, hearts])
+	expect("dafür läuft sie nur wenig schneller oder langsamer", slowest > 0.55 and fastest < 1.65, "%.2f bis %.2f" % [slowest, fastest])
 	v.host.free()
 	v.free()
 
