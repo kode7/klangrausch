@@ -151,6 +151,8 @@ func _ready() -> void:
 	player.finished.connect(func() -> void:
 		if _opening:
 			end_opening()
+		elif _own >= 0:
+			_go_on()
 		else:
 			next(1))
 	add_child(deck)
@@ -158,8 +160,9 @@ func _ready() -> void:
 		_make_way(SKIP)
 		_begin(net.position(), net, same))
 	deck.soon.connect(func() -> void:
-		if _own >= 0 and _after(1) >= 0:
-			prepare(own[_after(1)], 0.0))
+		var i := _after(1, true) if _own >= 0 else -1
+		if i >= 0:
+			prepare(own[i], 0.0))
 	deck.moved_on.connect(func() -> void:
 		if _own >= 0:
 			_own = own.find(net.url)
@@ -170,8 +173,7 @@ func _ready() -> void:
 		if how != NetPlayer.WHOLE and FileAccess.file_exists(own[_own]):
 			track_changed.emit("Nicht lesbar: " + title_of(own[_own]))
 			own_failed.emit(own[_own])
-		if _after(1) >= 0:
-			next(1))
+		_go_on())
 	texture = ImageTexture.create_from_image(
 		Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	history = ImageTexture.create_from_image(
@@ -371,7 +373,7 @@ func add_own(paths: PackedStringArray) -> int:
 ## The same files, in the order in which they are to be heard.
 func lay_own(line: Array[String]) -> void:
 	if not own_line.is_laid(line):
-		own_line.lay(line)
+		own_line.lay(line, own[_own] if _own >= 0 else "")
 		deck.settle()
 
 
@@ -382,8 +384,8 @@ func drop_own(i: int) -> void:
 	var goes_on := "" if _own < 0 else own_line.step(own[i], 1, _playable) if was else own[_own]
 	var line := own_line.without(own[i])
 	own.remove_at(i)
-	lay_own(line)
 	_own = own.find(goes_on)
+	lay_own(line)
 	if was and _own >= 0:
 		if sounding():
 			play_own(_own)
@@ -397,14 +399,15 @@ func drop_own(i: int) -> void:
 func clear_own() -> void:
 	deck.settle()
 	own.clear()
-	lay_own(own)
 	_own = -1
+	lay_own(own)
 
 
 ## False if none can be played. One that is no longer there is passed over without a word.
 func play_own(i: int, at := 0.0) -> bool:
 	if i < 0 or i >= own.size():
 		return false
+	own_line.choose(own[i], own[_own] if _own >= 0 else "")
 	_own = i
 	if not FileAccess.file_exists(own[i]):
 		_own = _after(1)
@@ -430,8 +433,16 @@ func _playable(path: String) -> bool:
 
 
 ## The next one of our own files that can be played, or the one before. -1 if there is none.
-func _after(step: int) -> int:
-	return own.find(own_line.step(own[_own], step, _playable))
+func _after(step: int, by_itself := false) -> int:
+	return own.find(own_line.step(own[_own], step, _playable, by_itself))
+
+
+## One of them is over.
+func _go_on() -> void:
+	var i := _after(1, true)
+	if i >= 0:
+		_own = i
+		play_own(i)
 
 
 func end_opening() -> void:
@@ -444,7 +455,10 @@ func end_opening() -> void:
 
 func next(step: int) -> void:
 	if _own >= 0:
-		play_own(_after(step))
+		var i := _after(step)
+		if i >= 0:
+			_own = i
+			play_own(i)
 	elif not tracks.is_empty():
 		play_index(posmod(current + step, tracks.size()))
 

@@ -297,7 +297,8 @@ func _sit_down() -> void:
 	if _frozen:
 		own.note = ""
 	add_child(own)
-	own.read()
+	own.read(_cfg)
+	own.kept.connect(func(key: String, value: Variant) -> void: _keep(OwnMusic.SECTION, key, value))
 	menu.own = own
 	desk.brought.connect(_bring)
 	Audio.own_failed.connect(func(path: String) -> void: _say("Nicht abspielbar: " + own.about(path).title))

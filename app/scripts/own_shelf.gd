@@ -24,7 +24,13 @@ func _init(m: Menu) -> void:
 	add_theme_constant_override("separation", 10)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field = UI.typed_field("", "Titel, Künstler, Album oder Datei suchen", func(what: String) -> void: own.sought = what, _sought, "search")
-	add_child(field)
+	var top := UI.row(8)
+	top.add_child(field)
+	top.add_child(_how(176, "shuffle", func() -> String: return "Zufällig", func() -> bool: return Audio.own_line.mixed, func() -> void:
+		own.mix(not Audio.own_line.mixed)))
+	top.add_child(_how(262, "again", func() -> String: return "Wiederholen: " + ["aus", "Liste", "Titel"][Audio.own_line.again], func() -> bool: return Audio.own_line.again != OwnLine.OFF, func() -> void:
+		own.repeat((Audio.own_line.again + 1) % 3)))
+	add_child(top)
 	var ways := UI.row(8)
 	var said := menu._key(Vector2(200, 48), func(k: UI.Tap) -> void:
 		var look := Look.now
@@ -65,10 +71,25 @@ func _process(delta: float) -> void:
 	_sure = maxf(_sure - delta, 0.0)
 	var some := not Audio.own.is_empty()
 	_body.custom_minimum_size.y = menu.body if some else 180.0
-	field.visible = some
+	field.get_parent().visible = some
 	_head.visible = some
 	_clear.visible = some
 	table.get_child(2).visible = some  # the arrows
+
+
+## How one follows the other.
+func _how(wide: float, icon: String, text: Callable, on: Callable, action: Callable) -> UI.Tap:
+	var k := menu._key(Vector2(wide, 56), func(k: UI.Tap) -> void:
+		var look := Look.now
+		k.chosen = on.call()
+		var strong := maxf(k.heat * 0.7, k.on)
+		var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
+		look.fill(k, r, look.tile.lerp(look.tile_hot, maxf(k.heat, k.on)), 10.0)
+		look.line(k, look.field(r, 10.0), look.faint.lerp(look.lit2, strong), 1.5, strong * 0.6)
+		UI.icon(k, icon, Vector2(32, 28), 11.0, look.dim.lerp(look.lit2, strong))
+		look.write(k, Vector2(58, 36), text.call(), 22, look.dim.lerp(look.ink, maxf(strong, 0.4))), action)
+	k.alive = true
+	return k
 
 
 ## The first press only asks.

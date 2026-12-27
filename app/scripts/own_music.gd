@@ -4,7 +4,10 @@ extends Node
 ## one start to the next, as mere paths, and sorted and searched. What a file is called and how long
 ## it lasts comes from ffmpeg: first for those somebody looks at, then for all the others.
 
+signal kept(key: String, value: Variant)  # to be there again at the next start
+
 const NOTE := "user://eigene.json"
+const SECTION := "eigene"  # of the settings
 const AT_ONCE := 40  # files; ffmpeg tells about that many nearly as fast as about a single one
 const PATIENCE := 5000  # milliseconds for them
 const LAST := "\uffff"  # ranks what is not known
@@ -29,11 +32,19 @@ var _task := -1
 var _leaving := false
 
 
-func read() -> void:
+func read(cfg: ConfigFile) -> void:
+	Audio.own_line.mixed = cfg.get_value(SECTION, "zufall", false) == true
+	Audio.own_line.again = clampi(int(cfg.get_value(SECTION, "wiederholen", OwnLine.LIST)), OwnLine.OFF, OwnLine.ONE)
+	upwards = cfg.get_value(SECTION, "aufwaerts", true) == true
+	order = str(cfg.get_value(SECTION, "sortiert", ""))
+	if order not in ["title", "artist", "album", "seconds"]:
+		order = ""
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(note)) if FileAccess.file_exists(note) else null
 	if saved is Array:
 		Audio.own.assign(saved.filter(func(p: Variant) -> bool: return p is String))
 	_arrange()
+	if order != "":
+		look_again()
 
 
 func _keep() -> void:
@@ -80,6 +91,18 @@ func clear() -> void:
 	_keep()
 
 
+func mix(on: bool) -> void:
+	Audio.own_line.mix(on, Audio.own[Audio.own_current] if Audio.own_current >= 0 else "")
+	Audio.deck.settle()
+	kept.emit("zufall", on)
+
+
+func repeat(how: int) -> void:
+	Audio.own_line.again = how
+	Audio.deck.settle()
+	kept.emit("wiederholen", how)
+
+
 # --- Sorted and searched
 
 ## The same once more turns it round, and a third time brings back the order in which they came.
@@ -91,6 +114,8 @@ func sort_by(what: String) -> void:
 		upwards = false
 	else:
 		order = ""
+	kept.emit("sortiert", order)
+	kept.emit("aufwaerts", upwards)
 	_arrange()
 
 

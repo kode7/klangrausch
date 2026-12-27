@@ -432,7 +432,7 @@ func _files() -> void:
 	audio.deck.close()
 	audio.own.clear()
 	audio._own = -1
-	own.read()
+	own.read(app._cfg)
 	own._known.clear()
 	app.last.read(cfg)
 	expect("Neustart: %d Stücke, gespeichert sind nur Pfade" % audio.own.size(), audio.own.size() == 4 and JSON.parse_string(FileAccess.get_file_as_string(own.note)) == Array(audio.own))
@@ -493,6 +493,26 @@ func _find_own(shelf: Node) -> void:
 	expect("Gespielt wird in dieser Reihenfolge", audio.own.find(audio.own_line.step(audio.own[0], 1, func(_p: String) -> bool: return true)) == 2 and audio.own[0].ends_with("1 eins.mp3"))
 	own.sort_by("seconds")
 	own.sort_by("seconds")
+	await _mix_own(shelf)
+
+
+## Mixed and repeated by click, and kept for the next start.
+func _mix_own(shelf: Node) -> void:
+	var own: Node = app.own
+	var keys: Array = shelf.field.get_parent().get_children()
+	await click(middle(keys[1]))
+	for i in 2:
+		await click(middle(keys[2]))
+	await wait(0.4)
+	await shot("eigene_zufall")
+	expect("Zufällig an, Wiederholen aus", audio.own_line.mixed and audio.own_line.again == 0 and audio.own_line._mix[0] == audio.own[audio.own_current])
+	audio.own_line.mix(false, "")
+	audio.own_line.again = 1
+	own.read(app._cfg)
+	expect("Nach einem Neustart immer noch", audio.own_line.mixed and audio.own_line.again == 0 and audio.own_line._mix.size() == audio.own.size() and own.order == "")
+	await click(middle(keys[1]))
+	await click(middle(keys[2]))
+	expect("und wieder wie vorher", not audio.own_line.mixed and audio.own_line.again == 1)
 
 
 func _window() -> void:

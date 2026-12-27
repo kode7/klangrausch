@@ -290,6 +290,11 @@ static func icon(c: CanvasItem, what: String, at: Vector2, r: float, color: Colo
 		"loop":
 			path.call([Vector2(-0.4, -0.8), Vector2(0.4, -0.8), Vector2(1.0, -0.2), Vector2(1.0, 0.2), Vector2(0.4, 0.8), Vector2(-0.4, 0.8), Vector2(-1.0, 0.2), Vector2(-1.0, -0.2), Vector2(-0.4, -0.8)])
 			arc.call(Vector2(0, -0.8), 0.22, 0.0, TAU)
+		"again":
+			for half in 2:
+				var s := 1.0 - 2.0 * half
+				path.call([Vector2(-1.0, 0.1) * s, Vector2(-1.0, -0.25) * s, Vector2(-0.65, -0.6) * s, Vector2(0.95, -0.6) * s])
+				path.call([Vector2(0.62, -0.95) * s, Vector2(0.98, -0.6) * s, Vector2(0.62, -0.25) * s])
 		"pencil":
 			path.call([Vector2(-0.95, 0.95), Vector2(-0.78, 0.3), Vector2(0.45, -0.93), Vector2(0.93, -0.45), Vector2(-0.3, 0.78), Vector2(-0.95, 0.95)])
 			path.call([Vector2(0.18, -0.66), Vector2(0.66, -0.18)])

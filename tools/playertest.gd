@@ -235,6 +235,59 @@ func _own() -> void:
 	audio.play_own(2)
 	await until(func() -> bool: return names.size() > 2 and not audio.seeking(), 6.0)
 	expect("Was keine Musik ist, wird genannt und übergangen: %s" % [names], names == ["9", "Nicht lesbar: 9", "10"] and audio.net.url.ends_with("10.opus"))
+	_line()
+	for how: int in [2, 0]:  # the same again, or silence at the end of the list
+		audio.own_line.again = how
+		audio.play_own(3)
+		await until(func() -> bool: return audio.length() > 5.0 and not audio.seeking(), 4.0)
+		names.clear()
+		audio.seek(audio.length() - 4.0)
+		await wait(6.0)
+		if how == 2:
+			expect("Ein Titel immer wieder: %s, steht bei %.1f s" % [names, audio.where()], names == ["10"] and audio.sounding() and audio.where() < 6.0)
+		else:
+			expect("Ohne Wiederholen ist am Ende Ruhe: %s" % [names], names.is_empty() and not audio.sounding() and audio.own_current == 3)
+	audio.toggle()
+	expect("Play beginnt den letzten noch einmal", await until(func() -> bool: return audio.sounding() and not audio.seeking(), 4.0) and audio.own_current == 3)
+	audio.next(1)
+	expect("Von Hand geht es trotzdem mit dem ersten weiter", audio.own_current == 0)
+	audio.own_line.again = 1
+
+
+## The order alone, with made-up names.
+func _line() -> void:
+	var line: RefCounted = load("res://scripts/own_line.gd").new()
+	var good := func(p: String) -> bool: return p != "d"
+	var all: Array[String] = ["a", "b", "c", "d", "e"]
+	line.lay(all, "")
+	expect("Der Reihe nach: %s, davor %s, am Ende %s" % [line.step("c", 1, good), line.step("a", -1, good), line.step("e", 1, good, true)],
+		line.step("c", 1, good) == "e" and line.step("a", -1, good) == "e" and line.step("e", 1, good, true) == "a")
+	var faults: PackedStringArray = []
+	for round in 200:
+		line.mix(true, "c")
+		var heard: Array[String] = ["c"]
+		for n in 7:
+			heard.append(line.step(heard[-1], 1, good, true))
+		if heard.slice(0, 4).any(func(p: String) -> bool: return heard.slice(0, 4).count(p) > 1) or heard.slice(3, 7).any(func(p: String) -> bool: return heard.slice(3, 7).count(p) > 1):
+			faults.append("doppelt %s" % [heard])
+		line.mix(true, "c")
+		var x: String = line.step("c", 1, good)
+		var y: String = line.step(x, 1, good)
+		if line.step(y, -1, good) != x or line.step(x, -1, good) != "c" or line.step("c", -1, good) != "c":
+			faults.append("zurück")
+		line.choose("e" if y != "e" else "a", y)  # one may have been heard already
+		if line.step("e" if y != "e" else "a", -1, good) != y:
+			faults.append("ausgesucht")
+		var more: Array[String] = ["f", "a", "b", "c", "e"]
+		line.lay(more, y)
+		if line._mix.size() != 5 or line._mix.find("f") < line._mix.find(y) or "d" in line._mix:
+			faults.append("dazu %s" % [line._mix])
+		all.assign(["a", "b", "c", "d", "e"])
+		line.lay(all, y)
+	line.mix(true, "c")
+	line.again = 0
+	var last: String = line._mix[-1] if line._mix[-1] != "d" else line._mix[-2]
+	expect("Gemischt 200-mal: jedes einmal je Runde, zurück zum vorigen, ausgesuchtes und neues reihen sich ein, dann Schluss. %s" % "; ".join(faults), faults.is_empty() and line.step(last, 1, good, true) == "")
 
 
 ## The first track loads while the opening plays.
