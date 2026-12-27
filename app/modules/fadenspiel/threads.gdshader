@@ -8,7 +8,6 @@ render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shado
 uniform float N = 1536.0;  // threads of a figure; beyond them two bundles for the hands
 uniform vec2 figures = vec2(0.0, 1.0);
 uniform float weave = 0.0;  // how much of the next figure is done
-uniform float clock = 0.0;
 uniform float angle = 2.0;  // favoured angles, one after the other
 uniform float times = 2.0;  // pin n is tied to pin n * times
 uniform float gaps = 0.0;
@@ -17,6 +16,7 @@ uniform float soft = 0.0;  // 1: broad and faint instead of thin and bright
 uniform float taut = 0.0;  // neighbouring threads are drawn together into strands
 uniform vec4 pluck0 = vec4(0.0);  // where a hand draws them, and how far; it swings to the other side when it lets go
 uniform vec4 pluck1 = vec4(0.0);
+uniform vec2 nearer = vec2(1.0);  // and how much closer to the listener, for a fist that holds them
 varying vec2 q;  // along the thread, across it
 varying flat vec4 own;  // place in the figure, shift of its interruptions, strength, distance
 
@@ -109,10 +109,10 @@ vec3 glide(vec3 p, vec3 o, float m) {
 	vec3 d = mix(p, o, m);
 	return d * l / max(length(d), 0.3 * l);
 }
-vec3 plucked(vec3 p, vec4 lamp) {
+vec3 plucked(vec3 p, vec4 lamp, float close) {
 	float l = length(p);
 	vec3 d = p / l - lamp.xyz * grab;
-	return mix(p, lamp.xyz * grab * l, 0.45 * lamp.w * exp(-dot(d, d) * 3.0));
+	return mix(p, lamp.xyz * grab * l * close, 0.45 * lamp.w * exp(-dot(d, d) * 3.0));
 }
 void vertex() {
 	float i = VERTEX.z, t = VERTEX.x, strength = 1.0, u, v, k, l;
@@ -141,8 +141,8 @@ void vertex() {
 		a = lamp.xyz * 3.0;
 		if (lamp.w < 0.01) strength = 0.0;
 	} else {
-		a = plucked(plucked(a, pluck0), pluck1);
-		b = plucked(plucked(b, pluck0), pluck1);
+		a = plucked(plucked(a, pluck0, nearer.x), pluck1, nearer.y);
+		b = plucked(plucked(b, pluck0, nearer.x), pluck1, nearer.y);
 		if (a_quality < 1.7 && mod(i, 2.0) > 0.5) strength = 0.0;  // low effect strength: half of them
 	}
 	float size = exp2(-0.6 * pull);

@@ -6,6 +6,7 @@ uniform vec4 border = vec4(0.0, 1.0, 0.0, 2.0);  // its axis and where on it
 uniform vec2 sides = vec2(0.0);  // day beyond the border, day before it
 uniform float melts = 0.13;  // half the width of the border
 uniform float hue = 0.0;
+uniform float clock = 0.0;
 float day(vec3 d) {
 	float x = dot(d, border.xyz) + 0.06 * sin(d.x * 5.0 + a_phase * 0.4) * sin(d.y * 6.0 - a_phase * 0.3);
 	return mix(sides.y, sides.x, smoothstep(-melts, melts, x - border.w));

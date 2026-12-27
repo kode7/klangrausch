@@ -2,7 +2,9 @@ extends Visual
 ## String art: straight threads between two rings tie themselves into one figure after the
 ## other, on black while the music is quiet and before a deep glowing sky when it is loud.
 ## Before a drop the threads are drawn into tight strands; it lets them go, so that they swing,
-## and breaks the day. A hand draws them near, and they swing as well when it lets go.
+## and breaks the day. A fist takes hold of the threads it points at and pulls them close or pushes
+## them away, and they swing when it lets go. A pinch spins new ones out of the hand. One stands on
+## a round floor of glass, strung with threads of its own, on which every step leaves a ring.
 
 const FIGURES := 6
 const STAY := 9.0  # seconds a figure stands
@@ -28,6 +30,10 @@ var _taut := 0.0  # how far the threads are drawn together into strands
 var _taut_speed := 0.0
 var _dance := 0.0  # follows the groove of the listener over seconds
 var _plucks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # how far each hand has drawn them, and the speed of that
+var _fists: Array[bool] = [false, false]
+var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where they closed
+var _near := Vector2.ONE  # how much closer they bring the threads
+var _drum := Node3D.new()
 var _tint := 0.0
 var _turns := 0
 var _clock := 0.0
@@ -49,6 +55,17 @@ func build() -> void:
 	mesh(ball(40.0), "threads_ground", -10)
 	mesh(once("ribbons", ribbons.bind(threads + threads / 8, 10)), "threads").get_surface_override_material(0) \
 		.set_shader_parameter("N", float(threads))
+	var glass := CylinderMesh.new()
+	glass.top_radius = 2.24
+	glass.bottom_radius = 2.20
+	glass.height = 0.07
+	glass.radial_segments = 96
+	glass.rings = 1
+	add_child(_drum)
+	var slab := mesh(glass, "drum")
+	slab.reparent(_drum, false)
+	slab.position.y = -0.035
+	mesh(once("strings", ribbons.bind(220, 1)), "strings", 1).reparent(_drum, false)
 	while _time < float(OS.get_environment("KR_THREADS")):  # for tests
 		_time += 0.1
 		_tie(0.1)
@@ -122,7 +139,18 @@ func step(delta: float) -> void:
 	_taut_speed += ((goal - _taut) * 25.0 - _taut_speed * (5.5 if gentle else 1.8)) * dt
 	_taut += _taut_speed * dt
 	for i in 2:
-		_plucks[i].y += ((host.lamps[i].w - _plucks[i].x) * 34.0 - _plucks[i].y * 2.2) * dt
+		var goal_of := 0.5 * host.lamps[i].w
+		var close := 1.0
+		if _fists[i]:
+			if not host.grips[i] or GpuSim.hands[i].on == 0.0:
+				_fists[i] = false
+				host.plopped.emit(i)
+			else:
+				var pulled := (GpuSim.hands[i].from as Vector3).distance_to(global_position) - _from[i].distance_to(global_position)
+				goal_of = 1.5
+				close = clampf(0.62 + pulled * 1.6, 0.28, 1.35)
+		_near[i] = lerpf(_near[i], close, 1.0 - exp(-dt / 0.12))
+		_plucks[i].y += ((goal_of - _plucks[i].x) * 34.0 - _plucks[i].y * 2.2) * dt
 		_plucks[i].x += _plucks[i].y * dt
 	_clock += delta * (1.0 - 0.75 * Audio.tension) * (0.5 + 1.2 * Audio.energy) * lerpf(1.0, Audio.surge, 0.6)
 	var at := fposmod(_tied / (STAY + WEAVE), FIGURES)
@@ -145,7 +173,10 @@ func step(delta: float) -> void:
 	var moves := maxf(smoothstep(0.08, 0.35, Body.read("head.speed") as float), maxf(host.lamps[0].w, host.lamps[1].w))
 	_soft = lerpf(_soft, moves, 1.0 - exp(-delta / (0.3 if moves > _soft else 1.5)))
 	var where := 1.24 - 0.4 * sqrt(_swept) - 2.08 * _swept * _swept if _breaks else lerpf(1.25, -1.25, _swept)  # a dawn is slow where one looks
+	_drum.transform = Transform3D(basis.inverse(), basis.inverse() * Vector3(0, Body.ground, 0))
 	for mat in mats:
+		mat.set_shader_parameter("nearer", _near)
+		mat.set_shader_parameter("steps", Body.steps)
 		for i in 2:
 			var to := host.lamps[i]
 			mat.set_shader_parameter("pluck%d" % i, Vector4(to.x, to.y, to.z, _plucks[i].x))
@@ -155,3 +186,16 @@ func step(delta: float) -> void:
 				["times", 2.0 + floorf(m) + part], ["gaps", _loose], ["soft", _soft], ["taut", _taut], ["melts", 0.24 if _breaks else 0.13],
 				["ring", fposmod(clock.position / _span, 1.0) if steady else 1.0 - Audio.beat]]:
 			mat.set_shader_parameter(p[0], p[1])
+
+
+## In a window the mouse turns the whole figure instead.
+func catch(hand: int) -> bool:
+	if not host.worn or not host.leading(self) or GpuSim.hands[hand].on == 0.0:
+		return false
+	_fists[hand] = true
+	_from[hand] = GpuSim.hands[hand].from
+	return true
+
+
+func holding(hand: int) -> bool:
+	return _fists[hand]
