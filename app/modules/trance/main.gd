@@ -75,7 +75,7 @@ func turned(delta: float) -> void:
 		var at := Vector3(eye.x, eye.y, eye.z)
 		if GpuSim.hands[i].on > 0.0:
 			at = to if eye.w < 0.02 else at.lerp(to, 1.0 - exp(-delta / 0.4)).normalized()
-		_eyes[i] = Vector4(at.x, at.y, at.z, lerpf(eye.w, open, 1.0 - exp(-delta / (0.25 if open > eye.w else 1.4))))
+		_eyes[i] = Vector4(at.x, at.y, at.z, lerpf(eye.w, open, 1.0 - exp(-delta / (0.18 if open > eye.w else 1.4))))
 	mats[0].set_shader_parameter("eyes", PackedVector4Array(_eyes))
 
 
