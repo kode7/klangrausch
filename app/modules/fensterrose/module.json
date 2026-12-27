@@ -1,0 +1,23 @@
+{
+	"id": "fensterrose",
+	"name": "Fensterrose",
+	"description": "Du tanzt auf schwarzem Glas in einer runden Halle. Rundum und über dir stehen Rosenfenster aus Neonlinien, jedes aus fünf Schichten hintereinander. Zieh die Hände auseinander, und sie werden tief. Dreh sie wie ein Lenkrad, und sie winden sich zur Spirale. Mit dem Griff ziehst du ein Fenster zu dir in den Raum und lässt es zurückschnellen.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "treibend",
+	"needs": [],
+	"sources": [
+		{
+			"title": "Shader Art Coding Introduction",
+			"author": "kishimisu",
+			"url": "https://www.shadertoy.com/view/mtyGWy",
+			"license": "CC-BY-NC-SA-4.0",
+			"use": "idea"
+		}
+	]
+}

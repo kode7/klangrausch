@@ -1,0 +1,23 @@
+{
+	"id": "feuerkreis",
+	"name": "Feuerkreis",
+	"description": "Du stehst in einem Steinkreis mitten im Feuer. Deine Hände brennen: Zieh sie auseinander und nach oben, und der Feuerring lodert um dich auf. Führ sie zusammen, und er wird klein und blau. Stoß eine Hand schnell weg, und eine Flamme fliegt davon. Beim Drop schließt sich das Feuer über deinem Kopf.",
+	"author": "kode7",
+	"license": "MIT",
+	"version": "1.0.0",
+	"published": "2026-12-27",
+	"expires": null,
+	"api": 3,
+	"engine": "4.8",
+	"mood": "treibend",
+	"needs": [],
+	"sources": [
+		{
+			"title": "Flame",
+			"author": "XT95",
+			"url": "https://www.shadertoy.com/view/MdX3zr",
+			"license": "CC-BY-NC-SA-4.0",
+			"use": "idea"
+		}
+	]
+}
