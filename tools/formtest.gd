@@ -5,6 +5,7 @@ const DT := 1.0 / 60.0
 
 var bad := 0
 var audio: Node
+var host: Node3D
 
 
 func expect(what: String, good: bool, seen := "") -> void:
@@ -20,10 +21,12 @@ func go() -> void:
 	await process_frame
 	audio = root.get_node("Audio")
 	audio.set_process(false)
+	host = load("res://scripts/visuals.gd").new()  # outside the tree it only answers
 	trance()
 	threads()
 	story()
 	gas()
+	host.free()
 	quit(bad)
 
 
@@ -39,6 +42,7 @@ func until(v: Node3D, energy: float, longest: float, done: Callable) -> float:
 
 func start(id: String) -> Node3D:
 	var v: Node3D = load("res://modules/%s/main.gd" % id).new()
+	v.host = host
 	root.add_child(v)
 	v.build()
 	v.set_process(false)
@@ -74,10 +78,46 @@ func trance() -> void:
 	until(v, 0.9, 90.0, func() -> bool: return false)
 	until(v, 0.5, 4.0, func() -> bool: return false)
 	expect("der Atem folgt dem Stück", deep > 0.9 and v._breath < 0.2, "%.2f und %.2f" % [deep, v._breath])
+	# But a quiet piece stays a dark one, however it breathes, and a loud one streams faster.
+	var pace := func(energy: float) -> Vector2:
+		until(v, energy, 15.0, func() -> bool: return false)
+		var from: float = v._drift
+		until(v, energy, 5.0, func() -> bool: return false)
+		return Vector2(v._full, (v._drift - from) / 5.0)
+	var quiet: Vector2 = pace.call(0.35)
+	var loud: Vector2 = pace.call(0.68)
+	expect("Trance: leise ist dunkel, laut ist satt und fließt schneller", quiet.x < 0.05 and loud.x > 0.95 and loud.y > quiet.y * 1.8, "%s und %s" % [quiet, loud])
 	v.free()
+	eyes()
 	falls("Drop 20 s vorher bekannt", 20.0, INF)
 	falls("Drop 5 s vorher bekannt", 5.0, INF)
 	falls("Drop abgesagt", 20.0, 3.0)
+
+
+## Where a hand points, an eye opens, quickly but without a jump, and closes slowly.
+func eyes() -> void:
+	var v := start("trance")
+	var hand := {"to": Vector3(3, 0, -3), "on": 1.0}
+	var sims: GDScript = load("res://scripts/gpu_sim.gd")
+	sims.hands = [hand, {"to": Vector3.ZERO, "on": 0.0}] as Array[Dictionary]
+	var leap := [0.0]
+	var turn := func(seconds: float) -> Vector4:
+		for n in int(seconds / DT):
+			var from: Vector4 = v._eyes[0]
+			v.turned(DT)
+			leap[0] = maxf(leap[0], absf(v._eyes[0].w - from.w))
+		return v._eyes[0]
+	expect("Trance: ohne Licht bleibt das Auge zu", turn.call(1.0).w == 0.0)
+	host.lamps[0].w = 0.5  # a hand that merely moves
+	var open: Vector4 = turn.call(0.6)
+	expect("Trance: nach 0,6 s ist es offen, da, wohin die Hand zeigt", open.w > 0.8 and open.x > 0.7 and open.z < -0.7, str(open))
+	expect("Trance: die andere Hand hat ihr eigenes", v._eyes[1].w == 0.0)
+	hand.on = 0.0
+	host.lamps[0].w = 0.0
+	var late: Vector4 = turn.call(1.0)
+	expect("Trance: es schließt sich langsam", late.w > 0.2 and late.w < 0.5 and leap[0] < 0.12, "%.2f, höchstens %.2f je Bild" % [late.w, leap[0]])
+	sims.hands = [] as Array[Dictionary]
+	v.free()
 
 
 ## Trance with a drop that comes in sight so many seconds before it falls, or is called off that long before.
@@ -128,7 +168,6 @@ func falls(what: String, seen: float, off: float) -> void:
 func threads() -> void:
 	audio.energy = 0.5
 	var v := start("fadenspiel")
-	v.host = load("res://scripts/visuals.gd").new()  # outside the tree it only answers
 	var day := func() -> bool: return v._day
 	var night := func() -> bool: return not v._day
 	until(v, 0.5, 10.0, day)
@@ -166,7 +205,6 @@ func threads() -> void:
 	expect("die Fäden sind dann straff", tight > 0.7, "%.2f" % tight)
 	expect("mit dem Drop bricht der Tag an, und sie springen auf", dawns == 12, "%d von 12" % dawns)
 	audio.score.events.clear()
-	v.host.free()
 	v.free()
 
 
@@ -174,7 +212,6 @@ func threads() -> void:
 func story() -> void:
 	audio.energy = 0.5
 	var v := start("funkenflug")
-	v.host = load("res://scripts/visuals.gd").new()  # outside the tree it only answers
 	until(v, 0.5, 40.0, func() -> bool: return v._story >= 26.0)
 	var gap := until(v, 0.5, 20.0, func() -> bool: return v._told > 0 and v._story >= 5.2) - 2.6
 	expect("Funkenflug ist zwischen Sternen und Kristallen kurz dunkel", gap < 4.0, "%.1f s" % gap)
@@ -220,7 +257,6 @@ func story() -> void:
 		audio.drop = 0.0
 	expect("das Herz platzt mit dem Drop, sonst fällt der Funke", met == aimed and aimed > TIMES * 0.9 and hearts > TIMES * 0.6, "%d von %d, %d mal das Herz" % [met, TIMES, hearts])
 	expect("dafür läuft sie nur wenig schneller oder langsamer", slowest > 0.55 and fastest < 1.65, "%.2f bis %.2f" % [slowest, fastest])
-	v.host.free()
 	v.free()
 
 
