@@ -521,7 +521,7 @@ func _process(delta: float) -> void:
 	_time += dt
 	_delta = dt
 	_breathe(dt)
-	_joy = lerpf(_joy, Body.groove, 1.0 - exp(-dt / 3.0))
+	_joy = lerpf(_joy, Body.groove * (0.5 if gentle else 1.0), 1.0 - exp(-dt / 3.0))
 	if gentle != _straight:
 		_straight = gentle
 		_me.legs.resize(_open())

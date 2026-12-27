@@ -51,7 +51,8 @@ float bulb(vec3 p, int turns, out float trap) {
 	float grown = a_phase + leap;
 	vec3 c = mix(p, vec3(0.45 * sin(grown * 0.19), 0.55 * cos(grown * 0.13), 0.35 * sin(grown * 0.11 + 1.0)),
 		0.30 + 0.22 * sin(grown * 0.08));
-	float power = max(6.5 + 1.5 * sin(grown * 0.07) + 5.0 * (apart - 0.5), 5.0) + 0.4 * a_bass + 0.3 * a_beat;  // below that it is dust
+	float power = max(6.5 + 1.5 * sin(grown * 0.07) + 5.0 * (apart - 0.5), 5.0)  // below that it is dust
+		+ (0.4 * a_bass + 0.3 * a_beat) * mix(1.0, 0.3, max(mirror, smoothstep(0.45, 0.8, apart)));  // so many petals jerking on a fast beat flicker
 	float dr = 1.0, r = length(z);
 	trap = 10.0;
 	for (int i = 0; i < turns; i++) {

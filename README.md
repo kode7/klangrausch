@@ -244,8 +244,8 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
 - `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 14 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: elf)
-- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung
-- `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, in leiser Musik hell auf dunkel, in lauter dunkel auf hell
+- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung, mit „Ruhige Fahrt“ nur geradeaus
+- `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, die in lauter Musik vor einem Neonhimmel leuchten und nachschwingen, wenn man sie loslässt
 - `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln und einer halben Minute nach Art der 64K-Demos
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
 - Einstellungen "Bildqualität" (Auflösung, Rechenschritte, Teilchenzahl) und "Echte Spiegelungen": `Visuals.level`, `Visuals.traced`
