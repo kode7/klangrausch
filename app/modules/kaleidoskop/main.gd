@@ -1,9 +1,11 @@
 extends Visual
 ## Mirrors folded in 3D, all around the listener. Turning a raised hand turns the mirrors
 ## against each other, as in the tube of a real one: the left one the large shapes, the right
-## one what is inside them. Before a drop more mirrors close in and cut the pattern into a finer
+## one what is inside them. Hands that move leave rings of light in all the mirrors, a pinch makes
+## them burn, and a grip pulls the pattern closer. Before a drop more mirrors close in and cut the pattern into a finer
 ## and finer mosaic; when that falls they spring apart and its rings turn against each other.
 
+var _palms: Array[Vector4] = [Vector4(0, 0, -1, 0), Vector4(0, 0, -1, 0)]
 var _close := 0.0
 var _open := 0.0
 var _narrow := 0.0  # 1: the mirrors are close, below 0: farther apart than usual
@@ -36,5 +38,24 @@ func step(delta: float) -> void:
 	_narrow += _speed * delta
 	_whirl = fposmod(_whirl + delta * 0.8 * _open, TAU * 10.0)
 	_flow += delta * (1.5 * _open - 1.2 * _close)
+	_shine(delta)
+	var clock := Audio.clock
+	mats[0].set_shader_parameter("pulse", fposmod(clock.position / 2.0, 1.0) if clock.confidence > 0.35 else fposmod(Time.get_ticks_msec() * 0.001, 1.0))
 	for p: Array in [["narrow", _narrow], ["whirl", _whirl], ["flow", _flow]]:
 		mats[0].set_shader_parameter(p[0], p[1])
+
+
+## A hand that moves is always seen. It fades slowly when it rests.
+func _shine(delta: float) -> void:
+	for i in 2:
+		var goal := 0.0
+		var side: String = ["left", "right"][i]
+		if GpuSim.hands.size() > i and GpuSim.hands[i].on > 0.0 and host.leading(self):
+			goal = maxf(0.22 + 0.45 * smoothstep(0.08, 0.5, Body.read(side + ".speed") as float), 0.0)
+			var way := ((GpuSim.hands[i].to as Vector3) - global_position).normalized()
+			var now := Vector3(_palms[i].x, _palms[i].y, _palms[i].z)
+			now = way if _palms[i].w < 0.02 else now.lerp(way, 1.0 - exp(-delta / 0.22)).normalized()
+			_palms[i] = Vector4(now.x, now.y, now.z, _palms[i].w)
+		goal = maxf(goal, host.lamps[i].w)
+		_palms[i].w = lerpf(_palms[i].w, goal, 1.0 - exp(-delta / (0.25 if goal > _palms[i].w else 1.6)))
+	mats[0].set_shader_parameter("palms", _palms)

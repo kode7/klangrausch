@@ -8,6 +8,8 @@ uniform float outer = 0.0;  // how far the left hand has turned the mirrors, in 
 uniform float inner = 0.0;  // and the right one
 uniform float narrow = 0.0;  // 1: more mirrors close in and cut it into a mosaic, -1: it opens up wide
 uniform float whirl = 0.0;  // how far drops have turned the rings against each other, in radians
+uniform vec4 palms[2];  // where each hand points, and how much it shows
+uniform float pulse = 0.0;  // since the last beat, 0 to 1: rings run out from the hands
 uniform float flow = 0.0;  // how far the rings are ahead of the music on their way outwards
 varying vec3 at;
 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre; }
@@ -82,11 +84,16 @@ void fragment() {
 	}
 	vec2 q = fold(d);
 	vec3 c = vec3(0.0);
-	if (a_lamp0.w + a_lamp1.w > 0.01) {
+	vec4 rings = vec4(0.0);  // colour times strength, strength
+	if (palms[0].w + palms[1].w > 0.01) {
 		// A light in the hand appears in all 120 reflections: a core and a ring.
-		vec2 g = q - fold(a_lamp0.xyz * grab), h = q - fold(a_lamp1.xyz * grab);
-		c += pal(a_phase * 0.07 + 0.3) * a_lamp0.w * (0.9 * exp(-dot(g, g) * 160.0) + 0.5 * bump((length(g) - 0.20) * 26.0));
-		c += pal(a_phase * 0.07 + 0.75) * a_lamp1.w * (0.9 * exp(-dot(h, h) * 160.0) + 0.5 * bump((length(h) - 0.20) * 26.0));
+		vec2 far_from = vec2(length(q - fold(palms[0].xyz * grab)), length(q - fold(palms[1].xyz * grab)));
+		for (int i = 0; i < 2; i++) {
+			float r = i == 0 ? far_from.x : far_from.y, on = palms[i].w, runs = 0.20 + 0.42 * pulse;
+			float l = 1.2 * exp(-r * r * 160.0) * on + 1.3 * bump((r - 0.20) * 34.0) + 1.1 * bump((r - runs) * 28.0) * (1.0 - pulse) * smoothstep(0.0, 0.2, pulse);
+			l = min(on * l, 1.0);
+			rings += vec4(pal(a_phase * 0.07 + 0.3 + 0.45 * float(i)) * l, l);
+		}
 	}
 	for (int i = 0; i < 4; i++) {
 		float fi = float(i);
@@ -97,6 +104,14 @@ void fragment() {
 	if (a_quality > 1.5) {
 		// Slopes keep some colour of their own, and everything sinks into the dark with depth.
 		c = (c + pal(far * 0.55 + a_phase * 0.03) * 0.32 * (1.0 - 0.4 * far)) * light * mix(1.7, 0.62, smoothstep(0.0, 0.9, far));
+	}
+	if (rings.w > 0.001) {
+		// They change the colour rather than the light: a hand that dances sweeps them through all mirrors.
+		const vec3 EYE = vec3(0.2126, 0.7152, 0.0722);
+		vec3 tone = rings.rgb / rings.w;
+		tone = max(tone - 0.6 * min(tone.r, min(tone.g, tone.b)), 0.0);
+		tone /= max(dot(tone, EYE), 0.05);
+		c = mix(c, tone * (0.85 * dot(c, EYE) + 0.09 + 0.20 * max(a_lamp0.w, a_lamp1.w)), min(rings.w, 1.0) * 0.85);
 	}
 	ALBEDO = display((c / (1.0 + c * 0.55)) * share_of(WHERE, glowing(c)));
 }
