@@ -181,8 +181,27 @@ func light() -> void:
 	play(v, 6.0)
 	expect("Tunnel: vor dem Drop am dunkelsten", uniform(v, "glow") < 0.1, uniform(v, "glow"))
 	audio.tension = 0.0
-	audio.energy = 0.0
 	v.free()
+	# A drop out of the dark: it shall not dazzle, least of all with a gentle ride.
+	for gentle: bool in [false, true]:
+		v = made("tunnel")
+		v.gentle = gentle
+		audio.energy = 0.68
+		play(v, 2.0)
+		audio.energy = 0.42
+		var glow := {}
+		var rooms := [INF, 0.0]
+		toward_drop(v, 8.0, func(t: float) -> void:
+			audio.energy = 0.42 if t < 0.0 else 0.68
+			glow[roundi(t * 60.0)] = uniform(v, "glow")
+			rooms[0] = minf(rooms[0], uniform(v, "room"))
+			rooms[1] = maxf(rooms[1], uniform(v, "room")))
+		expect("Tunnel%s: nach dem Drop wird es über Sekunden hell" % (", ruhig" if gentle else ""),
+			glow[120] < 0.4 and glow[470] > glow[180] and (glow[470] < 0.6 if gentle else glow[470] > 0.85), "%.2f, nach 2 s %.2f, nach 8 s %.2f" % [glow[0], glow[120], glow[470]])
+		expect("Tunnel%s: und weit" % (", ruhig" if gentle else ""), rooms[1] > rooms[0] * (1.2 if gentle else 1.5), "%.2f bis %.2f" % rooms)
+		v.gentle = false
+		v.free()
+	audio.energy = 0.0
 
 
 ## A ball in the hand stays there while the others melt and burst, and one that is thrown arrives.
