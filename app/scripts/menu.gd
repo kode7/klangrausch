@@ -21,6 +21,7 @@ signal twin_asked(on: bool, depth: int)  # there too: a picture for each eye
 signal quit_pressed
 signal gesture_changed(action: String)
 signal standing_set(on: bool)
+signal figure_set(i: int)
 signal pulse_set(i: int)
 signal gentle_set(on: bool)
 signal dimmed(i: int)
@@ -79,6 +80,7 @@ var traced := false
 var light := 0  # see LIGHT in main.gd
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
+var figure := Figure.WHOLE  # how much of the listener's own body is to be seen
 var knock := 1  # see Pulse.NAMES
 var body := 416.0  # height of the tables; in the window as much as there is
 var twin := false  # a picture for each eye
@@ -606,6 +608,7 @@ class LoopMap:
 	const ROW := 4  # parked side by side
 	const DEPOT := HEAD + 412.0
 	const PULL := 34.0  # pixels before a press becomes a pull
+	const SHAKY := 80.0  # and so far a tap may slip
 	var menu: Menu
 	var changing := false
 	var _curve := Curve2D.new()
@@ -805,14 +808,21 @@ class LoopMap:
 			_laid = _line_with(_held, _hand)
 
 	func _let_go(keep: bool) -> void:
-		_keys[_held].z_index = 0
+		var i := _held
+		_keys[i].z_index = 0
 		_held = -1
+		if _pulling and keep and i not in menu.line and i not in _laid and _hand.distance_to(_from) < SHAKY:
+			_pulling = false
+			_pressed(i)  # a finger in the air is never quite still: this was a tap
+			return
 		if _pulling and keep and not _laid.is_empty():
 			menu.line_laid.emit(_laid.duplicate())
 		_pulling = false
 
 	func _pressed(i: int) -> void:
 		if not changing:
+			if i not in menu.line:  # one tap is enough to have it back
+				menu.line_laid.emit(menu.line + ([i] as Array[int]))
 			menu.visual_picked.emit(i)
 			return
 		var fresh := menu.line.duplicate()
@@ -842,7 +852,7 @@ class LoopMap:
 		look.line(self, _path, look.lit2.lerp(look.faint, 0.35), 3.0, 0.45)
 		if changing or _laid.size() < menu.names.size():
 			draw_rect(Rect2(8, DEPOT - 32.0, AREA.x - 16.0, 1), look.faint)
-			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet"
+			var text := "Antippen: ausschalten oder zurückholen      Ziehen: verschieben" if changing else "Ausgeschaltet, Antippen holt es zurück"
 			look.write(self, Vector2(24, DEPOT - 6.0), text, 22, look.lit2 if changing else look.dim)
 		if menu.shown < 0:
 			return
@@ -912,6 +922,8 @@ func _settings() -> Control:
 	if not flat:
 		col.add_child(_setting("Haltung", func() -> String: return "Stehen – im Raum bewegen" if standing else "Sitzen – das Bild bleibt bei dir",
 			null, func() -> void: standing_set.emit(not standing)))
+		col.add_child(_setting("Eigener Körper", func() -> String: return Figure.NAMES[figure],
+			null, func() -> void: figure_set.emit((figure + 1) % Figure.NAMES.size())))
 	col.add_child(_setting("Automatisch weiter", _pace_said, null, _change_pace))
 	if not flat:
 		col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
@@ -925,7 +937,7 @@ func _settings() -> Control:
 	if not flat:
 		var deeds := UI.column(0)
 		for a: Array in Gestures.ACTIONS:
-			deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0]), false, 54.0))
+			deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0])))
 		var by_hand := _fold(UI.inset(deeds, 24, 6))
 		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
 		col.add_child(by_hand)
@@ -994,7 +1006,7 @@ func _help(lists: Array) -> Control:
 	return sheet
 
 
-func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 52.0) -> UI.Tap:
+func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 48.0) -> UI.Tap:
 	var k := _key(Vector2(200, high), func(k: UI.Tap) -> void:
 		var look := Look.now
 		look.fill(k, Rect2(0, 4, k.size.x, k.size.y - 8), Color(look.tile_hot, k.heat), 12.0)

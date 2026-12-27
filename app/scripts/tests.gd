@@ -1162,24 +1162,33 @@ func _test_clicks() -> void:
 	expect.call("Haltung: Sitzen", not _standing and not menu.standing)
 	await click.call(menu.leaf, middle.call(ruler[5]))
 	expect.call("Haltung: Stehen", _standing)
+	var bodies: Array[int] = []
+	for i in Figure.NAMES.size():
+		await click.call(menu.leaf, middle.call(ruler[6]))
+		bodies.append(figure.level)
+	expect.call("Eigener Körper durchgeschaltet: %s" % [bodies], bodies == ([0, 1, 2, 3, 4] as Array[int]) and menu.figure == figure.level)
 	var paces: Array[String] = []
 	_auto = true
 	menu.pace_set.emit(60.0)
 	for i in 6:
-		await click.call(menu.leaf, middle.call(ruler[6]))
+		await click.call(menu.leaf, middle.call(ruler[7]))
 		paces.append(menu._pace_said())
 	expect.call("Automatisch weiter: %s" % [paces], paces == (["etwa alle 2 Minuten", "etwa alle 4 Minuten", "Aus", "etwa alle 30 Sekunden", "etwa jede Minute", "etwa alle 2 Minuten"] as Array[String])
 		and _auto and director.pace == 120.0)
-	await click.call(menu.leaf, middle.call(ruler[7]))
+	await click.call(menu.leaf, middle.call(ruler[8]))
 	expect.call("Puls in den Händen: kräftig", _pulse.level == 2 and menu.knock == 2)
-	await click.call(menu.leaf, middle.call(ruler[8]))
-	expect.call("Ruhige Fahrt an", Visual.gentle)
-	await click.call(menu.leaf, middle.call(ruler[8]))
-	expect.call("Ruhige Fahrt aus", not Visual.gentle)
 	await click.call(menu.leaf, middle.call(ruler[9]))
+	expect.call("Ruhige Fahrt an", Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[9]))
+	expect.call("Ruhige Fahrt aus", not Visual.gentle)
+	await click.call(menu.leaf, middle.call(ruler[10]))
 	await wait.call()
 	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
+	await click.call(menu.leaf, middle.call(ruler[0]))  # folded up again, everything is on one page
+	await wait.call()
 	ruler = keys.call()
+	var whole := (ruler[-1] as Control).get_global_rect().end.y
+	expect.call("Alle Einstellungen auf einer Seite: %d" % whole, whole <= Menu.LEAF - 20.0)
 	await click.call(menu.leaf, middle.call(ruler[-2]))
 	await wait.call()
 	expect.call("Handgesten passen aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)

@@ -51,10 +51,14 @@ var _placed := false
 var gestures := Gestures.new()
 var _hand_log: HandLog
 var _glows := HandGlow.new()
+var figure := Figure.new()  # the listener's own body
+var _skeletons: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # joints of the hands
 var _credit := Credit.new()  # in the headset
 var _pulse := Pulse.new()
 var _groove := Groove.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
+var _was_at := Vector3.ZERO  # the head, a frame ago
+var _walking := 0.0  # above 0 the visuals come along, see _walks
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
 var _genre := 0  # the one last looked at on Audius
@@ -150,6 +154,9 @@ func _ready() -> void:
 	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
 	_dim(clampi(_cfg.get_value("grafik", "licht", 0), 0, LIGHT.size() - 1))
 	add_child(_glows)
+	figure.level = clampi(_cfg.get_value("koerper", "zeigen", Figure.WHOLE), 0, Figure.WHOLE)
+	menu.figure = figure.level
+	add_child(figure)
 	add_child(_credit)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
@@ -739,6 +746,10 @@ func _wire_menu() -> void:
 		menu.standing = on
 		_steady = 0.0
 		_keep("raum", "stehen", on))
+	menu.figure_set.connect(func(i: int) -> void:
+		figure.level = i
+		menu.figure = i
+		_keep("koerper", "zeigen", i))
 	menu.pulse_set.connect(func(i: int) -> void:
 		_pulse.level = i
 		menu.knock = i
@@ -1092,8 +1103,9 @@ func _process(delta: float) -> void:
 			_steady = 0.0  # whoever puts it on next may stand somewhere else
 		else:
 			_steady += delta
+		var leash := visuals.roam() if _standing and _steady > 1.5 else 0.0
 		visuals.global_position = camera.global_position if visuals.position == Vector3.ZERO \
-			else _centre(visuals.global_position, camera.global_position, visuals.roam() if _standing and _steady > 1.5 else 0.0, delta)
+			else _centre(visuals.global_position, camera.global_position, 0.0 if _walks(leash, delta) else leash, delta, 2.0 if leash > 0.0 else 8.0)
 	elif not xr:
 		visuals.position.y = HEIGHT
 	if _notice:
@@ -1163,11 +1175,27 @@ func _knock(delta: float) -> void:
 ## (6 DOF) they stay in the room, and one walks about in them; only who walks
 ## farther than `leash` pulls them along. Seated (3 DOF, no leash) they come with the head.
 ## Some visuals allow only half a metre, see Visual.roam.
-static func _centre(at: Vector3, head: Vector3, leash: float, delta: float) -> Vector3:
+static func _centre(at: Vector3, head: Vector3, leash: float, delta: float, pace := 8.0) -> Vector3:
 	if leash <= 0.0:
-		return at.lerp(head, 1.0 - exp(-delta * 8.0))
+		return at.lerp(head, 1.0 - exp(-delta * pace))
 	var off := head - at
 	return at + off.limit_length(maxf(off.length() - leash, 0.0)) * (1.0 - exp(-delta * 2.0))
+
+
+## Whoever puts the headset on at the desk and then walks to the middle of the room would drag the
+## visuals along at the end of the leash, and stand at their edge from then on. So they come along
+## all the way, until one stands still again.
+func _walks(leash: float, delta: float) -> bool:
+	var pace := (camera.global_position - _was_at).length() / maxf(delta, 0.001)
+	_was_at = camera.global_position
+	if leash <= 0.0:
+		_walking = 0.0
+		return false
+	if visuals.global_position.distance_to(camera.global_position) > leash + 0.2:
+		_walking = 0.8  # seconds of rest it takes
+	elif pace < 0.25:
+		_walking = maxf(_walking - delta, 0.0)
+	return _walking > 0.0
 
 
 ## Feeds the gestures with what the cameras see.
@@ -1184,6 +1212,11 @@ func _sense(delta: float) -> void:
 					XRHandTracker.HAND_JOINT_RING_FINGER_TIP, XRHandTracker.HAND_JOINT_PINKY_FINGER_TIP].map(at),
 				"knuckles": [XRHandTracker.HAND_JOINT_INDEX_FINGER_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_MIDDLE_FINGER_PHALANX_PROXIMAL,
 					XRHandTracker.HAND_JOINT_RING_FINGER_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_PINKY_FINGER_PHALANX_PROXIMAL].map(at)}
+			_skeletons[i].resize(XRHandTracker.HAND_JOINT_MAX)
+			for n in XRHandTracker.HAND_JOINT_MAX:
+				_skeletons[i][n] = at.call(n)
+		else:
+			_skeletons[i] = Figure.gripped(i, hands[i].global_transform) if hands[i].get_is_active() else PackedVector3Array()
 		# SteamVR invents joints for a hand on a controller too. Where the source is not told,
 		# the profile tells: bare hands come as a generic controller.
 		var c := XRServer.get_tracker(["left_hand", "right_hand"][i]) as XRPositionalTracker
@@ -1397,6 +1430,21 @@ func _reach_in(delta: float) -> void:
 	Body.feed(head, body, visuals.global_position, delta)
 	Body.groove = _groove.follow(head, body, Audio.clock.position, Audio.clock.period, Audio.clock.confidence, delta)
 	RenderingServer.global_shader_parameter_set("a_groove", Body.groove)
+	if robot:
+		for i in 2:
+			_skeletons[i] = Figure.gripped(i, Transform3D(body[i].basis, body[i].at))
+	_show_figure(delta)
+
+
+## In a window there is nobody to be seen, except in tests.
+func _show_figure(delta: float) -> void:
+	if xr == null and not OS.has_environment("KR_FIGURE"):
+		figure.hide()
+		return
+	var does: Array[float] = [0.0, 0.0]
+	for i in 2:
+		does[i] = maxf(_reach[i].grab, 0.7 if visuals.holding(i) else 0.0)
+	figure.follow(camera.global_transform, _skeletons, does, visuals.global_position.y + Body.ground, _standing, delta)
 
 
 ## A made-up body for tests that never stops moving and hammers on trigger and grip, both hands in
