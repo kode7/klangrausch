@@ -9,9 +9,11 @@ uniform float from = 0.0;
 uniform float swell = 0.3;
 uniform vec2 gone_by = vec2(0.0);  // how far the glider has flown
 uniform float heading = 0.0;
+uniform float ride = 0.0;  // metres the glider is above the calm sea, on the wave it rides
 
 struct Sea {
 	float h;
+	float rise;  // what the ridden wave adds
 	vec2 slope;
 	float crest;  // where a wave is about to break
 	float foam;
@@ -25,8 +27,18 @@ vec2 on_water(vec2 p) { float c = cos(heading), s = sin(heading); return vec2(p.
 // The glider leaves a lane: under it the waves are low, to its left and right they stand as walls.
 float lane(vec2 q) { return 0.24 + 0.76 * smoothstep(1.4, 6.0, length(vec2(q.x, q.y * 0.30))); }
 
+// The wave the glider rides on. It is level under the deck, falls away ahead, and its lip stands
+// behind and reaches forward on both sides. Below zero it is the trough one has plunged into.
+float ridden(vec2 p, out float lip) {
+	float far = length(p), up = max(ride, 0.0), long = 5.0 + 1.7 * up;
+	float a = -p.y - 0.22 * (sqrt(p.x * p.x + 16.0) - 4.0) + 0.6 * sin(p.x * 0.31 + clock * 0.3) * smoothstep(3.0, 7.0, far);
+	float body = (1.0 - smoothstep(1.9, 1.9 + long, a)) * smoothstep(-8.0 - 1.2 * long, -6.5, a);
+	lip = bump((a + 5.0) / 2.2) * smoothstep(3.0, 5.5, far);
+	return (ride * body + up * 0.30 * lip) * (0.35 + 0.65 * exp(-p.x * p.x * 0.0005));
+}
+
 Sea sea_at(vec2 place, vec2 water) {
-	Sea s = Sea(0.0, vec2(0.0), 0.0, 0.0);
+	Sea s = Sea(0.0, 0.0, vec2(0.0), 0.0, 0.0);
 	vec2 q = to_sea(place);
 	float ease = lane(q);
 	for (int i = 0; i < 5; i++) {
@@ -36,6 +48,7 @@ Sea sea_at(vec2 place, vec2 water) {
 		s.h += a * sin(x);
 		s.slope += a * cos(x) * k;
 	}
+	ease *= 1.0 - 0.88 * smoothstep(3.0, 8.0, ride) * smoothstep(60.0, 12.0, length(place));  // nothing stands in the way of the view down
 	float bend = 0.9 * sin(q.x * 0.21 + 1.0) + 0.5 * sin(q.x * 0.47 + 4.0) + 0.020 * q.x * q.x / (1.0 + 0.03 * abs(q.x));
 	float bent = 0.9 * 0.21 * cos(q.x * 0.21 + 1.0) + 0.5 * 0.47 * cos(q.x * 0.47 + 4.0) + 0.040 * q.x / (1.0 + 0.03 * abs(q.x));
 	for (int i = 0; i < many; i++) {
@@ -58,6 +71,14 @@ Sea sea_at(vec2 place, vec2 water) {
 		s.foam += left * tall * (behind * 0.60 + p * 1.1);
 	}
 	s.h *= ease;
+	s.crest *= 1.0 - 0.8 * smoothstep(3.0, 8.0, ride) * smoothstep(60.0, 12.0, length(place));
+	s.foam *= 1.0 - 0.7 * smoothstep(3.0, 8.0, ride);
 	s.slope *= ease;
+	float lip, other;
+	s.rise = ridden(place, lip);
+	s.slope += (vec2(ridden(place + vec2(0.1, 0.0), other), ridden(place + vec2(0.0, 0.1), other)) - s.rise) * 10.0;
+	float tower = smoothstep(1.5, 7.0, ride);
+	s.crest += lip * tower * 0.85;
+	s.foam += (lip * 0.9 + 0.35 * bump((place.y + 6.0) / 6.0)) * tower;
 	return s;
 }

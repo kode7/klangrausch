@@ -4,6 +4,9 @@ render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_a
 #include "night.gdshaderinc"
 #include "water.gdshaderinc"
 const int SPLASHES = 5;
+const int FISH = 6;
+const float DROPS = 20.0;  // that fall from each dolphin
+#include "leap.gdshaderinc"
 uniform vec4 splashes[SPLASHES];  // age, how hard, a number of its own
 uniform float speed = 5.0;
 uniform float sea_level = -3.0;
@@ -28,6 +31,19 @@ void vertex() {
 		vec3 w = cross(normalize(t.xyz), normalize(m.xyz));
 		e = m + vec4(normalize(w + vec3(1e-4)) * VERTEX.y * mix(0.13, 0.05, VERTEX.x), 0.0);
 		shine = (0.5 + 0.7 * thrust) * (1.0 - 0.6 * hush);
+	} else if (n < 1.5 + DROPS * float(FISH)) {
+		// Drops that a leaping dolphin leaves behind.
+		int i = int(mod(n, float(FISH)));
+		vec4 l = leaps[i];
+		kind = 0.0;
+		float a = hash1(n + 0.7 + l.w * 31.0), b = hash1(n + 3.1), c = hash1(n + 7.9);
+		float born = a < 0.3 ? l.y * 0.03 : (a > 0.7 ? l.y * 0.97 : l.y * b), t = l.x - born;
+		vec3 p = leap(i, born) + ahead(i) * (l.x - born) * (-speed) + vec3(b - 0.5, 0.0, c - 0.5) * 2.4 * t + vec3(0.0, (0.8 + 2.6 * c) * t - 3.6 * t * t, 0.0);
+		vec4 m = MODELVIEW_MATRIX * vec4(p, 1.0);
+		m.xy += spot * (0.012 + 0.024 * c * c) * clamp(-m.z * 0.30, 1.0, 3.0);
+		shine = step(0.0, t) * smoothstep(1.1, 0.3, t) * step(fish[i].w - 0.1, p.y) * smoothstep(0.35, 0.9, -m.z) * step(0.001, l.y);
+		e = m;
+		if (shine <= 0.0) e = vec4(0.0, 0.0, 10.0, 1.0);
 	} else {
 		kind = 0.0;
 		int i = int(mod(n, float(SPLASHES)));

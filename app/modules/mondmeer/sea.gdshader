@@ -11,9 +11,10 @@ varying vec3 at;
 void vertex() {
 	place = VERTEX.xz;
 	Sea s = sea_at(place, on_water(place));
-	VERTEX.y += s.h;
+	VERTEX.y += s.h + s.rise;
 	// The tops lean over before they fall.
 	VERTEX.xz += to_world(vec2(0.0, -1.0)) * max(s.h, 0.0) * s.crest * 0.35;
+	VERTEX.z -= 0.14 * max(ride, 0.0) * smoothstep(0.3, 0.9, s.crest) * smoothstep(3.0, 5.5, length(place));
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -76,14 +77,20 @@ void fragment() {
 	float lace = smoothstep(thin, thin + 0.16, net * 0.62 + net2 * 0.38) * smoothstep(0.0, 0.25, foam) * (0.45 + 0.75 * edge);
 	// What lives in the water lights up where it is stirred.
 	float haze = exp(-far * 0.010);
-	float through = clamp(s.h * 1.0, 0.0, 1.0) * clamp(0.5 + 0.5 * dot(normalize(v.xz), moon.xz), 0.0, 1.0);
+	float through = clamp(s.h + s.crest * smoothstep(1.5, 7.0, ride), 0.0, 1.0) * clamp(0.5 + 0.5 * dot(normalize(v.xz), moon.xz), 0.0, 1.0);
 	c += glow * through * through * (0.10 + 0.55 * s.crest) * haze * (0.6 + 0.5 * a_groove);
 	c += mix(glow, vec3(1.0), 0.30) * s.crest * s.crest * 0.75 * haze;
 	c += mix(glow, vec3(0.9, 0.97, 1.0), 0.45) * lace * min(foam, 1.3) * 0.75;
 	c += spark * bump((s.crest - 0.55) * 5.0) * 0.38 * haze * (0.4 + 0.6 * a_calm + 0.5 * torn);
 	// After a drop lines of equal height run through the waves, as on a map of them.
-	float lines = abs(fract(s.h * 5.0) - 0.5) / max(fwidth(s.h * 5.0), 0.02);
-	c += spark * (1.0 - smoothstep(0.6, 1.8, lines)) * torn * smoothstep(0.08, 0.35, s.h) * 0.8 * haze;
+	float level = s.h * 5.0 + s.rise * 1.5, lines = abs(fract(level) - 0.5) / max(fwidth(level), 0.02);
+	c += spark * (1.0 - smoothstep(0.6, 1.8, lines)) * max(torn, 0.35 * smoothstep(3.0, 8.0, ride)) * smoothstep(0.08, 0.35, s.h + 0.25 * abs(s.rise)) * 0.8 * haze;
+	// The higher the ridden wave, the more of these lines run down its face: one sees how high one is.
+	float tall = smoothstep(1.2, 5.0, ride) * smoothstep(0.05, 0.40, abs(s.rise - ride));
+	float steps_down = s.rise * 1.25 + clock * 0.25, w = fwidth(steps_down), near_line = abs(fract(steps_down) - 0.5);
+	float drawn = (1.0 - smoothstep(0.02 + 0.5 * w, 0.02 + 1.8 * w, near_line)) * smoothstep(0.7, 0.2, w) + 0.10 * bump(near_line * 7.0);
+	c += mix(glow, spark, clamp(s.rise / 11.0, 0.0, 1.0)) * drawn * tall * smoothstep(0.15, 0.8, s.rise) * 1.1 * haze;
+	c += mix(night, glow, 0.35) * clamp(s.rise / 9.0, 0.0, 1.0) * tall * (0.10 + 0.22 * here) * haze;
 	// Tiny lights drift in the water all around, more of them where it was stirred.
 	vec2 cell = floor(q * 1.7), off = fract(q * 1.7) - 0.5;
 	float who = hash2(cell);
