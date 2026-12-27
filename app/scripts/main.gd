@@ -51,6 +51,7 @@ var _placed := false
 var gestures := Gestures.new()
 var _hand_log: HandLog
 var _glows := HandGlow.new()
+var _credit := Credit.new()  # in the headset
 var _pulse := Pulse.new()
 var _groove := Groove.new()
 var _standing := true  # 6 DOF: the visuals stay in the room
@@ -111,6 +112,11 @@ func _ready() -> void:
 	if OS.has_environment("KR_THROW"):
 		visuals.plopped.connect(func(hand: int) -> void: print("WURF verschmolzen, Hand ", hand))
 	visuals.plopped.connect(func(hand: int) -> void: hands[hand].trigger_haptic_pulse("haptic", 0.0, 0.7, 0.08, 0.0))
+	visuals.appeared.connect(func(info: Dictionary) -> void:
+		if desk:
+			desk.credit(Licence.lines(info))
+		else:
+			_credit.say(Licence.lines(info)))
 	add_child(radio)
 	add_child(audius)
 	add_child(last)
@@ -142,6 +148,7 @@ func _ready() -> void:
 	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
 	_dim(clampi(_cfg.get_value("grafik", "licht", 0), 0, LIGHT.size() - 1))
 	add_child(_glows)
+	add_child(_credit)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
 	menu.gestures = gestures
@@ -1035,6 +1042,7 @@ func _process(delta: float) -> void:
 	if xr:
 		_sense(delta)
 	_glows.follow(gestures, _held_things(), ui_open or _notice != null, _intro != null, camera.global_transform, delta)
+	_credit.follow(camera.global_transform, ui_open or _notice != null or _intro != null, delta)
 	if xr and camera.position.length() > 0.2 and not _placed:
 		_placed = true
 		_place_ui()

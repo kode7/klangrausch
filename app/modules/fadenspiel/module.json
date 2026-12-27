@@ -3,6 +3,7 @@
 	"name": "Fadenspiel",
 	"description": "Gerade Fäden knüpfen sich zu immer neuen Figuren, in leiser Musik vor Schwarz, in lauter vor einem tief leuchtenden Himmel. Deine Hand zieht sie heran, und sie schwingen nach.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,

@@ -53,12 +53,40 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 | --- | --- |
 | `id` | wie der Ordner: Kleinbuchstaben, Ziffern, Bindestrich, 2 bis 40 Zeichen |
 | `name`, `description`, `author` | was Menü und Katalog zeigen |
+| `license` | unter welcher Lizenz dein Modul steht, zum Beispiel `"MIT"` oder `"CC-BY-SA-4.0"`, siehe „Lizenz und Vorlagen“ |
+| `sources` | wessen Arbeit darin steckt, sonst `[]` |
 | `version` | drei Zahlen, zum Beispiel `1.0.0`. Jede Änderung an etwas Veröffentlichtem braucht eine höhere |
 | `published` | Datum als `2026-12-25` |
 | `expires` | letzter Tag, an dem es gilt, oder `null` für unbegrenzt |
 | `api`, `engine` | `3` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
 | `needs` | `["compute"]`, wenn es ohne Compute-Shader nicht geht, sonst `[]`. Auch mit Compute-Shadern leer, wenn `main.gd` über `rich` eine einfache Fassung mitbringt |
 | `mood` | `"ruhig"` oder `"treibend"`. Danach sucht die zufällige Reihenfolge aus, was zur Musik passt. Darf fehlen |
+
+### Lizenz und Vorlagen
+
+Steckt fremde Arbeit im Modul, steht sie in `sources`:
+
+```json
+"license": "CC-BY-NC-SA-3.0",
+"sources": [{
+	"title": "Name der Vorlage", "author": "Wer sie gemacht hat", "url": "https://…",
+	"license": "CC-BY-NC-SA-3.0", "use": "code"
+}]
+```
+
+- `"use": "code"`: Code übernommen, übersetzt oder Zeile für Zeile nachgebaut. Dann gelten die Bedingungen der Vorlage.
+- `"use": "idea"`: nur angesehen und alles selbst geschrieben. Dann wird sie genannt, ihre Lizenz bindet dich nicht.
+
+Erscheint das Visual, nennt die App unten im Bild ein paar Sekunden lang Vorlage, Urheber und Bedingungen. Bei eigenem Code unter MIT und Ähnlichem steht dort nichts. Im Katalog und auf der Webseite steht die Lizenz immer.
+
+**Was die Lizenz nicht erlaubt, kommt nicht hinein.** `tools/modules.sh` und `tools/modul.sh test` packen ein Modul nicht, wenn
+
+- `license` fehlt, unbekannt ist oder keine Weitergabe erlaubt,
+- eine Vorlage mit `"use": "code"` nicht verändert oder nicht weitergegeben werden darf (`CC-BY-ND`, `CC-BY-NC-ND`, `proprietary`),
+- eine Vorlage dieselbe Lizenz verlangt (`…-SA`, `GPL-3.0`) und dein Modul eine andere hat,
+- eine Vorlage Kommerzielles verbietet (`…-NC`) und dein Modul es erlaubt.
+
+Bei Shadertoy steht die Lizenz oben im Code. Steht dort keine, gilt nach den [Regeln von Shadertoy](https://www.shadertoy.com/terms) CC BY-NC-SA 3.0. Bekannte Lizenzen: `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `Unlicense`, `CC0-1.0`, `GPL-3.0`, `CC-BY`, `CC-BY-SA`, `CC-BY-NC` und `CC-BY-NC-SA`, bei CC mit Versionsnummer dahinter. Das ist eine Hilfe und keine Rechtsberatung.
 
 ## main.gd
 

@@ -10,6 +10,7 @@ const FIRST: Array[String] = [
 ]
 
 signal plopped(hand: int)  # something thrown has arrived
+signal appeared(info: Dictionary)  # the manifest of what is on its way in
 
 # The elastic band of a grip, see hold().
 const SHARE := 0.5  # of the way of the hand
@@ -272,6 +273,7 @@ func _begin(i: int) -> void:
 	_anew = false
 	index = i
 	_now = _build(i)
+	appeared.emit(modules.info(ids[i]))
 	_mix = 0.0
 	worst_ms = 0.0
 	_side(_now, 1.0)

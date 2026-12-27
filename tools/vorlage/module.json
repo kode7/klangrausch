@@ -3,11 +3,13 @@
 	"name": "NAME",
 	"description": "Ein Satz, was man sieht und was die Hände tun.",
 	"author": "AUTOR",
+	"license": "MIT",
 	"version": "1.0.0",
 	"published": "DATUM",
 	"expires": null,
 	"api": 3,
 	"engine": "4.8",
 	"mood": "ruhig",
-	"needs": []
+	"needs": [],
+	"sources": []
 }

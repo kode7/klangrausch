@@ -54,6 +54,7 @@ test)
   grep -nE "^class_name" "$M"/*.gd && fail "class_name geht nicht: Zwei Versionen eines Moduls hätten denselben Namen."
   grep -nE "res://modules/" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null && fail "Dateien des Moduls relativ laden (preload(\"sim.gd\"), folder()): Im Paket liegen sie woanders."
   grep -nE "exp\(-pow\(" "$M"/*.{gdshader,gdshaderinc,glsl} 2>/dev/null && fail "pow() mit negativer Zahl lässt auf AMD ganze Formen verschwinden: bump(x) nehmen."
+  grep -hoE "https?://(www\.)?shadertoy\.com/view/[A-Za-z0-9]+" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null | sort -u | while read -r u; do grep -q "$u" "$M/module.json" || echo "$u"; done | grep . && fail "Diese Vorlagen stehen im Code, aber nicht unter \"sources\" in module.json."
   light=1; grep -q '"compute"' "$M/module.json" && light=0
   # With a simpler version for those without compute shaders it needs nothing; "leicht" then shows whether that is true.
   ls "$M"/*.glsl > /dev/null 2>&1 && [ $light = 1 ] && ! grep -qE "^[^#]*\brich\b" "$M/main.gd" && fail "Compute-Shader brauchen \"needs\": [\"compute\"] in module.json, oder eine einfache Fassung für alle, bei denen rich nicht gilt."

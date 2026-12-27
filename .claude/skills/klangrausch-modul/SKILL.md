@@ -41,6 +41,6 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 - Trigger und Griff nur belegen, wenn die Idee es braucht: Damit fallen Handlicht, Drehen und der kurze Griffdruck an dieser Hand weg.
 - Ändere nichts außerhalb von `app/modules/<id>`. Fehlt etwas in `Visual` oder `common.gdshaderinc`, sag es, statt es dort einzubauen: Davon hängen alle Module ab.
 - Kein `class_name`, keine Pfade mit `res://modules/`, keine Zugriffe auf Dateien, Netz oder andere Programme.
-- Shader und Code selbst schreiben. Fremde Shader, etwa von Shadertoy, haben oft Lizenzen, die nicht zu MIT passen.
+- Shader und Code selbst schreiben. Diente etwas Fremdes als Anregung, steht es mit `"use": "idea"` in `sources`. Fremder Code nur, wenn der Nutzer das will und die Lizenz es erlaubt, siehe „Lizenz und Vorlagen“ in `docs/module.md`. Verbietet sie Änderung oder Weitergabe, wird er nicht benutzt.
 - Bei einem Modul, das schon veröffentlicht ist, erhöhe `version`.
 - Installieren auf dem Gaming-PC (`tools/modul.sh pc <id>`), Commit und Veröffentlichen nur, wenn danach gefragt wurde.

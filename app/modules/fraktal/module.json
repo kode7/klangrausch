@@ -3,6 +3,7 @@
 	"name": "Fraktal",
 	"description": "Eine zerklüftete Kugel schwebt vor dir, bis Spiegel aus allen Richtungen näher rücken. Mit dem Griff drehst du sie, zwei erhobene Hände drücken sie zusammen und ziehen sie auseinander.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,

@@ -99,7 +99,7 @@ static func sound(m: Dictionary) -> bool:
 			return false
 	return _is("^[a-z][a-z0-9-]{1,39}$", m.id) and _is("^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$", m.version) \
 		and _is("^\\d{4}-\\d\\d-\\d\\d$", m.published) and m.get("api") is float and m.get("needs") is Array \
-		and (m.get("expires") == null or (m.expires is String and _is("^\\d{4}-\\d\\d-\\d\\d$", m.expires)))
+		and (m.get("expires") == null or (m.expires is String and _is("^\\d{4}-\\d\\d-\\d\\d$", m.expires))) and Licence.sound(m)
 
 
 static func _is(pattern: String, text: String) -> bool:

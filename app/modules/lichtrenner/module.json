@@ -3,6 +3,7 @@
 	"name": "Lichtrenner",
 	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt. Halte den Griff und zeig zur Seite, um abzubiegen. Mit „Ruhige Fahrt“ geht es sonst immer geradeaus. Mit dem Trigger gehen die Lichter der Häuser an.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,

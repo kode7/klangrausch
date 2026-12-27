@@ -23,6 +23,11 @@ func _init() -> void:
 			printerr("MODUL %s: module.json, main.gd oder preview.png fehlt oder ist falsch" % id)
 			bad += 1
 			continue
+		var trouble: String = load("res://scripts/licence.gd").trouble(m)
+		if trouble != "":
+			printerr("MODUL %s: falsch, wird nicht gepackt: %s" % [id, trouble])
+			bad += 1
+			continue
 		var name := "%s-%s" % [m.id, m.version]
 		var pack := out.path_join(name + ".pck")
 		var p := PCKPacker.new()

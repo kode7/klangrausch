@@ -17,12 +17,20 @@ function show(m) {
 	$("description").textContent = m.description;
 	$("facts").replaceChildren();
 	for (const [what, value] of [
-		["Autor", m.author], ["Version", m.version], ["Veröffentlicht", day(m.published)],
+		["Autor", m.author], ["Lizenz", m.license ?? "nicht angegeben"], ["Version", m.version], ["Veröffentlicht", day(m.published)],
 		["Läuft ab", m.expires === null ? "nie" : (expired(m) ? "abgelaufen am " : "") + day(m.expires)],
 		["Läuft auf", pcOnly(m) ? "nur am PC" : "PC und Quest"], ["Größe", `${Math.max(1, Math.round(m.size / 1000))} KB`],
 	]) {
 		add($("facts"), "dt", what);
 		add($("facts"), "dd", value);
+	}
+	// Whose work it builds on. The address comes from a module, so only the web's own kind counts.
+	for (const s of m.sources ?? []) {
+		add($("facts"), "dt", s.use === "idea" ? "Idee nach" : "Baut auf");
+		const dd = add($("facts"), "dd"), a = add(dd, "a", `„${s.title}“ von ${s.author}`);
+		if (s.url.startsWith("https://")) a.href = s.url;
+		a.rel = "noopener noreferrer";
+		add(dd, "small", s.use === "idea" ? " eigener Code" : ` ${s.license}`);
 	}
 	for (const b of $("shelf").querySelectorAll("button")) b.setAttribute("aria-current", b.dataset.id === m.id);
 	$("stage").hidden = false;

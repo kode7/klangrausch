@@ -33,6 +33,7 @@ var _root := Control.new()
 var _back := ColorRect.new()  # the glass of the bar
 var _card := Card.new()
 var _hint := Card.new()
+var _credit := Card.new()
 var _can: Array = []  # the hints already followed
 var _hinted := 0.0
 var _shown := 1.0  # the bar: 0 gone, 1 there
@@ -73,11 +74,13 @@ func open(m: Menu, saved: Dictionary) -> void:
 	_back.material = ShaderMaterial.new()
 	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar = DeskBar.new(menu)
-	for c: Control in [_card, _hint, menu.leaf, _back, bar]:
+	for c: Control in [_card, _credit, _hint, menu.leaf, _back, bar]:
 		_root.add_child(c)
 	bar.travelled.connect(travelled.emit)
 	bar.full_pressed.connect(turn_full)
-	_hint.centred = true
+	_hint.side = 0.5
+	_credit.side = 1.0
+	_credit.plain = true
 	add_child(mouse)
 	visibility_changed.connect(func() -> void: mouse.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED)
 	mouse.clicked.connect(menu.fold_up)
@@ -196,6 +199,11 @@ func tell(what: String) -> void:
 	_card.say([what.replace("\n", ", ")], 5.0)
 
 
+## Whose work the visual builds on, see licence.gd: small, in the corner across from the title.
+func credit(lines: PackedStringArray) -> void:
+	_credit.say(Array(lines), Credit.STAYS if not lines.is_empty() else 0.0)
+
+
 ## When everything ends.
 func leave(seconds: float) -> void:
 	create_tween().tween_property(_root, "modulate:a", 0.0, seconds)
@@ -224,6 +232,7 @@ func _tell(room: Vector2, floor_y: float, delta: float) -> void:
 		_hinted += delta
 		_hint.say(["      ".join(left.map(func(what: String) -> String: return HINTS[what]))], 0.1)
 	_hint.position = Vector2(room.x * 0.5, floor_y - 34.0)
+	_credit.position = Vector2(room.x - 48.0, floor_y - 40.0 - 40.0 * _hint.modulate.a)
 
 
 func _did(what: String) -> void:
@@ -234,7 +243,8 @@ func _did(what: String) -> void:
 ## Words over the visual, the lowest at its position. They come and go softly.
 class Card:
 	extends Control
-	var centred := false
+	var side := 0.0  # 0 begins at its position, 0.5 has it in the middle, 1 ends there
+	var plain := false  # no line is a title
 	var _lines: Array = []
 	var _left := 0.0
 
@@ -261,15 +271,15 @@ class Card:
 		var look := Look.now
 		var y := 0.0
 		for i in range(_lines.size() - 1, -1, -1):
-			var first := i == 0 and _lines.size() > 1
-			var points := 44 if first else 26
+			var first := i == 0 and _lines.size() > 1 and not plain
+			var points := 44 if first else 20 if plain else 26
 			var font := look.title if first else look.text
-			var at := Vector2(-look.wide(_lines[i], points, font) * 0.5 if centred else 0.0, y)
+			var at := Vector2(-look.wide(_lines[i], points, font) * side, y)
 			draw_string_outline(font, at, _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, points, 14, Color("0a0618", 0.8))
 			if first:
 				look.shine(self, at, _lines[i], points, look.lit, font)
 			else:
-				look.write(self, at, _lines[i], points, look.lit2 if i == 2 else look.ink, font)
+				look.write(self, at, _lines[i], points, look.lit2 if i == 2 else look.dim if plain and i > 0 else look.ink, font)
 			y -= points * 1.35
 
 

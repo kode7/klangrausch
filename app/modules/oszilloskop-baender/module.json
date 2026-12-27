@@ -3,6 +3,7 @@
 	"name": "Oszilloskop-Bänder",
 	"description": "Leuchtende Bänder tragen die Wellenform durch einen Raum aus Sechs- und Fünfecken. Hände zupfen sie, dann schwingen sie nach.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,

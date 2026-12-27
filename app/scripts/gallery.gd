@@ -138,7 +138,8 @@ func _draw() -> void:
 	while points > 17 and tall.call(points, -1) > tall.call(points, 3):
 		points -= 1
 	draw_multiline_string(font, Vector2(TEXT, 78), m.description, HORIZONTAL_ALIGNMENT_LEFT, AREA.x - TEXT, points, 3, look.ink)
-	var facts := "%s   ·   Version %s   ·   %s" % [m.author, m.version, _day(m.published)]
+	var facts := "%s   ·   Version %s   ·   %s" % [Licence.by(m), m.version, _day(m.published)]
+	facts += "   ·   " + Licence.name_of(m.get("license", ""))
 	if m.expires != null:
 		facts += "   ·   %s %s" % ["abgelaufen am" if Modules.expired(m) else "läuft ab am", _day(m.expires)]
 	look.write(self, Vector2(TEXT, 170), facts, 22, look.dim, look.text, AREA.x - TEXT)

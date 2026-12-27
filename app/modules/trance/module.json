@@ -3,6 +3,7 @@
 	"name": "Trance",
 	"description": "Gewebte Muster in ruhigem Atem, ohne harte Wechsel. Wohin eine Hand zeigt, öffnet sich ein zweites Auge.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.1.0",
 	"published": "2026-12-27",
 	"expires": null,

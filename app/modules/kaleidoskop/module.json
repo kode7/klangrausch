@@ -3,6 +3,7 @@
 	"name": "Kaleidoskop",
 	"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, deine Hände verdrehen die Spiegel gegeneinander, und mit den Griffen drehst du das Ganze.",
 	"author": "kode7",
+	"license": "MIT",
 	"version": "1.2.0",
 	"published": "2026-12-27",
 	"expires": null,
