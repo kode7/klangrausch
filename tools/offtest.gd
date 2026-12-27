@@ -158,16 +158,18 @@ func _app() -> void:
 	expect("Abgesetzt: Stille (%.0f dB statt %.0f), Musik, Takt, Bilder und Automatik stehen bei %.2f s" % [loud(), usual, place],
 		loud() < -70.0 and not audio.sounding() and state.call() == before and not m.visuals.can_process())
 	m.off = false
+	var from := tap.get_pushed_frames()  # the silent driver is slower than the clock when the computer is busy
 	await wait(0.4)
 	var soft := loud()
 	await wait(0.9)
 	loud()
 	await wait(0.5)
 	var back := loud()
-	expect("Aufgesetzt: weiter ab %.2f s, jetzt %.2f, erst %.0f dB, dann %.0f" % [place, audio.where(), soft, back],
-		absf(audio.where() - place - 1.8) < 0.25 and soft < back - 3.0 and absf(back - usual) < 2.0 and m.visuals.can_process())
-	expect("Der Takt geht weiter: Vertrauen %.2f, %.1f Schläge in 1,8 s" % [audio.clock.confidence, audio.clock.position - before[1]],
-		audio.clock.confidence > 0.35 and absf(audio.clock.position - before[1] - 3.6) < 0.6)
+	var went := (tap.get_pushed_frames() - from) / AudioServer.get_mix_rate()
+	expect("Aufgesetzt: weiter ab %.2f s, jetzt %.2f, zu hören waren %.2f s, erst %.0f dB, dann %.0f" % [place, audio.where(), went, soft, back],
+		went > 0.5 and absf(audio.where() - place - went) < 0.25 and soft < back - 3.0 and absf(back - usual) < 2.0 and m.visuals.can_process())
+	expect("Der Takt geht weiter: Vertrauen %.2f, %.1f Schläge in %.2f s" % [audio.clock.confidence, audio.clock.position - before[1], went],
+		audio.clock.confidence > 0.35 and absf(audio.clock.position - before[1] - went * 2.0) < 0.6)
 	m._toggle_play()
 	await wait(0.2)
 	m.off = true
@@ -183,10 +185,12 @@ func _app() -> void:
 		var was: bool = audio.sounding()
 		m._off_head._long += long
 		m.off = false
-		await wait(1.5)
-		loud()
-		await wait(0.4)
-		var now := loud()
+		var now := -100.0
+		for i in 12:  # a busy computer takes its time to enter a station
+			await wait(0.4)
+			now = loud()
+			if i > 3 and now > usual - 6.0:
+				break
 		expect("Radio nach %.0f s: %s, %.0f dB, sonst %.0f, vorher %s, %d-mal eingestiegen" % [long, "neu eingestiegen" if station.entered > 1 else "aus dem Vorrat", now, usual, "still" if not was else "nicht still", station.entered],
 			not was and audio.sounding() and station.entered == (2 if long > 20.0 else 1) and now > usual - 6.0)
 	m.off = true

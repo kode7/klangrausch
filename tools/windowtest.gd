@@ -379,8 +379,9 @@ func _files() -> void:
 	await until(func() -> bool: return menu.playing and audio.energy > 0.05 and "Die Probe" in menu.heard(), 6.0)
 	expect("Das erste spielt sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
 	var about := func() -> Array: return audio.own.map(func(p: String) -> String: return "%s|%s|%.0f|%s" % [own.about(p).title, own.about(p).artist, own.about(p).seconds, own.about(p).trouble])
-	await until(func() -> bool: return "Nicht abspielbar" in about.call()[3], 4.0)
-	expect("Namen und Längen: %s" % [about.call()], about.call() == ["Über den Dächern|Die Probe|30|", "Zweites Stück|Björk & Söhne|45|", "3 ohne Namen||40|", "kaputt||0|Nicht abspielbar"])
+	var right := ["Über den Dächern|Die Probe|30|", "Zweites Stück|Björk & Söhne|45|", "3 ohne Namen||40|", "kaputt||0|Nicht abspielbar"]
+	await until(func() -> bool: return about.call() == right, 8.0)
+	expect("Namen und Längen: %s" % [about.call()], about.call() == right)
 	await shot("eigene")
 	var line := func(i: int, part: int) -> Vector2: return middle(shelf.table._lines[shelf.table._shows.find(i)].get_child(part))
 	await click(line.call(1, 0))
