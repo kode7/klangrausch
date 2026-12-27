@@ -3,6 +3,7 @@
 // each, meet walls of light and cycles on the way, and bounce off glass, ground and lacquer.
 #include "arena.gdshaderinc"
 uniform bool rays = false;
+uniform bool hilly = false;  // there are hills in reach
 uniform int bounces = 2;
 uniform mat4 inward;  // from the world to the city
 uniform vec3 goals[2];  // crossings where a hand has chosen the way: place, light
@@ -35,8 +36,55 @@ vec2 chosen(vec2 w) {
 	return sum;
 }
 
-vec3 heaven(vec3 d) { return haze_at(d, NOON) + (d.y > -0.02 ? sunlight_at(d, NOON, 0.012) : vec3(0.0)); }
-
+vec3 heaven(vec3 d) {
+	vec3 air = haze_at(d, NOON);
+	float i = atan(d.x, -d.z) / TAU * PEAKS, y = d.y / max(length(d.xz), 0.001) * 228.0;
+	float top = mix(ridge(floor(i), 5.0), ridge(floor(i) + 1.0, 5.0), fract(i));
+	if (y > -0.5 && y < top) return range_face(smoothstep(1.2, 0.4, top - y), 0.5, y / 30.0, air);
+	vec4 light = d.y > -0.02 ? sunlight_at(d, NOON, 0.012) : vec4(0.0);
+	return air * (1.0 - light.a) + light.rgb;
+}
+// The hills: from one cell of the net to the next, and in each through its two triangles. Between two of
+// their edges ray and ground are both straight, so nothing is missed.
+bool hills(vec3 o, vec3 d, inout float t, out vec3 n) {
+	vec2 e = vec2(abs(d.x) < 1e-5 ? 1e-5 : d.x, abs(d.z) < 1e-5 ? 1e-5 : d.z), way = sign(e), each = CELL / abs(e);
+	vec2 c = floor(o.xz / CELL), next = ((c + max(way, 0.0)) * CELL - o.xz) / e;
+	float s = 0.0, until = min(t, 110.0);
+	for (int i = 0; i < 44; i++) {
+		float last = min(next.x, next.y), low = o.y + d.y * (d.y > 0.0 ? s : last);
+		if (s > until || low > 42.0) return false;
+		vec2 lot = floor(c / 8.0), m = c - lot * 8.0;
+		lot += 4.0;
+		if (all(greaterThan(m, vec2(0.5))) && all(lessThan(m, vec2(6.5))) && all(greaterThan(lot, vec2(-0.5))) && all(lessThan(lot, vec2(8.5)))
+				&& low < 1.9 * texelFetch(land, ivec2(lot), 0).r) {
+			float a = risen(c), b = risen(c + vec2(1, 0)), g = risen(c + vec2(0, 1)), h = risen(c + vec2(1, 1));
+			bool even = mod(c.x + c.y, 2.0) < 0.5;
+			vec2 from = (o.xz + e * s) / CELL - c, go = e / CELL;
+			float side = even ? from.x - from.y : from.x + from.y - 1.0, turn = even ? go.x - go.y : go.x + go.y;
+			float mid = abs(turn) < 1e-6 ? s : clamp(s - side / turn, s, last);  // where it changes over
+			for (int k = 0; k < 2; k++) {
+				float s0 = k == 0 ? s : mid, s1 = k == 0 ? mid : last;
+				if (s1 - s0 < 1e-4) continue;
+				vec2 f = from + go * (0.5 * (s0 + s1) - s);
+				vec3 r;  // height at the corner of the cell, and how it rises
+				if (even) r = f.x > f.y ? vec3(a, b - a, h - b) : vec3(a, h - g, g - a);
+				else r = f.x + f.y < 1.0 ? vec3(a, b - a, g - a) : vec3(b + g - h, h - g, h - b);
+				float g0 = o.y + d.y * s0 - r.x - dot(r.yz, from + go * (s0 - s)), g1 = o.y + d.y * s1 - r.x - dot(r.yz, from + go * (s1 - s));
+				if (g1 < 0.0 && g0 > -0.01) {
+					s = mix(s0, s1, clamp(g0 / (g0 - g1), 0.0, 1.0));
+					if (s > until) return false;
+					t = s;
+					n = normalize(vec3(-r.y / CELL, 1.0, -r.z / CELL));
+					return true;
+				}
+			}
+		}
+		s = last;
+		if (next.x < next.y) { next.x += each.x; c.x += way.x; }
+		else { next.y += each.y; c.y += way.y; }
+	}
+	return false;
+}
 bool glass(vec3 o, vec3 d, inout float t, out vec3 n, out vec4 lot, out vec2 mid) {
 	vec2 e = vec2(abs(d.x) < 1e-5 ? 1e-5 : d.x, abs(d.z) < 1e-5 ? 1e-5 : d.z);
 	float up = abs(d.y) < 1e-5 ? 1e-5 : d.y;
@@ -144,12 +192,14 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 		vec2 mid;
 		bool hit = ground, tower = glass(o, d, t, m, lot, mid);
 		if (tower) { n = m; hit = true; ground = false; }
+		bool hill = hilly && b == 0 && hills(o, d, t, m);
+		if (hill) { n = m; hit = true; ground = false; tower = false; }
 		for (int k = own_shell && b == 0 ? 7 : 0; k < 7; k++) {
 			if (!cycle(o, d, cycles[k], t, m, glow)) continue;
 			n = m;
 			own = paints[k] * (1.25 * glow + 0.03) + 0.12 * glow;
 			back = 0.35;
-			hit = true; ground = false; tower = false;
+			hit = true; ground = false; tower = false; hill = false;
 		}
 		vec3 p = o + d * t;
 		float cosine = clamp(-dot(d, n), 0.0, 1.0), px = (gone_by + t) * 0.0011 / max(cosine, 0.12) + 0.004;
@@ -159,6 +209,8 @@ vec3 trace(vec3 o, vec3 d, bool own_shell) {
 			vec2 face = top > 0.5 ? q : vec2(abs(n.x) > 0.5 ? q.y : q.x, p.y - lot.x * 0.5);
 			own = facade(face, vec2(lot.y, top > 0.5 ? lot.y : lot.x) * 0.5, p.y, top, lot.xzwx, px, chosen(p.xz).y + front(length(p.xz - rider)) + merry(length(p.xz - rider))) + haze_at(vec3(d.x, 0.1, d.z), NOON) * 0.05;
 			back = 0.10 + 0.80 * pow(max(1.0 - cosine, 0.0), 3.0);
+		} else if (hill) {
+			own = slope(p.xz, p.y, n, NOON, px, chosen(p.xz).y + front(length(p.xz - rider)) + merry(length(p.xz - rider)));
 		} else if (ground) {
 			own = street_lines(p.xz, vec2(px), rider, ring) + MINE * chosen(p.xz).x * 0.7;
 			back = 0.16 + 0.70 * pow(max(1.0 - cosine, 0.0), 4.0);

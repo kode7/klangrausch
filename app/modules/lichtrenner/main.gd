@@ -7,6 +7,7 @@ extends Visual
 ## drop sends a ring of light through the streets, where the houses rise, and lifts the sun.
 ## With a gentle ride nobody is turned who has not asked for it: it goes straight on towards the sun.
 ## Whoever goes along with the beat lays warm light over the city, wave after wave.
+## Now and then the houses end, and the streets run on through hills made of triangles.
 
 const BLOCK := 36.0
 const STREET := 5.0  # half width
@@ -16,6 +17,8 @@ const RADIUS := BEND * (1.0 - EASE) / (PI * 0.5)  # in the middle, where it is t
 const SHARP := 0.1  # size of the turns of those who go their own ways
 const FLOOR := -1.6
 const VIEW := 4  # blocks in each direction
+const NET := 8  # corners of the hills along a block
+const PEAKS := 120  # of the range on the horizon
 const RIVALS := 3  # they ride the same route, a little ahead
 const STRAYS := 3  # these go their own ways
 const LEAD := 27.0  # metres to the first of the rivals, at most
@@ -62,6 +65,7 @@ class Choice:
 
 
 static var _parts: Array[ArrayMesh] = []
+static var _nets: Array[ArrayMesh] = []  # the hills, the range
 static var _road := _lay_road()  # points of a bend: metres ahead and to the side
 
 var _world: Node3D
@@ -75,6 +79,10 @@ var _time := 0.0
 var _choices: Array[Choice] = [Choice.new(), Choice.new()]  # the newest first; the other one fades
 var _traced: Array[ShaderMaterial] = []  # materials that trace rays
 var _lots: ImageTexture
+var _land: ImageTexture  # how high the hills of each block are
+var _hills: Array[MeshInstance3D] = []  # and their mirror image
+var _range: Array[MeshInstance3D] = []
+var _wild := false  # there are hills in reach
 var _kick := Vector2.ZERO  # beats: even ones, odd ones
 var _dance := Vector2.ZERO  # the same with a soft start
 var _beats := 0
@@ -112,7 +120,18 @@ func build() -> void:
 	var shell: ShaderMaterial = material("arena_cycle")
 	var light: ShaderMaterial = material("arena_cycle")
 	light.set_shader_parameter("burning", 1.0)
-	_traced = [mats[1], mats[2], shell]
+	var hills: ShaderMaterial = material("arena_hills")
+	var far: ShaderMaterial = material("arena_range")
+	if _nets.is_empty():
+		_nets = [_net(Rect2i(Vector2i.ONE * -VIEW * NET, Vector2i.ONE * (VIEW * 2 + 1) * NET), true), _net(Rect2i(0, 0, PEAKS, 5), false)]
+	for flip: float in [1.0, -1.0]:
+		_hills.append(_add(_nets[0], hills, 0))
+		_range.append(_add(_nets[1], far, 0))
+		_range[-1].reparent(self, false)
+		for mi: MeshInstance3D in [_hills[-1], _range[-1]]:
+			mi.position.y = FLOOR
+			mi.scale.y = flip
+	_traced = [mats[1], mats[2], shell, hills]
 	_me.legs = [Vector3i(0, 0, 0)]
 	_plan(_me, 6)
 	for i in RIVALS + STRAYS:
@@ -162,6 +181,33 @@ static func _sphere(radius: float) -> SphereMesh:
 	s.radius = radius
 	s.height = radius * 2.0
 	return s
+
+
+## A net of triangles whose corners a shader moves. `streets`: leave out what stays flat. UV is a
+## place inside the triangle.
+static func _net(area: Rect2i, streets: bool) -> ArrayMesh:
+	var at := PackedVector3Array()
+	var inside := PackedVector2Array()
+	for x in range(area.position.x, area.end.x):
+		for z in range(area.position.y, area.end.y):
+			var c: Array[Vector2] = [Vector2(x, z), Vector2(x + 1, z), Vector2(x + 1, z + 1), Vector2(x, z + 1)]
+			for t: Array in [[0, 1, 2], [0, 2, 3]] if posmod(x + z, 2) == 0 else [[0, 1, 3], [1, 2, 3]]:
+				var flat := true
+				for i: int in t:
+					var m := c[i].posmod(NET)
+					flat = flat and (minf(m.x, NET - m.x) < 1.5 or minf(m.y, NET - m.y) < 1.5)
+				if flat and streets:
+					continue
+				for i: int in t:
+					at.append(Vector3(c[i].x, 0, c[i].y))
+					inside.append((c[t[0]] + c[t[1]] + c[t[2]]) / 3.0)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = at
+	arr[Mesh.ARRAY_TEX_UV] = inside
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 static func _sheet() -> ArrayMesh:
@@ -565,6 +611,10 @@ func _process(delta: float) -> void:
 	_kick *= exp(-dt * 4.5)
 	_dance = _dance.lerp(_kick, 1.0 - exp(-dt * 26.0))
 	var sun := _world.basis * Vector3(0, 0, -1)
+	for i in 2:
+		_range[i].basis = _world.basis * Basis.from_scale(Vector3(1, 1 - 2 * i, 1))
+		_hills[i].visible = _wild and (i == 0 or not rays)
+	_range[1].visible = not rays
 	# The edge of the view closes a little before the turning begins.
 	var tight := maxf(absf(pose.bend), absf(_pose(_me.legs, _me.before, _me.along + pace * 0.6).bend)) if gentle else 0.0
 	_narrow = lerpf(_narrow, tight, 1.0 - exp(-dt / 0.3))
@@ -574,6 +624,8 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("dance", _dance)
 		m.set_shader_parameter("narrow", _narrow)
 		m.set_shader_parameter("joy", _joy)
+		m.set_shader_parameter("rider", pose.at)
+		m.set_shader_parameter("dusk", 0.5 - 0.5 * cos(_time * 0.035))
 	_draw_walls()
 	var goals := PackedVector3Array()
 	var turns := PackedVector4Array()
@@ -583,8 +635,8 @@ func _process(delta: float) -> void:
 		turns.append(Vector4(WAYS[c.into].x, WAYS[c.into].y, WAYS[c.out].x, WAYS[c.out].y))
 	var inward := (_world.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, FLOOR, 0))).affine_inverse()
 	for m in _traced:
-		m.set_shader_parameter("rider", pose.at)
 		m.set_shader_parameter("rays", rays)
+		m.set_shader_parameter("hilly", _wild)
 		m.set_shader_parameter("inward", inward)
 		m.set_shader_parameter("goals", goals)
 		m.set_shader_parameter("turns", turns)
@@ -615,12 +667,30 @@ func _next_street() -> void:
 	_aimed = INF  # it may have come out sooner or later than reckoned
 
 
+## Where the houses end, in stretches of half a minute or so: 0 in the city, 1 far out.
+func _country(x: int, z: int) -> float:
+	var p := Vector2(_origin.x + x, _origin.y + z) / 9.0
+	var c := Vector2i(p.floor())
+	var f := p - p.floor()
+	f = f * f * (Vector2.ONE * 3.0 - f * 2.0)
+	var at := func(dx: int, dz: int) -> float: return (hash(Vector3i(c.x + dx, c.y + dz, 77)) & 1023) / 1023.0
+	return lerpf(lerpf(at.call(0, 0), at.call(1, 0), f.x), lerpf(at.call(0, 1), at.call(1, 1), f.x), f.y)
+
+
 func _place_city() -> void:
 	var n := 0
+	var land := Image.create_empty(VIEW * 2 + 1, VIEW * 2 + 1, false, Image.FORMAT_RF)
+	_wild = false
 	var lot := BLOCK - STREET * 2.0
 	var plan := Image.create_empty((VIEW * 2 + 1) * 2, (VIEW * 2 + 1) * 2, false, Image.FORMAT_RGBAF)
 	for x in range(-VIEW, VIEW + 1):
 		for z in range(-VIEW, VIEW + 1):
+			var out := _country(x, z)
+			if out > 0.5:
+				var some := (hash(Vector2i(_origin.x + x, _origin.y + z)) & 255) / 255.0
+				land.set_pixel(x + VIEW, z + VIEW, Color(lerpf(8.0, 25.0, smoothstep(0.5, 0.8, out)) * (0.65 + 0.5 * some), 0, 0))
+				_wild = true
+				continue
 			for q in 4:
 				var id := hash(Vector3i(_origin.x + x, _origin.y + z, q))
 				var a := (id & 1023) / 1023.0
@@ -639,8 +709,13 @@ func _place_city() -> void:
 	_city.visible_instance_count = n
 	if _lots:
 		_lots.update(plan)
+		_land.update(land)
 	else:
 		_lots = ImageTexture.create_from_image(plan)
+		_land = ImageTexture.create_from_image(land)
+	for m in mats:
+		m.set_shader_parameter("land", _land)
+		m.set_shader_parameter("origin", Vector2(posmod(_origin.x, 32), posmod(_origin.y, 32)))
 
 
 ## Hands the scene to the rays: walls (corners simplified), cycles, and where the city lies.

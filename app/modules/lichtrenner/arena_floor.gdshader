@@ -17,7 +17,9 @@ void fragment() {
 	vec3 lines = street_lines(w, px, rider, ring) * (1.0 + 2.0 * hand_wave(at)) + MINE * chosen(w).x * 0.7, c = lines;
 	vec3 eye = normalize(at - ((INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre));
 	float graze = pow(max(1.0 - abs(eye.y), 0.0), 5.0);
-	c += sunlight(vec3(eye.x, -eye.y, eye.z)) * (0.05 + 0.40 * graze);
+	// The ground is not quite even: it draws the sun out into streaks.
+	float uneven = (noise2(w * vec2(0.22, 1.1) + a_phase * 0.05) - 0.5) / (1.0 + 1.5 * px.y) + (noise2(w * vec2(0.6, 3.4) + 7.0) - 0.5) / (1.0 + 5.0 * px.y);
+	c += sunlight(normalize(vec3(eye.x, abs(-eye.y + 0.10 * uneven), eye.z))).rgb * (0.05 + 0.45 * graze);
 	if (rays) {
 		// Wet, polished ground: slight swells bend the mirror image.
 		float swell = 0.006 / (1.0 + away * 0.12);

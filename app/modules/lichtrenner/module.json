@@ -1,14 +1,23 @@
 {
 	"id": "lichtrenner",
 	"name": "Lichtrenner",
-	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt. Halte den Griff und zeig zur Seite, um abzubiegen. Mit „Ruhige Fahrt“ geht es sonst immer geradeaus. Mit dem Trigger gehen die Lichter der Häuser an.",
+	"description": "Fahrt auf dem Lichtrad durch eine Neonstadt und durch Berge aus lauter Dreiecken, der Abendsonne entgegen. Die Bergkette am Horizont hebt sich mit den Tönen. Halte den Griff und zeig zur Seite, um abzubiegen. Mit „Ruhige Fahrt“ geht es sonst immer geradeaus. Mit dem Trigger gehen Lichter an.",
 	"author": "kode7",
 	"license": "MIT",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"published": "2026-12-27",
 	"expires": null,
 	"api": 3,
 	"engine": "4.8",
 	"mood": "treibend",
-	"needs": []
+	"needs": [],
+	"sources": [
+		{
+			"title": "another synthwave sunset thing",
+			"author": "stduhpf",
+			"url": "https://www.shadertoy.com/view/tsScRK",
+			"license": "CC-BY-NC-SA-4.0",
+			"use": "idea"
+		}
+	]
 }
