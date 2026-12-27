@@ -33,6 +33,7 @@ printf '#EXTM3U\r\n#EXTINF:30,Gr\xfcn\r\n..\\Sammlung\\Gr\xfcn & Co.mp3\r\n\r\nC
 printf '\xef\xbb\xbf#EXTM3U\n../Ordner/2.flac\n../Sammlung/Gr%%C3%%BCn%%20%%26%%20Co.mp3\nfile://%s/set.mp3\n../Ordner/2.flac\n../Sammlung/1/alt.wma\n' "$MUSIC" > "$MUSIC/Listen/neu.m3u8"
 wait $(jobs -p | grep -v $SERVER)
 ONLY="$*" KR_SONG="http://127.0.0.1:$PORT/klangrausch_demo.mp3" KR_UI=1 KR_INTRO=1 KR_AUDIUS="$PWD/tools/audius_probe.json" SHOT_DIR="$PWD/shots" \
-	timeout 240 $G --path app --xr-mode off --rendering-method "${RM:-forward_plus}" --audio-driver Dummy --resolution 1280x800 --script "$PWD/tools/windowtest.gd" 2>&1 | grep -E "FENSTERTEST|SCRIPT|at: "
+	timeout 240 $G --path app --xr-mode off --rendering-method "${RM:-forward_plus}" --audio-driver Dummy --resolution 1280x800 --script "$PWD/tools/windowtest.gd" 2>&1 | grep -E "FENSTERTEST|SCRIPT|at: " | tee "$MUSIC/said"
 END=${PIPESTATUS[0]}
 [ "$END" -lt 124 ] || echo "FENSTERTEST FEHLER: abgebrochen mit Status $END"
+! grep -q "SCRIPT ERROR" "$MUSIC/said" || { echo "FENSTERTEST FEHLER: ein Schritt ist mittendrin abgebrochen"; exit 1; }

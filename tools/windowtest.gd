@@ -363,11 +363,14 @@ func _catalogue() -> void:
 		if c.get_script() == load("res://scripts/gallery.gd"):
 			gallery = c
 	var n: int = gallery._all.find_custom(func(m: Dictionary) -> bool: return m.id == "tunnel")
-	await click(middle(gallery._cards[n]))
+	for page in n / gallery.PAGE - gallery._page:
+		await click(middle(gallery._pages[1]))
+		await wait(0.3)
+	await click(middle(gallery._cards[n % gallery.PAGE]))
 	await wait(0.5)
 	var visuals: Node3D = app.visuals
 	expect("Klick im Katalog zeigt das Modul sofort, das Blatt bleibt", visuals.ids[visuals.shown()] == "tunnel" and app.menu.section == 1)
-	await until(func() -> bool: return visuals._old == null, 6.0)
+	await until(func() -> bool: return visuals._next < 0 and visuals._old == null, 12.0)
 	await shot("katalog")
 	await key(KEY_ESCAPE)
 	await wait(0.6)

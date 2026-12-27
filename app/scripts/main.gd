@@ -171,6 +171,12 @@ func _ready() -> void:
 		_sit_down()
 	Audio.track_changed.connect(func(t: String) -> void: _track_title = t)
 
+	# In the headset a long frame is worse than a wait.
+	visuals.all_first = xr != null or OS.has_environment("KR_ALL_FIRST")
+	_show_progress()
+	visuals.delayed.connect(func(what: String) -> void:
+		if desk:
+			desk.tell("%s wird noch vorbereitet. So lange dauert das nur beim ersten Start" % what))
 	if xr:
 		get_viewport().use_xr = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -222,6 +228,8 @@ func _ready() -> void:
 	elif not brought.is_empty():
 		if xr:
 			_put_menu_away()
+			while not visuals.begun():
+				await get_tree().process_frame
 			_go_on(brought)
 			_offer_menu()
 		else:
@@ -230,6 +238,8 @@ func _ready() -> void:
 	elif opening:
 		_open(warned)
 	elif shots.is_empty():
+		while not visuals.begun() and not (desk and desk.away):  # until then it would stutter
+			await get_tree().process_frame
 		_first_music()
 		if desk and OS.get_name() == "Windows" and not "--fenster" in OS.get_cmdline_args():
 			desk.tell(NO_HEADSET)
@@ -496,9 +506,10 @@ func _open(there := false) -> void:
 	_intro.visible = false
 	_intro.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(_intro)
+	visuals.resting = desk != null  # the others come after it
 	var patience := Time.get_ticks_msec() + 20000
 	var since := Time.get_ticks_msec() - (4000 if there else 0)
-	while not visuals.warmed_up() or (xr and Time.get_ticks_msec() - since < 4000):
+	while not (visuals.warmed_up() if xr else visuals.is_ready(0)) or (xr and Time.get_ticks_msec() - since < 4000):
 		if xr and not (_placed and _watched()) and (Time.get_ticks_msec() < patience or _taken_off()):
 			since = Time.get_ticks_msec()
 		await get_tree().process_frame
@@ -508,6 +519,7 @@ func _open(there := false) -> void:
 		_log_event("Intro zu Ende")
 		_intro.queue_free()
 		_intro = null
+		visuals.resting = false
 		_auto_clock = 0.0
 		if desk:
 			desk.visible = true
@@ -519,6 +531,30 @@ func _open(there := false) -> void:
 	_intro.process_mode = Node.PROCESS_MODE_INHERIT
 	_intro.begin(true)
 	_first_music()
+
+
+## While it is dark because the visuals get ready, see Visuals._get_ready(). Otherwise one would think
+## that it hangs. This takes long only at the first start of a new version, or with another graphics card.
+func _show_progress() -> void:
+	var here := "%s %d" % [RenderingServer.get_video_adapter_name(), FileAccess.get_modified_time(OS.get_executable_path())]
+	var patience := 5000 if _cfg.get_value("grafik", "bereit", "") == here else 0
+	var text := Label3D.new()
+	text.font = Look.now.text
+	text.font_size = 48
+	text.outline_size = 0
+	text.pixel_size = 0.0016
+	text.position = Vector3(0, -0.1, -2.0)
+	text.modulate = Color(1, 1, 1, 0.8)
+	text.no_depth_test = true
+	camera.add_child(text)
+	while not (visuals.warmed_up() if visuals.all_first else visuals.ready_count() > 0):
+		if Time.get_ticks_msec() >= patience:
+			text.text = "Die Grafik wird vorbereitet%s\nSo lange dauert das nur beim ersten Start" % (", %d von %d" % [visuals.ready_count(), visuals.count()] if visuals.all_first else "")
+		await get_tree().process_frame
+	text.queue_free()
+	while not visuals.warmed_up():
+		await get_tree().process_frame
+	_keep("grafik", "bereit", here)
 
 
 func _put_menu_away() -> void:

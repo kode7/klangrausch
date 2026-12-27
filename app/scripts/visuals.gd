@@ -10,6 +10,7 @@ const FIRST: Array[String] = [
 ]
 
 signal plopped(hand: int)  # something thrown has arrived
+signal delayed(what: String)  # is wanted, but not ready yet
 signal appeared(info: Dictionary)  # the manifest of what is on its way in
 
 # The elastic band of a grip, see hold().
@@ -27,13 +28,17 @@ var index := -1  # the one that is shown or on its way in
 var grips: Array[bool] = [false, false]
 var worst_ms := 0.0  # longest frame of the last blend
 var _next := -1
+var _late := -1  # one that is wanted, but not ready yet
 var _anew := false  # the one that is shown gives way to its own new version
 var _mix := 1.0
 var _lands := 0.0  # place in the music where the new one has to stand, 0 if that does not matter
-var _warm := 0  # visuals prepared so far
-var _warm_goal := 0
-var _warm_frames := 0
-var _warming := false
+var all_first := false  # nothing is shown before every visual is ready, see _get_ready()
+var resting := false  # none but the first is made ready: something is on that must not jerk
+var _fit := {}  # ids of those that are
+var _pace := -1.0  # how long the graphics card takes: seconds for each shader
+var _cooking := false  # one is being made ready
+var _warming := false  # and is drawn just now
+var _trying := 0  # with edges smoothed in the finished picture (1) or before (2)
 var _now: Visual
 var _old: Visual
 var _kept := {}  # folder of a module -> what it keeps
@@ -46,7 +51,9 @@ func _init() -> void:
 		if id not in ids and not modules.info(id).is_empty():
 			ids.append(id)
 			names.append(modules.info(id).name)
-	_warm_goal = ids.size() * 2 if rich else 0
+	if not rich:
+		for id in ids:
+			_fit[id] = true
 
 
 func _ready() -> void:
@@ -88,7 +95,16 @@ func take_in(id: String) -> int:
 
 ## Everything has been drawn once, so nothing stalls from here on.
 func warmed_up() -> bool:
-	return _warm >= _warm_goal
+	return ids.all(func(id: String) -> bool: return id in _fit)
+
+
+func is_ready(i: int) -> bool:
+	return ids[i] in _fit
+
+
+## Is there something to see, or could there be?
+func begun() -> bool:
+	return _now != null or warmed_up()
 
 
 func shown() -> int:
@@ -148,48 +164,102 @@ static func _values(v: Visual) -> Dictionary:
 	return out
 
 
-## Draws every visual once, invisibly and with both kinds of edge smoothing, before the
-## first one appears. Otherwise the first switch to each would stall the headset.
-func _prepare() -> void:
-	if _warm_frames == 0:
-		RenderingServer.global_shader_parameter_set("a_mix", 0.0)
-		_now = _build(_warm % ids.size())
-		_side(_now, 1.0)
-	_warm_frames += 1
-	if _warm_frames > 3:
-		_now.queue_free()
-		_now = null
-		_warm_frames = 0
-		_warm += 1
-
-
-## Makes a module that has just been fetched ready, while another visual goes on: the graphics
-## card gets its shaders and has time to translate them, then it is drawn once unseen.
-func ready_up(id: String) -> void:
-	var i := ids.find(id)
-	if i < 0:
-		return
+## Gets one visual ready: the graphics card translates its shaders, and it is drawn once unseen.
+## Otherwise it would stall everything when it is needed. On a machine that has not seen this version
+## yet all of them together take about a minute, later a few seconds. So whoever sits at a window
+## waits only for the first one. The others are built out of sight while it plays: nothing waits for
+## the translation of what is not drawn, it runs on threads of its own.
+func _get_ready(id: String) -> void:
+	_cooking = true
 	_think_ahead(id)
+	var folder := await _fetch_shaders(id)
+	while _tasks.has(folder) and not WorkerThreadPool.is_task_completed(_tasks[folder].task):
+		await _frame()
+	while blending():  # building takes a moment
+		await _frame()
+	var at_once := _now == null and (all_first or _pace < 0.0)
+	var v := _build(ids.find(id))
+	_side(v, -1.0)  # as if it had already left
+	var kinds := {}
+	for m in v.mats:
+		kinds[m.shader] = true
+	var weight := 0.5 + kinds.size()
+	if not at_once:
+		v.visible = false
+		await get_tree().create_timer(clampf(_pace * weight * 1.2, 0.2, 10.0)).timeout
+		while blending() or not can_process():
+			await _frame()
+		v.visible = true
+	_warming = true
+	var t := Time.get_ticks_usec()
+	var longest := 0.0
+	for turn in (2 if at_once else 1):  # with both kinds of edge smoothing, if nobody is watching
+		_trying = turn + 1 if at_once else 0
+		for i in 4:
+			var before := Time.get_ticks_usec()
+			await _frame()
+			longest = maxf(longest, (Time.get_ticks_usec() - before) * 1e-6)
+		if at_once and turn == 0:
+			_pace = maxf(_pace, (Time.get_ticks_usec() - t) * 1e-6 / weight)
+	if not at_once and longest > 0.12:  # it was not given enough time
+		_pace += longest / weight
+	_trying = 0
+	v.queue_free()
+	await _frame()
+	_fit[id] = true
+	_warming = false
+	_cooking = false
+	if warmed_up():
+		print("Visuals vorbereitet nach %.1f s" % (Time.get_ticks_msec() * 0.001))
+
+
+## The next frame that is drawn. A window that is covered draws none.
+func _frame() -> void:
+	await get_tree().process_frame
+	while not can_process():
+		await get_tree().process_frame
+
+
+func _fetch_shaders(id: String) -> String:
 	var v := _make(id)
 	for file in ResourceLoader.list_directory(v.folder()):
 		var path := v.folder().path_join(file)
-		if file.get_extension() != "gdshader":
+		if file.get_extension() != "gdshader" or v.kept.has(file):
 			continue
 		ResourceLoader.load_threaded_request(path)
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			await get_tree().process_frame
+			await _frame()
 		v.kept[file] = ResourceLoader.load_threaded_get(path)
+	var folder := v.folder()
 	v.free()
-	await get_tree().create_timer(2.0).timeout
-	while blending() or _now == null or not warmed_up():
+	return folder
+
+
+## What is wanted comes first, then what follows in the line.
+func _unready() -> String:
+	if _next >= 0 and ids[_next] not in _fit:
+		return ids[_next]
+	for k in ids.size():
+		var id := ids[(maxi(index, 0) + k) % ids.size()]
+		if id not in _fit:
+			return id
+	return ""
+
+
+## Makes a module that has just been fetched ready, while another visual goes on.
+func ready_up(id: String) -> void:
+	if id not in ids:
+		return
+	_fit.erase(id)
+	if not rich:
+		await _get_ready(id)
+	while id not in _fit:
 		await get_tree().process_frame
-	_warming = true
-	v = _build(i)
-	_side(v, -1.0)  # as if it had already left
-	for frame in 4:
-		await get_tree().process_frame
-	v.queue_free()
-	_warming = false
+
+
+## How many are ready, for whoever waits for all of them.
+func ready_count() -> int:
+	return ids.size() - ids.filter(func(id: String) -> bool: return id not in _fit).size()
 
 
 ## See Audio.sane.
@@ -232,12 +302,20 @@ func _process(delta: float) -> void:
 	if not position.is_finite():
 		position = Vector3(Audio.sane(position.x, 0.0, "Mitte x"), Audio.sane(position.y, 0.0, "Mitte y"), Audio.sane(position.z, 0.0, "Mitte z"))
 	_mix = Audio.sane(_mix, 1.0, "mix")
-	if not warmed_up():
-		_prepare()
+	if not _cooking and not warmed_up() and not (resting and is_ready(0)):
+		_get_ready(_unready())
+	if _now == null and not warmed_up() and (all_first or _next < 0 or ids[_next] not in _fit):
 		return
 	if _next == index and not _anew:
 		_next = -1
-	if _next >= 0 and not blending() and not _warming:
+	if _next >= 0 and ids[_next] not in _fit:
+		if _late != _next and _now:
+			delayed.emit(names[_next])
+		_late = _next
+	elif _next >= 0 and not blending() and not _warming:
+		if _late == _next:
+			_lands = 0.0
+		_late = -1
 		_begin(_next)
 		_next = -1
 	elif blending():
@@ -273,6 +351,8 @@ func _begin(i: int) -> void:
 	_anew = false
 	index = i
 	_now = _build(i)
+	if _old == null:
+		print("Erstes Visual nach %.1f s: %s" % [Time.get_ticks_msec() * 0.001, names[i]])
 	appeared.emit(modules.info(ids[i]))
 	_mix = 0.0
 	worst_ms = 0.0
@@ -303,8 +383,8 @@ func _side(v: Visual, side: float) -> void:
 
 ## Heavy pixel shaders without hard edges look the same at a lower resolution.
 func render_scale() -> float:
-	if not warmed_up():
-		return 0.7 if _warm < ids.size() else 1.0
+	if _trying > 0:
+		return 0.7 if _trying == 1 else 1.0
 	var least := 1.0
 	for v: Visual in [_old, _now]:
 		if v:
@@ -314,8 +394,8 @@ func render_scale() -> float:
 
 ## Do outlines have to be smoothed in the finished picture? While warming up in the first round.
 func edges() -> bool:
-	if not warmed_up():
-		return _warm < ids.size()
+	if _trying > 0:
+		return _trying == 1
 	return (_now != null and _now.edges) or (_old != null and _old.edges)
 
 

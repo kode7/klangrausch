@@ -615,7 +615,7 @@ func _test_opening() -> void:
 		var took := (Time.get_ticks_msec() - shown) / 1000.0
 		await get_tree().create_timer(0.5).timeout
 		var good: bool = closed and playing and not ui_open and Audio.current == 0 and Audio.player.playing and not Audio.player.stream_paused \
-			and visuals.index == maxi(visuals.ids.find("supernova"), 0) and (took < 4.0 if skipped else absf(took - 11.8) < 0.6)
+			and visuals.index == maxi(visuals.ids.find("supernova"), 0) and (took < 4.0 if skipped else took > 11.7 and took < 12.9)  # it waits up to two beats for the sound
 		print("INTROTEST %s: %s, %.1f s, gewartet %.1f s, Titel %d, Visual %d, Menü %s" % ["ok" if good else "FEHLER",
 			"übersprungen" if skipped else "ganz", took, (shown - began) / 1000.0, Audio.current, visuals.index, "offen" if ui_open else "zu"])
 	await _offer_menu(0.3)

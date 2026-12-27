@@ -345,7 +345,6 @@ func squeeze() -> void:
 
 ## Only what draws its outlines in the shader asks for the filter over the picture.
 func outlines() -> void:
-	host._warm = host._warm_goal
 	var wanted := {"metaballs": true, "kaleidoskop": true, "fraktal": true, "strange-attractor": false, "tunnel": false}
 	for id: String in wanted:
 		var v := made(id)
