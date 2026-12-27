@@ -86,12 +86,14 @@ Was man greift, hängt wie an einem Gummiband: Es kommt in Schwung, holt nach, s
 
 Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen.
 
+Wer im Takt mitgeht, mit dem Kopf oder den Händen, verändert manche Visuals: In der Partikelgalaxie öffnen sich die Arme, die Quallen tanzen mit, die Supernova bekommt mehr Farben. Das wächst über Sekunden und klingt ebenso langsam wieder ab. Still sitzen kostet nichts.
+
 ### Stehen und Sitzen
 
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Bis es einmal benutzt wurde, sagt eine Zeile am unteren Bildrand, wie es aufgeht.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Was die Hände noch nie getan haben, sagt eine Zeile am unteren Bildrand: Menü, greifen, Licht, nächstes Visual. Jede kommt einmal, die fürs Menü höchstens zweimal, dann ist Ruhe.
 
 ### Brille absetzen
 
@@ -101,7 +103,7 @@ Wer die Brille absetzt, dem blendet die Musik in zwei Sekunden aus und wartet, B
 
 ### Der erste Start
 
-Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. Dasselbe steht unter *Einstellungen → Ruhige Fahrt* und gilt sofort: sanftere Kurven, nichts rast vorbei.
+Beim allerersten Start fragt die App, bevor das erste Bild kommt: „Los“ oder „Lieber ruhig“. „Lieber ruhig“ beginnt mit der Playlist „Ruhe“, gedämpftem Licht und sanfterer Fahrt. Alles lässt sich einzeln ändern: *Einstellungen → Ruhige Fahrt* (sanftere Kurven, nichts rast vorbei) und *Einstellungen → Licht* (voll, gedämpft, dunkel).
 
 ## Im Fenster
 
@@ -167,7 +169,7 @@ Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge 
 - *Nächstes Visual*: von Hand, nach Zeit oder mit jedem neuen Titel. Sender ohne Titelanzeige wechseln nach der Zeit. Die steht unter *Einstellungen → Automatisch weiter*: 30 Sekunden, 1, 2 oder 4 Minuten
 - *Musik*: frei gewählt, zufällig aus einem Genre von Audius oder feste Titel. Einen Titel legt das Plus daneben in die laufende Playlist, das Fach „Playlist“ zeigt sie alle (höchstens 100).
 
-„Ruhe“ liegt schon bereit und lässt sich löschen wie jede andere. Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
+„Ruhe“ und „Abtauchen“ liegen schon bereit und lassen sich löschen wie jede andere. Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
 
 Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild steht genau mit dem nächsten Drop oder kommt am Anfang einer Phrase, ohne Takt sanft ein paar Sekunden später. Tunnel, Partikelgalaxie und Strange Attractor antworten selbst auf den Drop und bleiben, bis er vorbei ist. Solange eine Hand etwas hält, wartet der Wechsel.
 

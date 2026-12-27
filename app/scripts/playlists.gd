@@ -8,7 +8,9 @@ const FREE := "frei"  # whatever one listens to
 const TRACKS := "titel"  # the tracks in the list; any other word is a genre, see Audius.SHELVES
 const MOST := 6
 # Offered once, and then a playlist like any other: whoever deletes it is not offered it again.
-const REST := {"name": "Ruhe", "line": ["quallen", "supernova", "partikelgalaxie", "metaballs", "trance"], "music": "Ambient"}
+const REST := {"name": "Ruhe", "line": ["quallen", "partikelgalaxie", "trance", "metaballs", "supernova"], "music": "Ambient"}
+const DIVE := {"name": "Abtauchen", "line": ["supernova", "quallen", "strange-attractor", "tunnel", "trance", "kaleidoskop", "fraktal", "partikelgalaxie"],
+	"shuffle": true, "music": "Trance"}
 const LONGEST := 18  # letters of a name
 const MOST_TRACKS := 100  # as many as Audius tells about in one answer
 
@@ -33,14 +35,21 @@ func read(cfg: ConfigFile, ids: Array[String], names: Array[String]) -> void:
 		all.append(_sound({"name": "Meine Linie", "grows": true,
 			"line": cfg.get_value("visuals", "strecke", []).map(id), "off": cfg.get_value("visuals", "aus", []).map(id)}))
 	at = clampi(int(cfg.get_value("playlists", "jetzt", 0)), 0, all.size() - 1)
-	if cfg.get_value("playlists", "ruhe", false) != true and all.size() < MOST:
-		all.append(_sound(REST))
+	for gift: Array in [["ruhe", REST], ["abtauchen", DIVE]]:
+		if cfg.get_value("playlists", gift[0], false) != true and all.size() < MOST:
+			all.append(_sound(gift[1]))
 
 
 func write(cfg: ConfigFile) -> void:
 	cfg.set_value("playlists", "alle", all.duplicate())
 	cfg.set_value("playlists", "jetzt", at)
 	cfg.set_value("playlists", "ruhe", true)
+	cfg.set_value("playlists", "abtauchen", true)
+
+
+## Where the calm one is, -1 if somebody has deleted it.
+func calm() -> int:
+	return all.find_custom(func(p: Dictionary) -> bool: return p.name == REST.name)
 
 
 ## With every entry there and of the right kind, whatever the file says.

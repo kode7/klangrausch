@@ -23,6 +23,7 @@ signal gesture_changed(action: String)
 signal standing_set(on: bool)
 signal pulse_set(i: int)
 signal gentle_set(on: bool)
+signal dimmed(i: int)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
 signal list_started(i: int)  # playlists
 signal list_set(key: String, value: Variant)
@@ -73,6 +74,7 @@ var track := -1
 var quit_asked := false
 var level := 1  # effect strength
 var traced := false
+var light := 0  # see LIGHT in main.gd
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
 var knock := 1  # see Pulse.NAMES
@@ -884,6 +886,7 @@ func _settings() -> Control:
 			null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
 	col.add_child(_setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
 		null, func() -> void: gentle_set.emit(not Visual.gentle)))
+	col.add_child(_setting("Licht", func() -> String: return ["Voll", "Gedämpft", "Dunkel"][light], null, func() -> void: dimmed.emit((light + 1) % 3)))
 	_keys = _fold(UI.inset(_help(KEYS if flat else BY_HAND), 0, 10))
 	col.add_child(_setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "", _keys))
 	col.add_child(_keys)

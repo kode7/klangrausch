@@ -39,6 +39,12 @@ func read(cfg: ConfigFile) -> void:
 	place = maxf(number.call("stelle", 0.0), 0.0)
 
 
+func forget_music() -> void:
+	station = ""
+	track = ""
+	file = ""
+
+
 func write(cfg: ConfigFile) -> void:
 	for pair: Array in [["sender", station], ["titel", track], ["genre", genre], ["datei", file], ["stelle", place], ["visual", visual]]:
 		cfg.set_value(SECTION, pair[0], pair[1])

@@ -482,6 +482,7 @@ func _test_notice() -> void:
 		Input.parse_input_event(e)
 		await get_tree().create_timer(0.1).timeout
 	tell.call("Maus auf „Lieber ruhig“", _notice == null and Visual.gentle and _cfg.get_value("fahrt", "ruhig") and _cfg.get_value("hinweis", "gelesen"))
+	tell.call("dazu die Playlist „Ruhe“, wenig Licht und keine alte Musik", playlists.now.name == "Ruhe" and _air.adjustment_brightness < 0.8 and last.track == "")
 	set_process(false)  # from here on the hands are made up
 	_forewarn(true)
 	await get_tree().create_timer(0.3).timeout
@@ -833,8 +834,8 @@ func _test_hands() -> void:
 			gestures.tips[i] = camera.global_position + Vector3(0.12 * (i * 2 - 1), -0.05, -0.45)
 			gestures.spots[i] = gestures.tips[i]
 		gestures.shape = ["fist", "middle"]
-		_glows.knows.hand = false
-		_glows._told = HandGlow.FIRST
+		_glows.knows.clear()
+		_glows._wait = 0.0
 		for n in 50:
 			gestures._age[1] = 0.33
 			await get_tree().process_frame
@@ -911,28 +912,37 @@ func _test_glow(expect: Callable) -> void:
 			_glows.follow(gestures, _given, menu_open, false, eye, 1.0 / 90.0)
 			seen.append(glow.call(0))
 		return seen
-	_glows.knows = {"hand": false, "button": false}
+	_glows.knows.clear()
+	_given[1].does = false
 	follow.call(1.0)
 	var idle: Array = follow.call(1.0)
 	expect.call("Controller tragen einen Lichtpunkt, der im Takt atmet", idle.min() > 0.15 and idle.max() < 0.45 and idle.max() - idle.min() > 0.15, "%.2f bis %.2f" % [idle.min(), idle.max()])
-	expect.call("beim Drücken leuchtet er auf", glow.call(1) > 0.6, glow.call(1))
 	expect.call("noch keine Zeile", not _glows._hint.visible, _glows._told)
 	follow.call(3.0)
-	expect.call("dann sagt eine, wie das Menü aufgeht", _glows._hint.visible and _glows._hint.modulate.a > 0.9, _glows._hint.text)
+	expect.call("dann sagt eine, wie das Menü aufgeht", _glows._hint.visible and _glows._hint.modulate.a > 0.9 and _glows._hint.text.begins_with("Menü"), _glows._hint.text)
 	if not DisplayServer.get_name() == "headless":
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR") + "/controller.png")
 	follow.call(10.0)
 	var gone := not _glows._hint.visible
-	follow.call(80.0)
-	expect.call("sie geht nach zehn Sekunden und kommt später wieder", gone and _glows._hint.visible, _glows._told)
-	_learned("button", "taste gekonnt")
-	follow.call(2.0)
-	expect.call("wer die Taste gedrückt hat, liest es nie wieder", not _glows._hint.visible, _glows.knows)
+	follow.call(30.0)
+	expect.call("sie geht nach acht Sekunden, später kommt die nächste", gone and _glows._hint.visible and _glows._hint.text.begins_with("Greifen"), _glows._hint.text)
+	_given[1].does = true
+	follow.call(1.0)
+	expect.call("beim Drücken leuchtet er auf", glow.call(1) > 0.6, glow.call(1))
+	expect.call("wer es getan hat, liest es nie wieder", not _glows._hint.visible and "button grab" in _glows.knows, _glows.knows)
+	_given[1].does = false
+	var lines: Array[String] = []
+	for n in 300:
+		follow.call(1.0)
+		if _glows._hint.visible and (lines.is_empty() or lines[-1] != _glows._hint.text):
+			lines.append(_glows._hint.text)
+	expect.call("jede einmal, das Menü zweimal, dann ist Ruhe", lines.size() == 3 and lines[-1].begins_with("Menü") and not _glows._hint.visible, lines)
 	expect.call("bei offenem Menü reicht der Strahl", follow.call(1.0, true)[-1] < 0.01, glow.call(0))
 	gestures.bare = [true, true]
 	follow.call(4.0)
-	expect.call("die Handgeste muss man eigens lernen", _glows._hint.visible, _glows._hint.text)
+	follow.call(30.0)
+	expect.call("die Handgeste muss man eigens lernen", _glows._hint.visible and "Mittelfinger" in _glows._hint.text, _glows._hint.text)
 	gestures.bare = [false, false]
 	_given = []
 	set_process(true)
@@ -1387,12 +1397,12 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	var lists := Playlists.new()
 	lists.read(file, visuals.ids, visuals.names)
 	var old := lists.line(visuals.ids)
-	expect.call("Alte Linie übernommen: %s" % [old], lists.all.size() == 2 and old.slice(0, 2) == ([3, 1] as Array[int])
+	expect.call("Alte Linie übernommen: %s" % [old], lists.all.size() == 3 and old.slice(0, 2) == ([3, 1] as Array[int])
 		and 0 not in old and 5 not in old and old.size() == visuals.count() - 2)
 	file.set_value("playlists", "alle", [{"name": 7, "line": "x", "music": "Polka"}, 3, {"line": [visuals.ids[2], "gibt.es.nicht", 4]}])
 	file.set_value("playlists", "jetzt", 99)
 	lists.read(file, visuals.ids, visuals.names)
-	expect.call("Verdorbene Einträge stören nicht", lists.all.size() == 3 and lists.at == 1 and lists.line(visuals.ids) == ([2] as Array[int])
+	expect.call("Verdorbene Einträge stören nicht", lists.all.size() == 4 and lists.at == 1 and lists.line(visuals.ids) == ([2] as Array[int])
 		and lists.all[0].music == Playlists.FREE and lists.all[0].name == "7")
 	var places: Array[int] = [1, 0]
 	lists.now.off = ["fort"] as Array[String]
@@ -1404,9 +1414,13 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	lists.remove()
 	lists.write(file)
 	lists.read(file, visuals.ids, visuals.names)
-	expect.call("Ruhe wird nur einmal angeboten", lists.all.size() == 2)
+	expect.call("Fertige Playlists werden nur einmal angeboten", lists.all.size() == 3)
 	playlists.read(ConfigFile.new(), visuals.ids, visuals.names)
-	expect.call("Ruhe steht bereit: %s" % [playlists.all[-1].line], playlists.all.size() == 2 and playlists.at == 0 and playlists.all[1].name == "Ruhe" and playlists.all[1].music == "Ambient")
+	expect.call("Ruhe und Abtauchen stehen bereit: %s" % [playlists.all[-1].line], playlists.all.size() == 3 and playlists.at == 0 and playlists.calm() == 1 and playlists.all[1].music == "Ambient" and playlists.all[2].shuffle)
+	for list: Dictionary in [Playlists.REST, Playlists.DIVE]:
+		expect.call("%s nennt nur Visuals, die es gibt" % list.name, list.line.all(func(id: String) -> bool: return DirAccess.dir_exists_absolute("res://modules/" + id)))
+	playlists.at = 2
+	menu.list_removed.emit()
 	playlists.at = 1
 	menu.list_removed.emit()
 	menu.show_page(Menu.LINE)

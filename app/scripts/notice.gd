@@ -56,7 +56,7 @@ func _write(worn: bool) -> Control:
 		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		k.mouse_entered.connect(touched.emit)
 		keys.add_child(k)
-	col.add_child(_line("„Lieber ruhig“ fährt sanfter. Umstellen geht jederzeit in den Einstellungen.", 23, Look.now.dim))
+	col.add_child(_line("„Lieber ruhig“ fährt sanfter, mit weniger Licht und stiller Musik. Umstellen geht jederzeit im Menü.", 23, Look.now.dim))
 	return UI.inset(col, 44, 34)
 
 

@@ -75,6 +75,10 @@ var _curtain: Curtain  # while it falls
 var _notice: Notice  # before the very first picture
 var desk: Desk  # in the window
 var mouse: MouseHand  # there too
+const LIGHT: Array[float] = [1.0, 0.65, 0.4]  # for eyes that everything is too bright for
+const NO_HEADSET := "Keine VR-Brille gefunden. Verbinde sie mit SteamVR und versuch es noch einmal"
+
+var _air := Environment.new()
 var _intro: Intro  # while the opening runs
 var twin: SideBySide  # a picture for each eye, in the window
 var _thrift := Thrift.new()
@@ -89,7 +93,7 @@ func _ready() -> void:
 	camera.near = 0.05
 	camera.far = 250.0
 	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
+	env.environment = _air
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color.BLACK
 	if GpuSim.supported():
@@ -125,10 +129,15 @@ func _ready() -> void:
 	_genre = maxi(Playlists.genre(last.genre if last.track != "" and last.genre != "" else _cfg.get_value("musik", "genre", "")), 0)
 	audius.changed.connect(_note_genre)
 	gestures.read(_cfg)
-	_glows.knows = {"hand": _cfg.get_value("gesten", "gekonnt", false) == true, "button": _cfg.get_value("gesten", "taste gekonnt", false) == true}
+	_glows.knows.assign(_cfg.get_value("gesten", "kann", []))
+	for old: Array in [["gekonnt", "hand menu"], ["taste gekonnt", "button menu"]]:  # until 0.2.0
+		if _cfg.get_value("gesten", old[0], false) == true and old[1] not in _glows.knows:
+			_glows.knows.append(old[1])
+	_glows.learned.connect(func(_what: String) -> void: _keep("gesten", "kann", _glows.knows))
 	_pulse.level = clampi(_cfg.get_value("haende", "puls", 1), 0, 2)
 	menu.knock = _pulse.level
 	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
+	_dim(clampi(_cfg.get_value("grafik", "licht", 0), 0, LIGHT.size() - 1))
 	add_child(_glows)
 	_standing = _cfg.get_value("raum", "stehen", true) == true
 	menu.standing = _standing
@@ -205,11 +214,13 @@ func _ready() -> void:
 			_offer_menu()
 		else:
 			_go_on(brought)
-			desk.tell("Keine VR-Brille gefunden. Verbinde sie mit SteamVR und versuch es noch einmal")
+			desk.tell(NO_HEADSET)
 	elif opening:
 		_open(warned)
 	elif shots.is_empty():
 		_first_music()
+		if desk and OS.get_name() == "Windows" and not "--fenster" in OS.get_cmdline_args():
+			desk.tell(NO_HEADSET)
 		if xr:
 			_put_menu_away()
 			_offer_menu()
@@ -395,12 +406,21 @@ func _play_asked(again := false) -> bool:
 		return false
 	var mixed: bool = p.shuffle or shelf != Audius.KEPT
 	radio.leave()
-	audius.play(known if known >= 0 else randi() % audius.list.size() if mixed else 0, mixed)
+	audius.play(known if known >= 0 else _any_song() if mixed else 0, mixed)
 	last.genre = Audius.SHELVES[shelf][0] if shelf >= 0 else ""
 	if known >= 0 and last.place > 0.0 and last.file == "":
 		Audio.seek(last.place)
 	_heard = audius.current.id  # this one belongs to the visual that is on
 	return true
+
+
+## To begin with, no set of two hours, and in Trance or Techno nothing that has slipped in there from hip-hop.
+func _any_song() -> int:
+	var fast: bool = audius.shelf >= 0 and Audius.SHELVES[audius.shelf][0] in ["Trance", "Techno"]
+	var fit := range(audius.list.size()).filter(func(i: int) -> bool:
+		var t := audius.list[i]
+		return t.seconds >= 150 and t.seconds <= 720 and (not fast or t.bpm >= 118.0))
+	return randi() % audius.list.size() if fit.is_empty() else fit.pick_random()
 
 
 ## Whether somebody has chosen some.
@@ -439,6 +459,14 @@ func _forewarn(worn := xr != null) -> void:
 	var calm: bool = await _notice.answered
 	await get_tree().process_frame  # until the pointer is done with it
 	menu.gentle_set.emit(calm)
+	if calm:
+		menu.dimmed.emit(1)
+		if playlists.calm() >= 0:
+			playlists.at = playlists.calm()
+			_take_list()
+			last.forget_music()
+			if Audius.available():
+				_ask_music()
 	_keep("hinweis", "gelesen", true)
 	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
 	_notice.queue_free()
@@ -667,6 +695,9 @@ func _wire_menu() -> void:
 		_pulse.level = i
 		menu.knock = i
 		_keep("haende", "puls", i))
+	menu.dimmed.connect(func(i: int) -> void:
+		_dim(i)
+		_keep("grafik", "licht", i))
 	menu.gentle_set.connect(func(on: bool) -> void:
 		Visual.gentle = on
 		_keep("fahrt", "ruhig", on))
@@ -679,6 +710,13 @@ func _wire_menu() -> void:
 	menu.touched.connect(func() -> void:
 		if xr:
 			hands[_lead].trigger_haptic_pulse("haptic", 0.0, 0.25, 0.012, 0.0))
+
+
+func _dim(i: int) -> void:
+	menu.light = i
+	_air.adjustment_enabled = i > 0
+	_air.adjustment_brightness = LIGHT[i]
+	_air.adjustment_saturation = 1.2  # what is darker looks paler, too
 
 
 func _keep(section: String, key: String, value: Variant) -> void:
@@ -936,7 +974,7 @@ func _on_button(action: String, hand := 0) -> void:
 	match action:
 		"by_button", "menu_button":
 			_log_event("Menü umgeschaltet durch " + action)
-			_learned("button", "taste gekonnt")
+			_glows.learn("button menu")
 			_toggle_menu()
 		"ax_button": _toggle_play()
 
@@ -1029,11 +1067,12 @@ func _process(delta: float) -> void:
 		return
 	if gestures.fired("menu"):
 		_log_event("Menü umgeschaltet durch Handgeste")
-		_learned("hand", "gekonnt")
+		_glows.learn("hand menu")
 		_toggle_menu()
 	for way: Array in [["next", 1, "Weiter"], ["back", -1, "Zurück"]]:
 		if gestures.fired(way[0]) and not ui_open and _held < 0:
 			_log_event(way[2] + " durch Handgeste")
+			_glows.learn("hand " + way[0])
 			_travel(way[1])
 	_pointers()
 	_auto_hide(delta)
@@ -1047,13 +1086,6 @@ func _process(delta: float) -> void:
 	_inform()
 	if last.note(radio, audius, visuals.ids[maxi(visuals.shown(), 0)], delta):
 		_keep_last()
-
-
-## Somebody has found the way to the menu and needs no line that tells it any more.
-func _learned(way: String, key: String) -> void:
-	if not _glows.knows[way]:
-		_glows.knows[way] = true
-		_keep("gesten", key, true)
 
 
 ## The controllers as HandGlow wants to know them.
@@ -1367,6 +1399,7 @@ func _grips(delta: float) -> void:
 	# Someone who has just turned something wants to take hold again, not to move on.
 	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand] and mouse == null:
 		_log_event("Weiter durch kurzen Griffdruck")
+		_glows.learn("button next")
 		_travel(1)
 		hands[_grip_hand].trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
 	now = hands[_grip_hand].global_transform
