@@ -4,6 +4,7 @@ extends Node
 ## one start to the next, as mere paths, and sorted and searched. What a file is called and how long
 ## it lasts comes from ffmpeg: first for those somebody looks at, then for all the others.
 
+signal told(what: String)
 signal kept(key: String, value: Variant)  # to be there again at the next start
 
 const NOTE := "user://eigene.json"
@@ -27,8 +28,12 @@ var _known := {}  # path -> title, artist, album, disc, track, seconds, trouble,
 var _wanted: Array[String] = []  # somebody looks at these; the last one is read first
 var _rest: Array[String] = []  # and these after them
 var _reading: Array[String] = []
+var _due := false  # something is to be done once all are read
 var _answer := {}
 var _task := -1
+var _hauls: Array[Haul] = []  # on their way
+var _brought: Haul  # the last one
+var _fresh: Array[String] = []  # what it added, until all of that is read
 var _leaving := false
 
 
@@ -54,33 +59,57 @@ func _keep() -> void:
 		file.store_string(JSON.stringify(Audio.own))
 
 
-## Files and folders that somebody drops or opens, in the order of their names: the system hands them
-## over in any. Returns the place of the first one that can be played, or -1.
+## Files, folders and lists that somebody drops or opens, in the order of their names: the system hands
+## them over in any. Returns the place of the first one that can be played, or -1.
 func take(paths: PackedStringArray) -> int:
-	var sorted := Array(paths)
-	sorted.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+	var haul := Haul.new()
+	_hauls.append(haul)
+	haul.task = WorkerThreadPool.add_task(haul.gather.bind(Haul.in_order(paths)))
+	var began := Time.get_ticks_msec()
+	while not WorkerThreadPool.is_task_completed(haul.task):
+		await get_tree().process_frame
+		if _leaving:
+			return -1
+		if Time.get_ticks_msec() - began > 500:
+			tell("Sehe nach, was darin ist …  %d" % haul.found.size())
+	WorkerThreadPool.wait_for_task_completion(haul.task)
+	_hauls.erase(haul)
 	var before := Audio.own.size()
-	var first := Audio.add_own(PackedStringArray(sorted))
-	var fresh := Audio.own.size() - before
-	var bad := sorted.filter(func(p: String) -> bool: return not DirAccess.dir_exists_absolute(p) and not Audio._plays(p))
-	var said: PackedStringArray = []
-	if fresh > 0:
-		said.append("1 Stück hinzugefügt" if fresh == 1 else "%d Stücke hinzugefügt" % fresh)
-	if not bad.is_empty():
-		said.append("Nicht abspielbar: " + bad[0].get_file() + (" und %d weitere" % (bad.size() - 1) if bad.size() > 1 else ""))
-	elif first < 0:
-		said.append("Darin ist keine Musik")
-	elif fresh == 0:
-		said.append("Schon in der Liste")
-	tell("\n".join(said))
+	Audio.add_own(haul.found)
+	_fresh = Audio.own.slice(before)
+	_brought = haul
+	_report()
 	_keep()
 	look_again()
-	return first
+	return Audio.own.find(haul.found[0]) if not haul.found.is_empty() else -1
+
+
+## What became of the files brought last. Some turn out to be no music only when they are read, then
+## it says so once more.
+func _report(broken := 0) -> void:
+	var good := _fresh.size() - broken
+	var bad := _brought.odd.size() + broken
+	var said: PackedStringArray = []
+	if good > 0:
+		said.append("1 Stück hinzugefügt" if good == 1 else "%d Stücke hinzugefügt" % good)
+	elif bad + _brought.lost == 0:
+		said.append("Darin ist keine Musik" if _brought.found.is_empty() else "Schon in der Liste")
+	var amiss: PackedStringArray = []
+	if bad == 1 and broken == 0:
+		amiss.append("nicht abspielbar: " + _brought.odd[0].get_file())
+	elif bad > 0:
+		amiss.append("%d nicht abspielbar" % bad)
+	if _brought.lost > 0:
+		amiss.append("%d nicht gefunden" % _brought.lost)
+	if not amiss.is_empty():
+		said.append(", ".join(amiss))
+	tell(said[0].left(1).to_upper() + "\n".join(said).substr(1))
 
 
 func tell(what: String) -> void:
 	word = what
 	_word_left = 6.0
+	told.emit(what)
 
 
 func remove(path: String) -> void:
@@ -191,6 +220,7 @@ func look_again() -> void:
 			_known.erase(path)
 	_rest = Audio.own.filter(func(p: String) -> bool: return not _is_read(p))
 	_rest.reverse()
+	_due = not _rest.is_empty()
 
 
 static func _complete(path: String, told: Dictionary) -> Dictionary:
@@ -214,8 +244,6 @@ func _process(delta: float) -> void:
 		_reading = []
 		if sought != "":
 			_sift()
-		if order != "" and _wanted.is_empty() and _rest.is_empty():
-			_arrange()
 	if _task < 0 and not (_wanted.is_empty() and _rest.is_empty()):
 		while _reading.size() < AT_ONCE and not (_wanted.is_empty() and _rest.is_empty()):
 			var path: String = (_rest if _wanted.is_empty() else _wanted).pop_back()
@@ -223,6 +251,14 @@ func _process(delta: float) -> void:
 				_reading.append(path)
 		if not _reading.is_empty():
 			_task = WorkerThreadPool.add_task(_look_into.bind(_reading.duplicate()))
+	if _task < 0 and _due:
+		_due = false
+		if order != "":
+			_arrange()
+		var broken := _fresh.filter(func(p: String) -> bool: return _is_read(p) and _known[p].trouble != "").size()
+		if broken > 0:
+			_report(broken)
+		_fresh = []
 
 
 func _finish() -> void:
@@ -301,4 +337,7 @@ static func understand(said: String) -> Dictionary:
 
 func _exit_tree() -> void:
 	_leaving = true
+	for haul in _hauls:
+		haul.stop = true
+		WorkerThreadPool.wait_for_task_completion(haul.task)
 	_finish()

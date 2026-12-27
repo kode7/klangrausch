@@ -219,10 +219,12 @@ func _level() -> void:
 func _own() -> void:
 	var names := []
 	audio.track_changed.connect(func(t: String) -> void: names.append(t))
-	var first: int = audio.add_own([OS.get_environment("DIR") + "/own"])
+	var haul: RefCounted = load("res://scripts/haul.gd").new()
+	haul.gather([OS.get_environment("DIR") + "/own"])
+	audio.add_own(haul.found)
 	var files: Array = audio.own.map(func(p: String) -> String: return p.get_file())
-	expect("Ordner aufgenommen: %s" % [files], first == 0 and files == ["1.flac", "2.m4a", "9.mp3", "10.opus"])
-	audio.add_own([OS.get_environment("DIR") + "/own/2.m4a"])
+	expect("Ordner aufgenommen: %s" % [files], files == ["1.flac", "2.m4a", "9.mp3", "10.opus"])
+	audio.add_own(haul.found.slice(1, 2))
 	audio.play_own(0)
 	await until(func() -> bool: return audio.net.has_begun(), 3.0)
 	await wait(1.5)

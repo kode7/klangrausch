@@ -147,7 +147,7 @@ func _make_files() -> void:
 	_files.use_native_dialog = true
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.current_dir = Audio.music_dir()
-	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else [])
+	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else []) + Haul.LISTS
 	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), "Musik")
 	_files.canceled.connect(func() -> void: _choosing = false)
 	_files.files_selected.connect(_chosen)
@@ -163,7 +163,7 @@ func _chosen(paths: PackedStringArray) -> void:
 ## A line over the visual. Where the leaf leaves no room beside it, the leaf has to say it.
 func tell(what: String) -> void:
 	_stir()
-	_card.say([what.replace("\n", ".  ")], 5.0)
+	_card.say([what.replace("\n", ", ")], 5.0)
 
 
 ## When everything ends.
@@ -179,7 +179,7 @@ func _tell(room: Vector2, floor_y: float, delta: float) -> void:
 		_heard = menu.heard()
 		if _shown < 0.5 and not _card.busy():
 			_card.say([menu.title, menu.over, menu.seen()], 5.0)
-	_card.position = Vector2(48.0 + (GAP + Menu.W if menu.leaf.visible and room.x >= WIDE else 0.0), floor_y - 40.0)
+	_card.position = Vector2(48.0 + (GAP + Menu.W if menu.leaf.visible and room.x >= WIDE else 0.0), floor_y - 40.0 - 40.0 * _hint.modulate.a)
 	var left := HINTS.keys().filter(func(what: String) -> bool: return what not in _can)
 	if _hinted < HINT_TIME and not left.is_empty() and menu.section < 0 and _shown == 1.0:
 		_hinted += delta

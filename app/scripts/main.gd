@@ -301,23 +301,18 @@ func _sit_down() -> void:
 	own.kept.connect(func(key: String, value: Variant) -> void: _keep(OwnMusic.SECTION, key, value))
 	menu.own = own
 	desk.brought.connect(_bring)
-	Audio.own_failed.connect(func(path: String) -> void: _say("Nicht abspielbar: " + own.about(path).title))
+	own.told.connect(desk.tell)
+	Audio.own_failed.connect(func(path: String) -> void: own.tell("Nicht abspielbar: " + own.about(path).title))
 	desk.put_away.connect(func(on: bool) -> void:  # the music goes on, and nobody sees the rest
 		visuals.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		RenderingServer.render_loop_enabled = not on
 		Engine.max_fps = 30 if on else 0)
 
 
-func _say(what: String) -> void:
-	own.tell(what)
-	desk.tell(what)
-
-
 ## Files and folders for the window: the first one is heard at once, unless one of them is playing
 ## already. During the notice and before the opening they only become what is heard after it.
 func _bring(paths: PackedStringArray) -> void:
-	var first := own.take(paths)
-	desk.tell(own.word)
+	var first := await own.take(paths)
 	if menu.section == 0:
 		menu.open_shelf(OwnShelf)
 	if first < 0:

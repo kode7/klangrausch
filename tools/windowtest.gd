@@ -122,7 +122,7 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _files, _window, _sizes, _twin, _thrift]:
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _hauls, _files, _window, _sizes, _twin, _thrift]:
 		if OS.get_environment("ONLY") == "" or step.get_method().trim_prefix("_") in OS.get_environment("ONLY").split(" "):
 			await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
@@ -363,6 +363,23 @@ func _catalogue() -> void:
 	await wait(0.6)
 
 
+## What is found in folders and lists, and what is said about the rest.
+func _hauls() -> void:
+	var music := OS.get_environment("MUSIC")
+	var find := func(what: Array) -> Array:
+		var haul: RefCounted = load("res://scripts/haul.gd").new()
+		haul.gather(PackedStringArray(what.map(func(p: String) -> String: return music + p)))
+		var short := func(p: String) -> String: return p.get_file()
+		return [haul.found.map(short), haul.odd.map(short), haul.lost]
+	var found: Array = find.call(["/Sammlung"])
+	expect("Sammlung, tief, mit Kreisen: %s" % [found], found == [["Grün & Co.mp3", "ganz unten.ogg", "2.flac", "3 ohne Namen.m4a", "kaputt.mp3"], ["alt.wma"], 0])
+	found = find.call(["/Listen/von früher.m3u"])
+	expect("Alte Liste aus Windows: %s" % [found], found == [["Grün & Co.mp3", "set.mp3"], ["live.mp3"], 1])
+	found = find.call(["/Listen/neu.m3u8", "/zettel.txt"])
+	expect("Neue Liste, dazu ein Zettel: %s" % [found], found == [["2.flac", "Grün & Co.mp3", "set.mp3"], ["alt.wma", "zettel.txt"], 0])
+	expect("Ein Ordner nur mit Listen: %s" % [find.call(["/Listen"])], find.call(["/Listen"]) == [["2.flac", "Grün & Co.mp3", "set.mp3"], ["alt.wma", "live.mp3"], 1])
+
+
 ## Files of one's own: dropped, listed, played, taken out, and there again after a restart.
 func _files() -> void:
 	var own: Node = app.own
@@ -386,7 +403,10 @@ func _files() -> void:
 	expect("Eigene Musik liegt neben Radio und Audius, noch leer: %s" % shelf.table._instead(), menu._folds.size() == 3 and "ins Fenster" in shelf.table._instead())
 	await shot("eigene_leer")
 	root.files_dropped.emit(PackedStringArray([music + "/zettel.txt", music + "/Ordner", music + "/1 eins.mp3"]))
-	expect("Abgelegt: %s" % own.word, audio.own.size() == 4 and "4 Stücke" in own.word and "zettel.txt" in own.word)
+	await until(func() -> bool: return audio.own.size() == 4, 3.0)
+	expect("Abgelegt: %s" % own.word.c_escape(), own.word == "4 Stücke hinzugefügt\nnicht abspielbar: zettel.txt")
+	await until(func() -> bool: return "3" in own.word, 3.0)
+	expect("Einmal gelesen: %s" % own.word.c_escape(), own.word == "3 Stücke hinzugefügt\n2 nicht abspielbar" and app.desk._card._lines == ["3 Stücke hinzugefügt, 2 nicht abspielbar"])
 	await until(func() -> bool: return menu.playing and audio.energy > 0.05 and "Die Probe" in menu.heard(), 6.0)
 	expect("Es lief etwas anderes, also spielt das erste sofort: %s, %.0f s lang" % [menu.heard(), audio.length()], menu.heard() == "Die Probe  ·  Über den Dächern" and absf(audio.length() - 30.0) < 1.0)
 	var about := func() -> Array: return audio.own.map(func(p: String) -> String: return "%s|%s|%.0f|%s" % [own.about(p).title, own.about(p).artist, own.about(p).seconds, own.about(p).trouble])
@@ -420,14 +440,17 @@ func _files() -> void:
 	# The next start. What is gone meanwhile is shown and passed over.
 	app.desk._make_files()  # as if chosen in the system's dialog, which nobody here can click
 	app.desk._files.files_selected.emit(PackedStringArray([lost, music + "/set.mp3"]))
+	await until(func() -> bool: return audio.own.size() == 4, 3.0)
 	expect("Aus dem Dateidialog kommen zwei dazu, das Lied läuft weiter: %s" % own.word, audio.own.slice(2) == [lost, music + "/set.mp3"] and own.word == "2 Stücke hinzugefügt")
 	await wait(0.7)
 	expect("auch danach noch", menu.title == "Zweites Stück" and audio.own_current == 0 and not audio.seeking() and audio.sounding())
+	own.tell("")
 	root.files_dropped.emit(PackedStringArray([lost]))
+	await until(func() -> bool: return own.word != "", 3.0)
 	expect("Nochmal dasselbe: %s" % own.word, audio.own.size() == 4 and own.word == "Schon in der Liste")
 	audio.toggle()
 	root.files_dropped.emit(PackedStringArray([lost]))
-	expect("In der Pause spielt es", audio.own[audio.own_current] == lost and await until(func() -> bool: return menu.playing, 3.0))
+	expect("In der Pause spielt es", await until(func() -> bool: return audio.own[audio.own_current] == lost and audio.sounding(), 3.0))
 	app._pick({"own": 3})
 	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
 	audio.seek(700.0)

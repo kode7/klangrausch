@@ -190,22 +190,10 @@ func scan() -> void:
 	var playing := tracks[current] if current >= 0 and current < tracks.size() else ""
 	tracks = ["res://demo/klangrausch_demo.mp3"]
 	if NetPlayer.program() == "":  # with ffmpeg there are radio and Audius instead
-		_scan_dir(music_dir(), 0, tracks)
+		var there := Haul.new()
+		there.gather([music_dir()])
+		tracks.append_array(there.found)
 	current = tracks.find(playing)
-
-
-func _scan_dir(path: String, depth: int, into: Array[String]) -> void:
-	var dir := DirAccess.open(path)
-	if dir == null or depth > 4:
-		return
-	var files := Array(dir.get_files())
-	files.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
-	for f: String in files:
-		if _plays(f):
-			into.append(path.path_join(f))
-	for d in dir.get_directories():
-		if not d.begins_with(".") and not d.ends_with("library"):
-			_scan_dir(path.path_join(d), depth + 1, into)
 
 
 static func _plays(path: String) -> bool:
@@ -349,25 +337,13 @@ func seek(to: float) -> void:
 		_begin(to, null, true)
 
 
-## Takes files along, and whole folders. Returns the place of the first one in `own`, -1 if none can be played.
-func add_own(paths: PackedStringArray) -> int:
-	var found: Array[String] = []
-	for p in paths:
-		if OS.get_name() == "Windows":  # so that the same file is known by the same name
-			p = p.replace("\\", "/")
-		if DirAccess.dir_exists_absolute(p):
-			_scan_dir(p, 1, found)
-		elif _plays(p):
-			found.append(p)
+## Takes files along. Those that are in the list already stay where they are.
+func add_own(files: Array[String]) -> void:
 	var known := {}
 	for p in own:
 		known[p] = true
-	for p in found:
-		if not known.has(p):
-			known[p] = true
-			own.append(p)
+	own.append_array(files.filter(func(p: String) -> bool: return not known.has(p)))
 	lay_own(own)
-	return own.find(found[0]) if not found.is_empty() else -1
 
 
 ## The same files, in the order in which they are to be heard.

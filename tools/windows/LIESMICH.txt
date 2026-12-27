@@ -25,7 +25,7 @@ Das Symbol "Klangrausch" auf dem Desktop doppelklicken. Ziehen greift ins Bild,
 die rechte Maustaste macht Licht, ein Doppelklick füllt den Bildschirm.
 Die Taste H zeigt alle Tasten.
 Eigene Musik: Dateien oder ganze Ordner ins Fenster ziehen, oder Strg O.
-Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus.
+Gespielt wird MP3, OGG, WAV, FLAC, M4A, AAC und Opus, auch aus M3U-Listen.
 Ohne Installer: klangrausch.exe --xr-mode off --fenster
 
 3D-BRILLE (XREAL UND ÄHNLICHE)
