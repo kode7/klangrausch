@@ -58,7 +58,7 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 | `version` | drei Zahlen, zum Beispiel `1.0.0`. Jede Änderung an etwas Veröffentlichtem braucht eine höhere |
 | `published` | Datum als `2026-12-25` |
 | `expires` | letzter Tag, an dem es gilt, oder `null` für unbegrenzt |
-| `api`, `engine` | `3` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
+| `api`, `engine` | `4` und `"4.8"`. Passen sie nicht, übergeht die App das Modul |
 | `needs` | `["compute"]`, wenn es ohne Compute-Shader nicht geht, sonst `[]`. Auch mit Compute-Shadern leer, wenn `main.gd` über `rich` eine einfache Fassung mitbringt |
 | `mood` | `"ruhig"` oder `"treibend"`. Danach sucht die zufällige Reihenfolge aus, was zur Musik passt. Darf fehlen |
 
