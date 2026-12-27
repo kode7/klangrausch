@@ -895,10 +895,10 @@ func _settings() -> Control:
 		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
 		col.add_child(by_hand)
 	if flat:
-		col.add_child(_setting("3D-Brille", func() -> String: return ["", "sanfte Tiefe", "normale Tiefe", "starke Tiefe"][depth] + ", zwei Bilder nebeneinander" if twin else "Aus",
+		col.add_child(_setting("3D-Brille wie XREAL", func() -> String: return ["", "sanfte Tiefe", "normale Tiefe", "starke Tiefe"][depth] + ", zwei Bilder nebeneinander" if twin else "Aus",
 			null, func() -> void: twin_asked.emit(not twin or depth + 1 < SideBySide.DEPTHS.size(), depth + 1 if twin and depth + 1 < SideBySide.DEPTHS.size() else 1)))
 	if flat and Handover.possible():
-		col.add_child(_setting("In die Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
+		col.add_child(_setting("In die VR-Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
 	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true))
 	return Roll.new(col, LEAF - 52.0, _folds)

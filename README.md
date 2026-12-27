@@ -14,7 +14,7 @@ Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCA
 2. Brille mit SteamVR verbinden, zum Beispiel eine Quest 3 über Steam Link.
 3. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch starten.
 
-Das Symbol auf dem Desktop öffnet Klangrausch [im Fenster](#im-fenster), dafür braucht es weder Brille noch SteamVR. Von dort führt *Einstellungen → In die Brille* hinüber: Die App startet neu und spielt an derselben Stelle weiter. Im Startmenü gibt es außerdem „Klangrausch in der Brille“.
+Das Symbol auf dem Desktop öffnet Klangrausch [im Fenster](#im-fenster), dafür braucht es weder Brille noch SteamVR. Von dort führt *Einstellungen → In die VR-Brille* hinüber: Die App startet neu und spielt an derselben Stelle weiter. Im Startmenü gibt es außerdem „Klangrausch in der Brille“.
 
 Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmpeg` für Radio und Audius. Die ZIP-Datei daneben ist dasselbe ohne Installation.
 
@@ -145,9 +145,9 @@ Display-Brillen wie die XREAL One und 1S zeigen Klangrausch räumlich, ohne Stea
 
 1. Brille als eigenen Bildschirm anschließen, nicht als Spiegelung.
 2. An der Brille den 3D-Modus einschalten, bei XREAL im Menü unter *Spatial Screen → 3D Mode → Full SBS*.
-3. In Klangrausch B drücken. Das Fenster wechselt von selbst auf den Bildschirm der Brille und füllt ihn.
+3. In Klangrausch B drücken. Das Fenster wechselt von selbst auf den Bildschirm der Brille und füllt ihn. Zieht man sie ab, ist es wieder ein Bild, bis sie zurück ist.
 
-Unter *Einstellungen → 3D-Brille* lässt sich die Tiefe in drei Stufen wählen. Umsehen geht mit der mittleren Maustaste, die Kopfbewegung der Brille liest Klangrausch nicht aus.
+Unter *Einstellungen → 3D-Brille wie XREAL* lässt sich die Tiefe in drei Stufen wählen. Umsehen geht mit der mittleren Maustaste, am Trackpad mit Strg und Ziehen. Die Kopfbewegung der Brille liest Klangrausch nicht aus.
 
 - `app/scripts/side_by_side.gd`: zwei Kameras, zwei Bilder nebeneinander, links das fürs linke Auge. Ein doppelt breiter Bildschirm (3840x1080) zeigt sie unverzerrt (Full SBS), auf einem gewöhnlichen sind sie gestaucht (Half SBS). Pult, Blatt und Mauszeiger liegen auf einer Bühne, die beide Augen sehen
 - `KR_SBS=1` beginnt gleich mit zwei Bildern

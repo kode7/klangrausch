@@ -26,6 +26,7 @@ var mouse := MouseHand.new()
 var bar: DeskBar
 var zoom := 1.0
 var asks := false  # something else waits for a click, so the pointer stays
+var away := false  # minimised or covered
 var twin: SideBySide  # while there is a picture for each eye
 var _root := Control.new()
 var _back := ColorRect.new()  # the glass of the bar
@@ -42,7 +43,7 @@ var _heard := ""
 var _level := -1
 var _before := Window.MODE_WINDOWED
 var _frame := Rect2i()  # the window while it does not fill the screen
-var _away := false
+var _choosing := false  # files, in the dialog
 var _noted := {}  # what has been kept
 var _settled := {}  # what it was a moment ago
 var _clock := 0.0
@@ -54,9 +55,12 @@ func open(m: Menu, saved: Dictionary) -> void:
 	menu = m
 	_noted = saved.duplicate()
 	zoom = clampf(saved.get("zoom", 1.0), 0.8, 1.6)
+	_frame = saved.get("rahmen", Rect2i())
 	Audio.volume = clampf(saved.get("laut", 1.0), LOUD, 1.0)
 	_can.assign(saved.get("gekonnt", []))
 	_place_window(saved)
+	if Rect2i(get_window().position, get_window().size).has_point(DisplayServer.mouse_get_position()):
+		_pointer = Vector2.ZERO
 	_fit()
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -79,9 +83,9 @@ func open(m: Menu, saved: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	if _away == (DisplayServer.window_can_draw() or DisplayServer.get_name() == "headless"):
-		_away = not _away
-		put_away.emit(_away)
+	if away == (DisplayServer.window_can_draw() or DisplayServer.get_name() == "headless"):
+		away = not away
+		put_away.emit(away)
 	_fit()
 	_show_pointer(asks or (visible and _shown > 0.0))
 	if not visible:  # during the opening
@@ -117,8 +121,9 @@ func _place_leaf(room: Vector2) -> void:
 		room.y - DeskBar.TALL - GAP * 2.0)
 
 
+## Hidden is hidden everywhere on a Mac. So never outside the window, or in the system's own dialog.
 func _show_pointer(on: bool) -> void:
-	var how := Input.MOUSE_MODE_VISIBLE if on and not twin else Input.MOUSE_MODE_HIDDEN
+	var how := Input.MOUSE_MODE_VISIBLE if on and not twin or _choosing or _pointer.x < 0.0 else Input.MOUSE_MODE_HIDDEN
 	if twin:
 		twin.pointer.visible = on
 	if Input.mouse_mode != how:
@@ -127,13 +132,13 @@ func _show_pointer(on: bool) -> void:
 
 ## The system's own dialog. It cannot offer files and folders at the same time.
 func open_files(folder := false) -> void:
-	if asks:
+	if asks or _choosing:
 		return
 	if _files == null:
 		_make_files()
 	_files.title = "Ordner mit Musik öffnen" if folder else "Musik öffnen"
 	_files.file_mode = FileDialog.FILE_MODE_OPEN_DIR if folder else FileDialog.FILE_MODE_OPEN_FILES
-	asks = true
+	_choosing = true
 	_files.popup_centered_ratio(0.7)
 
 
@@ -144,14 +149,14 @@ func _make_files() -> void:
 	_files.current_dir = Audio.music_dir()
 	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else [])
 	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), "Musik")
-	_files.canceled.connect(func() -> void: asks = false)
+	_files.canceled.connect(func() -> void: _choosing = false)
 	_files.files_selected.connect(_chosen)
 	_files.dir_selected.connect(func(path: String) -> void: _chosen([path]))
 	add_child(_files)
 
 
 func _chosen(paths: PackedStringArray) -> void:
-	asks = false
+	_choosing = false
 	brought.emit(paths)
 
 
@@ -233,6 +238,8 @@ class Card:
 
 func _input(e: InputEvent) -> void:
 	if not visible:
+		if e is InputEventMouseMotion:
+			_pointer = e.position
 		return
 	if e is InputEventMouseMotion:
 		if e.position.distance_to(_pointer) > 1.0 and not mouse.busy():  # who grabs the visual wants to see it
@@ -247,6 +254,8 @@ func _input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
 		_pointer = Vector2(-1, -1)
+	elif what == NOTIFICATION_WM_MOUSE_ENTER:
+		_pointer = Vector2.ZERO  # its place comes when it moves
 	elif what == NOTIFICATION_EXIT_TREE:
 		_settled = _state()
 		_keep_now()
@@ -344,13 +353,25 @@ func _hold_or_send() -> void:
 func wear(glasses: SideBySide, home: Node = null) -> void:
 	twin = glasses
 	reparent(twin.stage if twin else home, false)
+	if twin and SideBySide.screen() >= 0:
+		_fill(SideBySide.screen())
+
+
+## A Mac takes its time to leave the full screen, and forgets what it is told meanwhile.
+func _fill(screen: int) -> void:
 	var w := get_window()
-	var there := range(DisplayServer.get_screen_count()).filter(func(i: int) -> bool: return SideBySide.whole(DisplayServer.screen_get_size(i)))
-	if twin and not there.is_empty() and not w.current_screen in there:
+	if w.current_screen != screen:
 		if _full():
-			turn_full()
-		w.current_screen = there[0]
-	if twin and not there.is_empty() and not _full():
+			var was := w.size
+			w.mode = _before
+			var end := Time.get_ticks_msec() + 2000
+			while w.size == was and Time.get_ticks_msec() < end:
+				await get_tree().process_frame
+			await get_tree().create_timer(0.5).timeout
+			if twin == null:
+				return
+		w.current_screen = screen
+	if not _full():
 		turn_full()
 
 

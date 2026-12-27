@@ -113,7 +113,7 @@ func _ready() -> void:
 	xr = XRServer.find_interface("OpenXR")
 	if xr and not xr.is_initialized():
 		xr = null
-	Audio.offset = _cfg.get_value("takt", _offset_key(), _cfg.get_value("takt", "versatz", 0.0))
+	Audio.offset = _cfg.get_value("takt", _offset_key(), _cfg.get_value("takt", "versatz", 0.0) if xr else 0.0)  # the latter from before 0.3
 	_auto = _cfg.get_value("visuals", "auto", true)
 	playlists.read(_cfg, visuals.ids, visuals.names)
 	director.pace = _cfg.get_value("visuals", "dauer", director.pace)
@@ -170,7 +170,7 @@ func _ready() -> void:
 		_place_ui()
 		if desk:
 			menu.depth = clampi(_cfg.get_value("fenster", "tiefe", 2), 1, SideBySide.DEPTHS.size() - 1)
-			_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "zwei_bilder", false) == true)
+			_show_twin(OS.has_environment("KR_SBS") or _cfg.get_value("fenster", "zwei_bilder", false) == true and (SideBySide.screen() >= 0 or _cfg.get_value("fenster", "auf_brille", false) != true))
 	if OS.get_name() == "Android":
 		get_tree().on_request_permissions_result.connect(
 			func(_p: String, _g: bool) -> void: Audio.scan())
@@ -199,7 +199,13 @@ func _ready() -> void:
 	if _run_test(shots):
 		pass
 	elif not brought.is_empty():
-		_go_on(brought)
+		if xr:
+			_put_menu_away()
+			_go_on(brought)
+			_offer_menu()
+		else:
+			_go_on(brought)
+			desk.tell("Keine VR-Brille gefunden. Verbinde sie mit SteamVR und versuch es noch einmal")
 	elif opening:
 		_open(warned)
 	elif shots.is_empty():
@@ -240,11 +246,18 @@ func _set_depth(i: int) -> void:
 
 
 ## By key or in the settings. Not at once: the input that asks for it is still on its way through the desk.
+## If it was on glasses, it goes when they are gone, and comes back with them.
 func _ask_twin(on: bool, depth := menu.depth) -> void:
+	_keep("fenster", "auf_brille", on and SideBySide.screen() >= 0)
 	_show_twin.call_deferred(on)
 	_set_depth.call_deferred(depth)
 	_keep("fenster", "zwei_bilder", on)
 	_keep("fenster", "tiefe", depth)
+
+
+func _follow_glasses() -> void:
+	if _cfg.get_value("fenster", "zwei_bilder", false) == true and _cfg.get_value("fenster", "auf_brille", false) == true:
+		_show_twin(SideBySide.screen() >= 0)
 
 
 ## Whatever draws the visual at the moment.
@@ -274,6 +287,11 @@ func _sit_down() -> void:
 	desk.kept.connect(func(key: String, value: Variant) -> void: _keep("fenster", key, value))
 	desk.travelled.connect(_travel)
 	desk.twin_asked.connect(_ask_twin)
+	var glance := Timer.new()
+	glance.wait_time = 1.0
+	glance.autostart = true
+	glance.timeout.connect(_follow_glasses)
+	add_child(glance)
 	menu.twin_asked.connect(_ask_twin)
 	own = OwnMusic.new()
 	if _frozen:
@@ -1468,6 +1486,9 @@ func _refresh_rate() -> float:
 ## Fills the GPU: adds a million particles at a time while the frame budget allows.
 func _govern_desktop(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("a_quality", [1.6, 2.0, 2.4][visuals.level])
+	if desk and desk.away:  # nothing is drawn, and what was measured last says nothing
+		_govern_clock = -1.0
+		return
 	var sim := visuals.sim
 	var draw := 0.0
 	for view in _views():

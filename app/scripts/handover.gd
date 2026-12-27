@@ -21,6 +21,7 @@ static func leave(what: Dictionary) -> bool:
 		"--rendering-method", RenderingServer.get_current_rendering_method()]
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	OnlyOne.let_go()
 	return OS.create_process(OS.get_executable_path(), args) > 0
 
 

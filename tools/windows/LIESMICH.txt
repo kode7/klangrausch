@@ -45,7 +45,7 @@ Brille kurz absetzen: Die Musik wartet und geht beim Aufsetzen weiter.
 WENN ETWAS NICHT GEHT
 - Fehlt in der Bibliothek:  SteamVR einmal beenden und neu starten.
 - Bild nur auf dem Monitor: erst die Quest verbinden, dann in Klangrausch unten
-                            auf "Einstellungen" und "In die Brille" klicken.
+                            auf "Einstellungen" und "In die VR-Brille" klicken.
 - Kein Bild oder Absturz:   in einer Eingabeaufforderung in diesem Ordner
                             klangrausch.exe --rendering-method gl_compatibility
                             (leichtere Fassung mit weniger Visuals)

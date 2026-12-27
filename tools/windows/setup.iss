@@ -35,6 +35,7 @@ Name: "{autodesktop}\Klangrausch"; Filename: "{app}\klangrausch.exe"; Parameters
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register.ps1"""; Flags: runhidden
+Filename: "{app}\klangrausch.exe"; Parameters: "--xr-mode off --fenster"; Description: "{cm:LaunchProgram,Klangrausch}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register.ps1"" -Remove"; Flags: runhidden; RunOnceId: "steamvr"

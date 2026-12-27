@@ -169,6 +169,8 @@ func _hiding() -> void:
 	expect("Pult kommt mit der Maus", await until(func() -> bool: return desk._shown == 1.0, 1.0) and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
 	expect("Pult und Mauszeiger gehen nach drei Sekunden", await until(func() -> bool: return desk._shown == 0.0 and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, 5.0))
 	await shot("leer")
+	root.propagate_notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
+	expect("Neben dem Fenster ist der Mauszeiger da", await until(func() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, 0.5) and desk._shown == 0.0)
 	await mouse(Vector2(640, 780))
 	await wait(4.5)
 	expect("bleibt, solange die Maus darauf liegt", desk._shown == 1.0)
@@ -313,6 +315,15 @@ func _hand() -> void:
 	await mouse(Vector2(700, 300), MOUSE_BUTTON_RIGHT, true)
 	await wait(0.8)
 	expect("rechte Taste macht Licht", visuals.lamps[1].w > 0.5)
+	await mouse(Vector2(700, 300), MOUSE_BUTTON_RIGHT, false)
+	var click_with_ctrl := InputEventMouseButton.new()  # what a Mac makes of the left button with Ctrl
+	click_with_ctrl.button_index = MOUSE_BUTTON_RIGHT
+	click_with_ctrl.ctrl_pressed = true
+	click_with_ctrl.pressed = true
+	click_with_ctrl.position = Vector2(700, 300)
+	Input.parse_input_event(click_with_ctrl)
+	await frames(2)
+	expect("mit Strg sieht sie sich um", app.mouse._look and not app.mouse.trigger)
 	await mouse(Vector2(700, 300), MOUSE_BUTTON_RIGHT, false)
 	var near: float = visuals._now.pull
 	await roll(Vector2(700, 300), MOUSE_BUTTON_WHEEL_UP, 3)
@@ -560,10 +571,43 @@ func _twin() -> void:
 	for i in 12:
 		await mouse(Vector2(1270, 300) if i % 2 else Vector2(10, 300))
 	expect("Der Zeiger kommt an beide Ränder: %d" % twin._at.x, twin._at.x > 1200)
+	# On a screen of 16:10 the picture is wider than the window seen by the system's pointer.
+	root.size = Vector2i(1280, 800)
+	await wait(0.4)
+	await mouse(Vector2(-3, 300))
+	await mouse(Vector2(2, 2))
+	await mouse(Vector2(1278, 798))
+	expect("Auch bei 16:10: %s von %s" % [twin._at, twin.picture()], twin._at.x > twin.picture().x - 8 and twin._at.y > twin.picture().y - 8)
+	# Two fingers on the trackpad, with the pointer over the list.
+	await key(KEY_M)
+	app.menu._open_leaf(0)
+	await wait(0.6)
+	var list: ScrollContainer = app.desk.find_children("*", "ScrollContainer", true, false).filter(func(c: Node) -> bool: return c.get_parent().get_script() == load("res://scripts/track_table.gd"))[0]
+	var over := list.get_global_rect().get_center() / Vector2(twin.stage.size_2d_override) * Vector2(root.size)
+	await mouse(Vector2(-3, 300))
+	await mouse(over)
+	for i in 10:
+		var pan := InputEventPanGesture.new()
+		pan.position = over
+		pan.delta = Vector2(0, 1)
+		Input.parse_input_event(pan)
+		await process_frame
+	expect("Zwei Finger rollen die Liste: %d" % list.scroll_vertical, list.scroll_vertical > 5)
+	list.scroll_vertical = 0
+	app.menu.fold_up()
 	await key(KEY_B)
 	await until(func() -> bool: return app.twin == null, 2.0)
 	await wait(0.3)
 	expect("Noch einmal B, und es ist wieder ein Bild", app.twin == null and app.desk.get_viewport() == root and not root.disable_3d and before.is_finite())
+	# This computer has no such screen. If the two pictures were on one, they go when it does.
+	app._show_twin(true)
+	app._cfg.set_value("fenster", "zwei_bilder", true)
+	await wait(1.3)
+	expect("Zwei Bilder auf einem gewöhnlichen Bildschirm bleiben", app.twin != null)
+	app._cfg.set_value("fenster", "auf_brille", true)
+	expect("Ohne die Brille, auf der sie waren, ist es eins", await until(func() -> bool: return app.twin == null, 2.0))
+	app._cfg.set_value("fenster", "zwei_bilder", false)
+	app._cfg.set_value("fenster", "auf_brille", false)
 
 
 func _thrift() -> void:

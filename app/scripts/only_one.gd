@@ -9,7 +9,12 @@ const PATIENCE := 1500  # milliseconds
 
 var _name := "Klangrausch %d\n" % OS.get_user_data_dir().hash()
 var _port := FIRST_PORT + OS.get_user_data_dir().hash() % 200
-var _door := TCPServer.new()
+static var _door := TCPServer.new()
+
+
+## This one is about to leave and has started its successor, which must not take it for another.
+static func let_go() -> void:
+	_door.stop()
 
 
 ## True if there is another one. If somebody else has the port, or nobody answers, there is none.

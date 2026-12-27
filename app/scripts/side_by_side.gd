@@ -82,6 +82,14 @@ static func whole(room: Vector2i) -> bool:
 	return room.x > room.y * WIDE
 
 
+## The screen of such glasses, or -1.
+static func screen() -> int:
+	for i in DisplayServer.get_screen_count():
+		if whole(DisplayServer.screen_get_size(i)):
+			return i
+	return -1
+
+
 ## How large a picture is for one eye.
 func picture() -> Vector2i:
 	return _size
@@ -124,7 +132,8 @@ func _input(e: InputEvent) -> void:
 			before = _at
 			stage.notify_mouse_entered()
 		else:
-			_at = (_at + e.position - _was).clamp(Vector2.ZERO, Vector2(_size) - Vector2.ONE)
+			# The system's pointer stops at the edge, by then this one has to be there too.
+			_at = (_at + (e.position - _was) * maxf(_size.x / seen.x, 1.0)).clamp(Vector2.ZERO, Vector2(_size) - Vector2.ONE)
 		_was = e.position
 		var small := _on_stage(Vector2.ONE)
 		given = e.duplicate()
@@ -132,7 +141,10 @@ func _input(e: InputEvent) -> void:
 		given.global_position = given.position
 		if given is InputEventMouseMotion:
 			given.relative = (_at - before) * small
-	elif not e is InputEventKey and not e is InputEventPanGesture:
+	elif e is InputEventPanGesture:
+		given = e.duplicate()
+		given.position = _at * _on_stage(Vector2.ONE)
+	elif not e is InputEventKey:
 		return
 	stage.push_input(given, true)
 	if stage.is_input_handled():

@@ -59,7 +59,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT: _press(e)
-			MOUSE_BUTTON_RIGHT: trigger = true
+			MOUSE_BUTTON_RIGHT:  # what a Mac makes of the left one with Ctrl
+				_look = _look or e.ctrl_pressed
+				trigger = not e.ctrl_pressed
 			MOUSE_BUTTON_MIDDLE: _look = true
 			MOUSE_BUTTON_WHEEL_UP: _roll(1.0)
 			MOUSE_BUTTON_WHEEL_DOWN: _roll(-1.0)
@@ -101,7 +103,9 @@ func _input(e: InputEvent) -> void:
 				grip = false
 				trigger = trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 				_look = false
-			MOUSE_BUTTON_RIGHT: trigger = false
+			MOUSE_BUTTON_RIGHT:
+				trigger = false
+				_look = false
 			MOUSE_BUTTON_MIDDLE: _look = false
 
 
