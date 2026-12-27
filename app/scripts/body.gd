@@ -32,8 +32,14 @@ const VECTORS: Array[String] = ["at", "points", "spin", "middle", "line", "lean"
 const LEASH := 0.5  # whoever leans farther has taken a step
 const SETTLE := 20.0  # seconds until a new posture is the normal one
 const LINGER := 1.5  # seconds one is still busy after the last movement
+const STEPS := 6
+const STRIDE := 0.22  # metres
+const DIP := 0.018  # so far the head sinks at least when somebody bobs on the spot
+const FADES := 2.5  # seconds after which a step is forgotten
 
 static var groove := 0.0  # moves along with the music: 0 stands still, 1 dances
+static var ground := -1.65  # the real floor, seen from the middle of the visual: whoever stands on something stands on this
+static var steps := _none()  # the last ones, for `uniform vec4 steps[6]`: x and z seen from the middle, seconds ago, strength or 0
 static var forced := {}  # name -> number; for tests
 
 static var _head := {}
@@ -44,6 +50,10 @@ static var _home := Vector3.INF
 static var _angles := {}  # name -> [frame, angle]
 static var _frame := 0
 static var _idle := 99.0  # seconds since the listener last did something
+static var _steps: Array[Vector4] = []  # the same, but in the room
+static var _foot := Vector3(INF, 0, 0)  # where the head was at the last step, or how high since then
+static var _low := 0.0
+static var _right := false
 
 
 ## Every name there is, with its meaning.
@@ -70,6 +80,7 @@ static func feed(head: Dictionary, hands: Array[Dictionary], centre: Vector3, de
 		_home = _home.lerp(head.at, 1.0 - exp(-delta / SETTLE))
 		_home = (head.at as Vector3) + (_home - (head.at as Vector3)).limit_length(LEASH)
 	_head = _moved(head, _head, delta)
+	_walk(delta)
 	for i in 2:
 		_hands[i] = _moved(hands[i], _hands[i], delta)
 	var way: Vector3 = _hands[1].at - _hands[0].at if on("hands.line") else Vector3.ZERO
@@ -84,6 +95,45 @@ static func feed(head: Dictionary, hands: Array[Dictionary], centre: Vector3, de
 		var h := _hands[i]
 		if not h.is_empty() and (h.trigger > 0.5 or h.grip > 0.5 or h.pace > 0.5 or _of_hand(i, "raised", "") > 0.5):
 			_idle = 0.0
+
+
+## Nobody tracks the feet, but the head tells: it wanders on by a stride, or it sinks and comes up
+## again, which is a step on the spot. Left and right take turns.
+static func _walk(delta: float) -> void:
+	var under := -_centre.y
+	ground = lerpf(ground, under if under < -0.7 and under > -2.3 else -1.65, 1.0 - exp(-delta / 0.4))
+	for i in _steps.size():
+		_steps[i].z += delta
+	while not _steps.is_empty() and _steps[-1].z > FADES:
+		_steps.pop_back()
+	if not _head.is_empty():
+		var at: Vector3 = _head.at
+		if not _foot.is_finite() or at.distance_to(_foot) > 1.0:  # put on just now, or centred anew
+			_foot = at
+			_low = at.y
+		var bobbed := at.y - _low > DIP * 0.6 and _foot.y - _low > DIP
+		_foot.y -= 0.03 * delta  # the highest since the last step, sinking slowly
+		if at.y > _foot.y:
+			_foot.y = at.y
+			_low = at.y
+		_low = minf(_low, at.y)
+		if bobbed or Vector2(at.x - _foot.x, at.z - _foot.z).length() > STRIDE:
+			var hard := clampf((_foot.y - _low) / 0.05, 0.5, 1.0) if bobbed else 0.8
+			_right = not _right
+			var side := (_head.basis as Basis).x * (0.12 if _right else -0.12)
+			_steps.push_front(Vector4(at.x + side.x, at.z + side.z, 0.0, hard))
+			_steps.resize(mini(_steps.size(), STEPS))
+			_foot = at
+			_low = at.y
+	steps = _none()
+	for i in _steps.size():
+		steps[i] = _steps[i] - Vector4(_centre.x, _centre.z, 0, 0)
+
+
+static func _none() -> PackedVector4Array:
+	var out := PackedVector4Array()
+	out.resize(STEPS)
+	return out
 
 
 ## Is the listener in the middle of something: grabs, presses, holds a hand up, moves about? Then

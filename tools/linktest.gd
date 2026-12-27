@@ -73,6 +73,30 @@ func grooves(bpm: float, move: Callable, sure := 0.9, until := INF) -> float:
 	return mean
 
 
+## How many steps the floor notices in four seconds of that.
+func steps(move: Callable) -> int:
+	var many := 0
+	Body._steps.clear()
+	Body._foot = Vector3(INF, 0, 0)
+	for n in 4 * 90:
+		head = Vector3(0, 1.6, 0) + (move.call(n * DT) as Vector3)
+		var before: float = Body.steps[0].z if Body.steps[0].w > 0.0 else 99.0
+		Body.feed({"at": head, "basis": Basis.IDENTITY}, [{}, {}] as Array[Dictionary], Vector3(0.5, 1.6, 0), DT)
+		if Body.steps[0].w > 0.0 and Body.steps[0].z < before:
+			many += 1
+	return many
+
+
+func _steps() -> void:
+	expect("Schritte: wer still steht, macht keine", steps(func(t: float) -> Vector3: return Vector3(0.004 * sin(t), 0.004 * sin(t * 1.4), 0)) <= 1)
+	var walked := steps(func(t: float) -> Vector3: return Vector3(0.5 * t, 0, 0))
+	expect("Schritte: zwei Meter weit gehen", walked >= 7 and walked <= 10, walked)
+	expect("sie liegen dort, wo man ist, von der Mitte aus", absf(Body.steps[0].x - 1.5) < 0.4 and Body.steps[0].z < 0.5, Body.steps[0])
+	var bobbed := steps(func(t: float) -> Vector3: return Vector3(0, 0.02 * sin(t * 2.0 * TAU), 0))
+	expect("Schritte: zweimal je Sekunde auf der Stelle wippen", bobbed >= 6 and bobbed <= 9, bobbed)
+	expect("der Boden liegt so tief wie die Mitte hoch ist", close(Body.ground, -1.6), Body.ground)
+
+
 func _dance() -> void:
 	seed(4)
 	for bpm: float in [80.0, 120.0, 174.0]:
@@ -290,6 +314,7 @@ func _init() -> void:
 	expect("dreht sich so weit wie die Hände", close(way[0], 1.2, 0.05), way[0])
 
 	_dance()
+	_steps()
 	_busy()
 
 	# Mistakes are told and hurt nobody.

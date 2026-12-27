@@ -172,6 +172,21 @@ Meistens reichen Verknüpfungen, siehe „Der Körper steuert“. Für mehr:
 | `GpuSim.hands` | Strahl jeder Hand: `from`, `to`, `on`, und `grab` für den Trigger. Kann leer sein |
 | `host.leading(self)` | falsch, wenn das Visual gerade verschwindet. Dann nicht mehr auf Hände reagieren |
 
+## Der Platz zum Tanzen
+
+Klangrausch ist zuerst für die Brille da. Überleg dir deshalb als Erstes, **wo man steht**: auf einem Deck, einer Säule, einem Netz. Ein Bild, das nur vorn hängt, ist ein Fenster und kein Ort.
+
+| Wert | Bedeutung |
+| --- | --- |
+| `Body.ground` | Höhe des wirklichen Fußbodens, von der Mitte des Visuals aus, etwa -1.65. Leg die Standfläche in `step()` genau dorthin, dann stehen die Füße auf ihr. Auch im Sitzen stimmt er |
+| `Body.steps` | Die letzten sechs Schritte für `uniform vec4 steps[6]`: `x` und `z` von der Mitte aus, Sekunden seither, Stärke (0: keiner). Auch Wippen auf der Stelle zählt |
+| `Body.groove` | Wie sehr jemand mittanzt, 0 bis 1 |
+
+- Der Boden unter den Füßen bleibt ruhig: Er darf leuchten und klingen, aber nicht kippen, steigen oder wegfahren. Sonst wird einem schlecht.
+- Im Umkreis von etwa zwei Metern steht nichts, wogegen man tanzen würde.
+- Ringsum gibt es etwas zu sehen, auch hinten, oben und unten.
+- Beides ist ein Angebot. Im Sitzen und im Fenster gibt es keine Schritte, dann muss die Szene genauso gut sein.
+
 ## Der Körper steuert
 
 Ein Modul kann festlegen, was Hände und Kopf an ihm verändern. Dafür verknüpft es in `build()` eine Quelle über Algorithmen mit einem Ziel:

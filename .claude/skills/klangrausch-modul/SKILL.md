@@ -26,6 +26,7 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 
 ## Woran gute Module zu erkennen sind
 
+- Man steht an einem Ort: Der Platz zum Tanzen liegt auf `Body.ground`, antwortet auf `Body.steps`, und ringsum ist etwas zu sehen. Siehe „Der Platz zum Tanzen“ in `docs/module.md`. Damit fängt der Entwurf an.
 - Es hat Tiefe: mehrere Schalen, echte Flächen oder Strahlen aus beiden Augen. Ein flaches Muster auf einer Kugel reicht nicht.
 - Die Musik ist ohne Erklärung zu sehen, aber vor allem in der Bewegung.
 - Es verändert sich über Minuten und nicht nur im Takt.
