@@ -249,7 +249,7 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
 - Einstellungen "Bildqualität" (Auflösung, Rechenschritte, Teilchenzahl) und "Echte Spiegelungen": `Visuals.level`, `Visuals.traced`
 - `tools/icon.py`: zeichnet das Logo `app/icon.png`; `tools/gputest.sh`: Grafiklast am PC ohne Brille
-- `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster
+- `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster, oder die Höhe einer Hand, die zugreift
 
 ## Lizenz
 

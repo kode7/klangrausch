@@ -6,4 +6,6 @@ func build() -> void:
 	peaks = true
 	whole = true
 	settles = 2.6
-	simulate(preload("sim.gd").new())
+	var sand := preload("sim.gd").new()
+	sand.begin(chance)
+	simulate(sand)

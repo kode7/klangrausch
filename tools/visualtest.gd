@@ -128,6 +128,7 @@ func go() -> void:
 	juggle()
 	light()
 	gesture("oszilloskop-baender", func(v: Node3D) -> float: return uniform(v, "spread"))
+	pluck()
 	squeeze()
 	gesture("kaleidoskop", func(v: Node3D) -> float: return pow(2.0, -uniform(v, "narrow")))
 	outlines()
@@ -213,6 +214,43 @@ func juggle() -> void:
 	v.free()
 
 
+## The ribbons follow a hand a little way, slip off and swing until they rest.
+func pluck() -> void:
+	var v := made("oszilloskop-baender")
+	var hand := {"from": Vector3.ZERO, "to": Vector3.FORWARD * 4.5, "v_from": Vector3.ZERO, "v_to": Vector3.ZERO, "on": 1.0, "grab": 0.0}
+	var sims: GDScript = load("res://scripts/gpu_sim.gd")
+	sims.hands = [hand] as Array[Dictionary]
+	var drawn := func() -> Vector3:
+		var sum := Vector3.ZERO
+		for p: Object in v._plucks:
+			sum += p.drawn
+		return sum
+	play(v, 1.0)
+	expect("Bänder: eine ruhige Hand lässt sie in Ruhe", drawn.call() == Vector3.ZERO)
+	hand.grab = 1.0
+	play(v, 1.0, func(t: float) -> void: hand.to = Vector3.FORWARD.rotated(Vector3.UP, -0.4 * t) * 4.5)
+	expect("Bänder: sie folgen der Hand", drawn.call().x > 0.3, "%.2f" % drawn.call().x)
+	hand.grab = 0.0
+	var seen := {"back": 0.0, "leap": 0.0, "last": drawn.call().x}
+	play(v, 1.0, func(_t: float) -> void:
+		var x: float = drawn.call().x
+		seen.back = minf(seen.back, x)
+		seen.leap = maxf(seen.leap, absf(x - seen.last))
+		seen.last = x)
+	expect("Bänder: losgelassen schwingen sie zurück und darüber hinaus", seen.back < -0.15 and seen.leap < 0.08, "%.2f, höchstens %.3f je Bild" % [seen.back, seen.leap])
+	play(v, 5.0)
+	expect("Bänder: und kommen zur Ruhe", drawn.call().length() < 0.02, "%.3f" % drawn.call().length())
+	var most := [0.0]
+	host.lamps[0].w = 0.5  # the light of a hand that merely moves
+	play(v, 2.0, func(t: float) -> void:
+		hand.to = Vector3.FORWARD.rotated(Vector3.UP, -1.2 * t) * 4.5
+		most[0] = maxf(most[0], v._plucks.map(func(p: Object) -> float: return p.drawn.length()).max()))
+	expect("Bänder: eine bloße Hand zupft eines nach dem anderen", v._plucks.filter(func(p: Object) -> bool: return p.swings()).size() > 1 and most[0] < 0.75, "%.2f" % most[0])
+	host.lamps[0].w = 0.0
+	sims.hands = [] as Array[Dictionary]
+	v.free()
+
+
 ## Two fists that come together press the music down, one alone does not.
 func squeeze() -> void:
 	var v := made("strange-attractor")
@@ -290,6 +328,27 @@ func sand() -> void:
 	expect("Chladni: nach dem zweiten liegt er wieder", sim._air < 0.01, sim._air)
 	expect("Chladni: nichts davon springt", seen.leap < 0.15, seen.leap)
 	audio.drop = 0.0
+	# A hand that holds on tunes the ball, wherever it happens to be, and the music waits.
+	var hold := func(y: float, grip: float) -> float:
+		for n in 60:
+			Body.feed({"at": Vector3(0, 1.6, 0), "basis": Basis.IDENTITY},
+				[{}, {"at": Vector3(0.2, y, -0.4), "basis": Basis.IDENTITY, "trigger": 0.0, "grip": grip}] as Array[Dictionary], Vector3.ZERO, DT)
+			sim._tune(DT)
+			sim._choose(true, DT)
+			if grip == 0.0:
+				sim._change = minf(sim._change + DT / sim._takes, 1.0)
+		return sim._old + sim._change
+	sim.figure = 3
+	sim._change = 1.0
+	sim.pitch = 0.9
+	var same: float = hold.call(1.3, 1.0)
+	var up: float = hold.call(1.3 + 3.6 * sim.NOTCH, 1.0)
+	expect("Chladni: ein fester Griff ändert nichts, höher macht er die Figur feiner", absf(same - 3.0) < 0.02 and absf(up - 6.6) < 0.05, "%.2f und %.2f" % [same, up])
+	hold.call(1.0, 0.0)
+	expect("Chladni: losgelassen bleibt die nächste stehen, die Musik wartet", sim.figure == 7 and sim._change == 1.0, sim.figure)
+	hold.call(1.0, 1.0)
+	expect("Chladni: ganz unten sind es wenige Linien", hold.call(-0.5, 1.0) < 0.02)
+	Body.feed({}, [{}, {}] as Array[Dictionary], Vector3.ZERO, DT)
 	sim.free()
 
 
