@@ -94,11 +94,14 @@ vec4 wall(vec2 q, float s, float dist, float pixel, out float mixed) {
 		f = big ? f : g * 1.75;
 		float r = length(f), th = atan(f.y, f.x) + clock * (own - 0.5) * 0.5;
 		float d = r * (1.0 + (big ? 0.13 : 0.2) * cos(th * (big ? 8.0 : 5.0)) * smoothstep(0.03, 0.2, r));
-		float b = d * 15.0 - clock * 0.22;
+		float b = d * 15.0 + clock * 0.55;  // the yarns run down into the cup
 		float line = abs(fract(b) - 0.5) * 2.0;
 		float clear = told(big ? 0.133 : 0.076, grain);
-		o.x += w.x * (0.40 * smoothstep(0.52, 0.0, d) + 0.055 * (1.0 - line) * seen * clear + 0.10 * exp(-r * r * 160.0));
-		o.y += w.x * (smoothstep(1.0 - 2.2 * soft, 1.0, line) * seen * clear + 0.7 * exp(-r * r * 220.0));
+		// Open cups with a lip of petals. They breathe, each in its own time, and light lies in them.
+		float opens = 0.5 + 0.5 * sin(clock * 0.9 + own * 6.3), lip = mix(0.20, 0.33, opens);
+		float petal = 0.5 + 0.5 * cos(th * (big ? 8.0 : 5.0));
+		o.x += w.x * (0.34 * smoothstep(0.50, lip, d) * mix(0.75, 1.0, petal) - 0.40 * smoothstep(lip, 0.0, d) + 0.055 * (1.0 - line) * seen * clear * smoothstep(lip * 0.7, lip, d));
+		o.y += w.x * (smoothstep(1.0 - 2.2 * soft, 1.0, line) * seen * clear + 0.75 * bump((d - lip * 0.36) * 24.0) * clear + 0.35 * exp(-r * r * 70.0));
 		if (w.x == most) {
 			o.z = floor(b) + floor(own * 8.0);
 			o.w = mix(0.6, mod(floor(b), 2.0) < 0.5 ? 1.0 : DEEP, clear);

@@ -1,6 +1,7 @@
 extends Visual
 ## A flight through a tunnel whose walls carry the last seconds of the music. Whoever leans to
 ## a side, ducks or stretches flies into a bend that way. Open sounds widen it, dry ones close in.
+## A fist holds on to the walls: pulled, they bring the listener forward, pushed away they slow the flight.
 ## Before a drop it holds its breath; the drop throws it wide open, and new colours race ahead
 ## through it. Loud passages are bright, quiet ones dark, and it takes seconds from one to the other.
 
@@ -21,8 +22,8 @@ var _hard := 0.0  # and how hard that was
 var _snare := 0.0
 var _glow := 0.5
 var _glow_speed := 0.0
-var _hues := Vector2.ZERO  # how far the colours are turned: behind the wave of the last drop, and ahead of it
-var _wave := 99.0  # metres it has come
+var _hues := Vector2(0.375, 0.0)  # how far the colours are turned: behind the wave of the last drop, and ahead of it
+var _wave := -30.0  # metres it has come; the first one opens the flight
 var _burst := 0.0  # how brightly it lights up the lines
 var _fallen := Audio.drop
 var _dance := 0.0  # follows the groove of the listener over seconds
@@ -81,7 +82,8 @@ func step(delta: float) -> void:
 	_now_loud = lerpf(_now_loud, Audio.energy, 1.0 - exp(-delta / 0.25))
 	_usual_loud = lerpf(_usual_loud, Audio.energy, 1.0 - exp(-delta / 9.0))
 	var drive := clampf(_now_loud + (_now_loud / maxf(_usual_loud, 0.06) - 1.0) * 0.5, 0.0, 1.2)
-	var goal := minf((0.7 + 4.0 * pow(drive, 1.4)) * (1.0 - 0.6 * Audio.tension) + 3.2 * Audio.drop, 7.0)
+	var goal := minf((0.7 + 4.0 * pow(drive, 1.4)) * (1.0 - 0.6 * Audio.tension) + 3.2 * Audio.drop, 7.0) * pow(2.0, 1.3 * clampf(pull, -1.0, 1.0))
+	goal = minf(goal, 8.0)
 	if gentle:
 		_pace = lerpf(_pace, GENTLE, 1.0 - exp(-delta / 2.0))
 	else:

@@ -3,7 +3,8 @@ extends Visual
 ## layers close up, and by the time it falls the next form has grown out of the last: with that the
 ## stream sets in again. Quiet music leaves thin bands in the dark, loud music fills them. Where a
 ## hand points, another eye opens in its own colours, and the pattern winds around it: to the left
-## for the left hand, to the right for the right one. All of it takes its time, only the hands are
+## for the left hand, to the right for the right one. A fist takes hold of the stream: pulled, it
+## comes nearer faster, pushed away it turns back. All of it takes its time, only the hands are
 ## answered within a second.
 
 const STAY := Vector2(18.0, 40.0)  # seconds from one form to the next: at least, and at most
@@ -57,7 +58,7 @@ func step(delta: float) -> void:
 	_dance = lerpf(_dance, Body.groove, 1.0 - exp(-delta / 4.0))
 	_time += delta
 	var stream := 0.05 + (0.10 * _breath + 0.15 * _full) * (0.6 if gentle else 1.0)
-	_drift += delta * (stream * lerpf(1.0, Audio.surge, 0.5) * (1.0 - 0.96 * _hush) + 0.30 * _swing)
+	_drift += delta * (stream * lerpf(1.0, Audio.surge, 0.5) * (1.0 - 0.96 * _hush) + 0.30 * _swing + 0.45 * clampf(pull, -1.0, 1.0))
 	_well += delta * 0.35
 	_grow(delta)
 	var form := Vector4.ZERO
