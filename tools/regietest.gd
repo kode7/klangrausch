@@ -148,6 +148,7 @@ func _tour() -> void:
 ## Thirty frames a second, where a beat was never bright enough for the old rule.
 func _drop() -> void:
 	await _open("metaballs", 30)
+	m.visuals._now.peaks = false  # one that has nothing to say to a drop
 	_play("drop.wav")
 	m._auto_clock = 18.0
 	var before: int = m.visuals.index

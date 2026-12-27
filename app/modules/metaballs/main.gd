@@ -1,6 +1,7 @@
 extends Visual
 ## A cluster of melting metal. A pulled trigger blows up a ball at the hand; let go, it hovers
 ## there. A grip takes it, the swing of the arm throws it. The cluster draws it in, and it merges.
+## Before a drop all of it melts into a single trembling ball, which bursts when that falls.
 
 enum Ball { GROWS, HOVERS, HELD, FLIES, MERGED }
 const BALLS := 8
@@ -9,11 +10,17 @@ var _thrown: Array[Dictionary] = []  # balls from the hands
 var _dent := PackedVector3Array()  # how far each ball of the cluster is knocked away
 var _dent_v := PackedVector3Array()
 var _swell := 0.0
-var _wide := 0.84  # from the middle to each ball; louder music drives them apart
+var _wide := 0.84  # metres from the middle to each ball; louder music drives them apart
+var _one := 0.0  # how far they have melted into one
+var _burst := 0.0  # how far the last drop drives them out
+var _reach := 0.84  # _wide with both of these
+var _speed := 0.0  # of that
+var _clock := 0.0
 
 
 func build() -> void:
 	edges = true
+	peaks = true
 	settles = 1.2
 	pinned = mesh(ball(14.0), "metaballs")
 	pinned.position = Vector3(0, 0, -2.5)
@@ -31,6 +38,7 @@ func step(delta: float) -> void:
 	var dt := minf(delta, 0.03)
 	_swell *= exp(-dt * 3.0)
 	_wide = lerpf(_wide, 0.84 + 0.22 * Audio.energy, 1.0 - exp(-dt / 0.8))
+	_gather(dt)
 	var t := Audio.phase * 0.6
 	var turn := Basis.from_euler(Vector3(t * 0.23, t * 0.35, 0))
 	for i in 8:
@@ -39,9 +47,11 @@ func step(delta: float) -> void:
 		_dent[i] += _dent_v[i] * dt
 		# Each has a corner of a turning cube to itself and strays from it just far enough to
 		# touch a neighbour now and then.
-		var home := Vector3(1 - 2 * (i & 1), 1 - (i & 2), 1 - (i & 4) / 2) / sqrt(3.0) * _wide
+		var home := Vector3(1 - 2 * (i & 1), 1 - (i & 2), 1 - (i & 4) / 2) / sqrt(3.0) * _reach * (1.0 + 0.25 * _burst * sin(f * 2.4))
 		var p := turn * home + Vector3(sin(t * (0.7 + f * 0.09) + f * 2.4), sin(t * (0.9 - f * 0.05) + f * 1.7),
-			cos(t * (0.6 + f * 0.07) + f * 3.1)) * 0.33 + _dent[i]
+			cos(t * (0.6 + f * 0.07) + f * 3.1)) * 0.33 * (1.0 - _one) + _dent[i]
+		p += home.normalized() * 0.08 * _one * _one * sin(_clock * (24.0 + f * 1.7) + f * 2.1)
+		p = _past_me(p)
 		var s := Audio.bands[4 + i * 6]
 		_balls[i] = Vector4(p.x, p.y, p.z, 0.21 + 0.13 * s + 0.07 * Audio.beat + 0.07 * _swell)
 	_hand_balls(dt)
@@ -50,6 +60,26 @@ func step(delta: float) -> void:
 		_balls[8 + i] = Vector4(at.x, at.y, at.z, (_thrown[i].size as float) + 0.05 * Audio.beat + 0.10 * Audio.bands[6 + i * 5])
 	mats[0].set_shader_parameter("many", 8 + _thrown.size())
 	mats[0].set_shader_parameter("balls", _balls)
+
+
+func _gather(delta: float) -> void:
+	_clock = fmod(_clock + delta, 600.0)
+	var much := 0.5 if gentle else 1.0
+	var fell := Audio.drop * much
+	var goal := Audio.tension * much * (1.0 - fell)
+	# When the drop does not come after all, they part slowly.
+	_one = lerpf(_one, goal, 1.0 - exp(-delta / (0.25 if goal > _one or Audio.drop > 0.1 else 1.6)))
+	_burst = lerpf(_burst, fell, 1.0 - exp(-delta / (0.1 if fell > _burst else 1.0)))
+	_speed += ((lerpf(_wide + _burst * (0.3 + 0.8 * Audio.wide), 0.08, _one) - _reach) * 30.0 - _speed * 7.5) * delta
+	_reach += _speed * delta
+
+
+## No ball bursts into the listener's face.
+func _past_me(p: Vector3) -> Vector3:
+	if not Body.on("head.place"):
+		return p
+	var me := ((Body.read("head.place") as Vector3) - pinned.position) * grab
+	return me + (p - me).normalized() * maxf(p.distance_to(me), _burst)
 
 
 ## Where a ball sits at a hand, seen from the middle of the cluster.
@@ -139,9 +169,9 @@ func _hand_balls(delta: float) -> void:
 			Ball.MERGED:
 				var f: float = b.own
 				var t := Audio.phase * 0.5 + f
-				var home := grab * (Vector3(sin(t * 0.9 + f), sin(t * 0.7 + f * 2.0), cos(t * 0.8 + f * 3.0)) * 0.72)
-				v = (v.limit_length(3.0) + (home - at) * 5.0 * delta) * exp(-delta * 1.5)
-				at = (at + v * delta).limit_length(1.4)
+				var home := grab * (Vector3(sin(t * 0.9 + f), sin(t * 0.7 + f * 2.0), cos(t * 0.8 + f * 3.0)) * 0.72 * _reach / _wide)
+				v = (v.limit_length(3.0) + (home - at) * (5.0 + 15.0 * _burst) * delta) * exp(-delta * 1.5)
+				at = (at + v * delta).limit_length(1.4 + _burst)
 				if b.age < 30.0:
 					b.size = minf(b.size + delta * 0.10, 0.30)
 				else:

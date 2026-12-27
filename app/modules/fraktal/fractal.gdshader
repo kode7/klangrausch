@@ -6,6 +6,9 @@ render_mode unshaded, cull_disabled, depth_draw_never, blend_add, shadows_disabl
 // all sides, until the twelve corners of an icosahedron are filled and grow together.
 uniform float mirror = 0.0;  // 0 a single ball, 1 all mirrors meet in the listener
 uniform float clock = 0.0;
+uniform float size = 1.0;  // of the ball: a bud below 1
+uniform float away = 0.0;  // metres it has drifted off behind the mirrors
+uniform float leap = 0.0;  // how far its shape is ahead of the music
 const float R = 1.3;
 const vec3 MIRROR = vec3(-0.5, -0.809017, 0.309017);
 const vec3 HOME = vec3(0.525731, 0.0, 0.850651);  // a corner of the icosahedron, lies ahead
@@ -16,7 +19,7 @@ void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre;
 	eye = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre;
 	float open = 1.0 - mirror;
-	set_up = vec4(5.5 * open * open, mix(2.15, 2.12 + 0.30 * sin(clock * 0.55), mirror) * exp2(-0.6 * pull) - 0.07 * a_beat * mirror,
+	set_up = vec4(5.5 * open * open, mix(2.15, 2.12 + away, mirror) * exp2(-0.6 * pull) - 0.07 * a_beat * mirror,
 		clock * 0.05 * mirror, 0.0);
 }
 // Into the one chamber that holds the ball; `n` counts the reflections.
@@ -40,14 +43,15 @@ float bulb(vec3 p, int turns, out float trap) {
 	p.xz = rot(clock * 0.15) * p.xz;
 	p.yz = rot(clock * 0.07) * p.yz;
 	vec3 z = p;
-	vec3 c = mix(p, vec3(0.45 * sin(a_phase * 0.19), 0.55 * cos(a_phase * 0.13), 0.35 * sin(a_phase * 0.11 + 1.0)),
-		0.30 + 0.22 * sin(a_phase * 0.08));
-	float power = 6.5 + 1.5 * sin(a_phase * 0.07) + 0.4 * a_bass + 0.3 * a_beat;
+	float grown = a_phase + leap;
+	vec3 c = mix(p, vec3(0.45 * sin(grown * 0.19), 0.55 * cos(grown * 0.13), 0.35 * sin(grown * 0.11 + 1.0)),
+		0.30 + 0.22 * sin(grown * 0.08));
+	float power = 6.5 + 1.5 * sin(grown * 0.07) + 0.4 * a_bass + 0.3 * a_beat;
 	float dr = 1.0, r = length(z);
 	trap = 10.0;
 	for (int i = 0; i < turns; i++) {
 		if (r > 1.6) break;
-		float th = acos(clamp(z.y / max(r, 1e-4), -1.0, 1.0)) * power + a_phase * 0.12;
+		float th = acos(clamp(z.y / max(r, 1e-4), -1.0, 1.0)) * power + grown * 0.12;
 		float ph = atan(z.z, z.x) * 7.0;
 		float rp = pow(max(r, 1e-4), power - 1.0);
 		dr = rp * power * dr + 1.0;
@@ -57,13 +61,13 @@ float bulb(vec3 p, int turns, out float trap) {
 	}
 	return 0.5 * log(max(r, 1e-4)) * r / dr;
 }
-vec3 middle() { return normalize(HOME + vec3(0.10, 0.19, 0.0) * mirror) * set_up.y; }  // off the axis: petals
+vec3 middle() { return normalize(HOME + vec3(0.10, 0.19, 0.0) * mirror * size) * set_up.y; }  // off the axis: petals
 float map(vec3 p, int turns, out float trap, out float n) {
-	vec3 q = fold(aim(p), set_up.x, n) - middle();
+	vec3 q = (fold(aim(p), set_up.x, n) - middle()) / size;
 	float l = length(q);
 	trap = 1.0;
-	if (l > R + 0.12) return l - R;  // far from the ball: no need to look closely
-	return bulb(q, turns, trap);
+	if (l > R + 0.12) return (l - R) * size;  // far from the ball: no need to look closely
+	return bulb(q, turns, trap) * size;
 }
 void fragment() {
 	if (gone(WHERE)) discard;
@@ -88,7 +92,7 @@ void fragment() {
 		// Lit inside the one chamber: a light fixed in the room would break off at every mirror.
 		vec3 q = fold(aim(eye + rd * t), set_up.x, a_n);
 		vec3 look = normalize(q - fold(aim(eye + rd * (t - 0.002)), set_up.x, a_n));
-		q -= middle();
+		q = (q - middle()) / size;
 		vec2 e = vec2(1.0, -1.0) * (rich ? 0.0007 : 0.003) * (1.0 + t * mirror);
 		float a;
 		vec3 m = normalize(e.xyy * bulb(q + e.xyy, turns, a) + e.yyx * bulb(q + e.yyx, turns, a)

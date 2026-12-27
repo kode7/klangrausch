@@ -38,6 +38,81 @@ func uniform(v: Node3D, name: String) -> float:
 	return v.mats[0].get_shader_parameter(name)
 
 
+## Tension for eight seconds, then the drop at 0, or nothing at all when it is called off, and
+## after `again` seconds a second one. `each` is called after every step with the time.
+func toward_drop(v: Node3D, after: float, each: Callable, falls := true, again := INF, hard := 1.0) -> void:
+	audio.drop = 0.0
+	var next := [0.0, again] if falls else []
+	for n in ceili((8.0 + after) / DT):
+		var t := n * DT - 8.0
+		var goal := 0.0
+		if not next.is_empty() and next[0] < INF or (t < 0.0 and not falls):
+			goal = pow(1.0 - minf((next[0] if falls else 0.0) - t, 8.0) / 8.0, 2.0)
+		audio.tension = lerpf(audio.tension, goal, 1.0 - exp(-DT / (0.4 if goal > 0.0 else 0.15)))
+		audio.drop *= exp(-DT / 2.5)
+		if not next.is_empty() and t >= next[0]:
+			next.pop_front()
+			audio.drop = hard
+			audio.part += 1
+		play(v, DT)
+		each.call(t)
+	audio.tension = 0.0
+	audio.drop = 0.0
+
+
+## What every answer to a drop has in common. `open` tells how far the visual is open; `begin`
+## brings a new one to where it is to be looked at.
+func gesture(id: String, open: Callable, begin := Callable()) -> void:
+	var seen := {}
+	for how: String in ["fällt", "ruhig", "abgesagt", "doppelt", "schwach", "plötzlich"]:
+		var v := made(id)
+		audio.energy = 0.5
+		v.gentle = how == "ruhig"
+		if begin.is_valid():
+			begin.call(v)
+		play(v, 1.0)
+		var rest: float = open.call(v)
+		var s := {"rest": rest, "least": INF, "most": -INF, "late": 0.0, "jump": 0.0, "jerk": 0.0, "at": rest, "speed": 0.0}
+		var watch := func(t: float) -> void:
+			var now: float = open.call(v)
+			var speed: float = (now - s.at) / DT / rest
+			s.jump = maxf(s.jump, absf(speed))
+			s.jerk = maxf(s.jerk, absf(speed - s.speed))
+			s.at = now
+			s.speed = speed
+			if t < 0.05:
+				s.least = minf(s.least, now)
+			else:
+				s.most = maxf(s.most, now)
+		if how == "plötzlich":
+			audio.drop = 1.0
+			for n in 180:
+				play(v, DT)
+				audio.drop *= exp(-DT / 2.5)
+				watch.call(n * DT)
+			audio.drop = 0.0
+		else:
+			toward_drop(v, 4.0, watch, how != "abgesagt", 2.0 if how == "doppelt" else INF, 0.25 if how == "schwach" else 1.0)
+		play(v, 14.0)
+		s.late = open.call(v)
+		seen[how] = s
+		v.gentle = false
+		v.free()
+	audio.energy = 0.0
+	var f: Dictionary = seen["fällt"]
+	expect("%s: zieht sich vor dem Drop zusammen und geht dann weiter auf als sonst" % id, f.least < f.rest * 0.75 and f.most > f.rest * 1.1,
+		"%.2f, %.2f, %.2f" % [f.rest, f.least, f.most])
+	expect("%s: danach wieder wie zuvor" % id, absf(f.late / f.rest - 1.0) < 0.1, "%.2f" % f.late)
+	var g: Dictionary = seen["ruhig"]
+	expect("%s: bei ruhiger Fahrt schwächer" % id, g.most - g.least < (f.most - f.least) * 0.7, "%.2f bis %.2f" % [g.least, g.most])
+	var c: Dictionary = seen["abgesagt"]
+	expect("%s: ein abgesagter Drop löst sich langsam" % id, c.most < c.rest * 1.1 and c.jump < f.jump * 0.6, "höchstens %.2f, Tempo %.2f statt %.2f" % [c.most, c.jump, f.jump])
+	var w: Dictionary = seen["schwach"]
+	expect("%s: auch ein schwacher Drop öffnet es, aber nicht so weit" % id, w.most > w.rest * 0.98 and w.most < f.most, "%.2f" % w.most)
+	for how: String in seen:
+		expect("%s: kein Sprung, Drop %s" % [id, how], seen[how].jerk < 0.8, "%.2f" % seen[how].jerk)
+
+
 func _init() -> void:
 	go.call_deferred()
 
@@ -47,9 +122,14 @@ func go() -> void:
 	audio.set_process(false)
 	host = load("res://scripts/visuals.gd").new()
 	mirrors()
+	gesture("fraktal", func(v: Node3D) -> float: return uniform(v, "size"))
 	pace()
+	gesture("metaballs", func(v: Node3D) -> float: return v._reach)
+	juggle()
 	light()
+	gesture("oszilloskop-baender", func(v: Node3D) -> float: return uniform(v, "spread"))
 	squeeze()
+	gesture("kaleidoskop", func(v: Node3D) -> float: return pow(2.0, -uniform(v, "narrow")))
 	outlines()
 	print("VISUALTEST %s" % ("bestanden" if bad == 0 else "%d FEHLER" % bad))
 	host.free()
@@ -99,6 +179,34 @@ func light() -> void:
 	expect("Tunnel: vor dem Drop am dunkelsten", uniform(v, "glow") < 0.1, uniform(v, "glow"))
 	audio.tension = 0.0
 	audio.energy = 0.0
+	v.free()
+
+
+## A ball in the hand stays there while the others melt and burst, and one that is thrown arrives.
+func juggle() -> void:
+	var v := made("metaballs")
+	var hand := {"from": Vector3(0.2, 1.4, -0.4), "to": Vector3(0.2, 1.4, -5.0), "v_from": Vector3.ZERO, "v_to": Vector3.ZERO, "on": 1.0, "grab": 1.0}
+	var sims: GDScript = load("res://scripts/gpu_sim.gd")
+	sims.hands = [hand] as Array[Dictionary]
+	audio.tension = 1.0
+	play(v, 1.0)
+	hand.grab = 0.0
+	play(v, 0.5)
+	expect("Metaballs: unter Spannung lässt sich eine Kugel aufblasen und greifen", v._thrown.size() == 1 and v.catch(0) and v.holding(0))
+	host.grips[0] = true
+	audio.tension = 0.0
+	audio.drop = 1.0
+	play(v, 1.0)
+	var away: float = v._thrown[0].at.distance_to(v._tip(0, v._thrown[0].size))
+	expect("Metaballs: am Drop bleibt sie in der Hand", v.holding(0) and away < 0.02, "%.3f m" % away)
+	audio.tension = 1.0
+	audio.drop = 0.0
+	play(v, 0.2, func(t: float) -> void: hand.from = Vector3(0.2, 1.4 + 0.6 * t, -0.4 - 3.0 * t))
+	host.grips[0] = false
+	play(v, 6.0)
+	expect("Metaballs: geworfen kommt sie auch in der einen Kugel an", v._thrown[0].state == v.Ball.MERGED and v._thrown[0].at.length() < 0.4, v._thrown[0].at.length())
+	sims.hands = [] as Array[Dictionary]
+	audio.tension = 0.0
 	v.free()
 
 
@@ -160,4 +268,14 @@ func mirrors() -> void:
 	expect("Fraktal: und der übernächste holt sie zurück", uniform(v, "mirror") == 1.0, uniform(v, "mirror"))
 	play(v, 70.0)
 	expect("Fraktal: ohne Abschnitte gehen sie von allein", uniform(v, "mirror") == 0.0, uniform(v, "mirror"))
+	var least := [1.0]  # a function only shares what is not a plain number
+	var watch := func(_t: float) -> void: least[0] = minf(least[0], uniform(v, "mirror"))
+	toward_drop(v, 5.0, func(t: float) -> void:
+		if t >= 0.0:
+			watch.call(t))
+	expect("Fraktal: ein Drop ruft sie, und sie sind da, wenn er fällt", least[0] > 0.95 and least[0] < 1.0, least[0])
+	play(v, 20.0)
+	least[0] = 1.0
+	toward_drop(v, 5.0, watch)
+	expect("Fraktal: um einen Drop bleiben sie da", least[0] > 0.95, least[0])
 	v.free()
