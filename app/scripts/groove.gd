@@ -10,12 +10,14 @@ const MEMORY := 2.4  # seconds
 const HEAD_LEAST := 0.006  # metres to and fro that begin to count
 const HAND_LEAST := 0.025
 const NECK := 0.15  # metres: makes a way out of a nod
+const TRUST := 30.0  # seconds that a beat is remembered: through the pause before a drop people dance on
 const WALK := Vector2(0.2, 0.4)  # metres a second that lead somewhere are steps, not a dance
 
 var now := 0.0
 var _parts: Array[Dictionary] = [{}, {}, {}]  # head, hands
 var _drift := Vector3.ZERO
 var _walks := 0.0
+var _trust := 0.0
 
 
 ## `head` and each hand as in Body.feed, {} for what is not there. `beats` counts them, `sure` is
@@ -28,7 +30,8 @@ func follow(head: Dictionary, hands: Array[Dictionary], beats: float, period: fl
 	_walks = lerpf(_walks, _drift.length(), 1.0 - exp(-delta / 1.5))
 	# Aimless movement fits by chance too, the more so the slower the music: up to 0.36 at 80 beats
 	# a minute and 0.10 at 174. People who nod unevenly reach 0.6 and 0.4.
-	var goal := smoothstep(0.5 * period, 0.5 * period + 0.2, most) * smoothstep(0.3, 0.5, sure) * (1.0 - smoothstep(WALK.x, WALK.y, _walks))
+	_trust = maxf(smoothstep(0.15, 0.35, sure), _trust * exp(-delta / TRUST))
+	var goal := smoothstep(0.5 * period, 0.5 * period + 0.2, most) * minf(_trust * 1.6, 1.0) * (1.0 - smoothstep(WALK.x, WALK.y, _walks))
 	now = lerpf(now, goal, 1.0 - exp(-delta / 1.2))
 	return now
 

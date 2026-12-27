@@ -54,8 +54,8 @@ func made(d: Dummy, sources: Array, formula := Callable()) -> Link:
 
 
 ## How much of it counts as going along with the music, after twelve seconds. `move` gets the
-## time and sets head, turn and at.
-func grooves(bpm: float, move: Callable, sure := 0.9) -> float:
+## time and sets head, turn and at. From `until` on the beat is out of hearing.
+func grooves(bpm: float, move: Callable, sure := 0.9, until := INF) -> float:
 	var g := Groove.new()
 	var last := 0.0
 	var mean := 0.0
@@ -68,7 +68,7 @@ func grooves(bpm: float, move: Callable, sure := 0.9) -> float:
 		for i in 2:
 			at[i] += Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.0004  # as the cameras see it
 		var hands: Array[Dictionary] = [{"at": at[0], "basis": bases[0]}, {"at": at[1], "basis": bases[1]}]
-		last = g.follow({"at": head, "basis": turn}, hands, t * bpm / 60.0, 60.0 / bpm, sure, DT)
+		last = g.follow({"at": head, "basis": turn}, hands, t * bpm / 60.0, 60.0 / bpm, sure if t < until else 0.08, DT)
 		mean += last / 360.0 if n >= 8 * 90 else 0.0
 	return mean
 
@@ -111,7 +111,8 @@ func _dance() -> void:
 		for i in 2:
 			at[i] += Vector3(there, 0, 0.15 * sin(t * TAU + i * PI))
 	expect("Umhergehen, zufällig im Tempo der Musik", grooves(120.0, walk) < 0.2, grooves(120.0, walk))
-	expect("ohne sicheren Takt zählt nichts", grooves(120.0, func(t: float) -> void: head.y += 0.03 * sin(t * 2.0 * TAU), 0.2) < 0.02)
+	expect("wer durch die Pause weitertanzt, tanzt", grooves(120.0, func(t: float) -> void: head.y += 0.03 * sin(t * 2.0 * TAU), 0.9, 4.0) > 0.7)
+	expect("ohne sicheren Takt zählt nichts", grooves(120.0, func(t: float) -> void: head.y += 0.03 * sin(t * 2.0 * TAU), 0.1) < 0.02)
 	head = Vector3(0, 1.6, 0)
 	turn = Basis.IDENTITY
 	at = [Vector3(-0.3, 1.4, -0.4), Vector3(0.3, 1.4, -0.4)]

@@ -183,6 +183,11 @@ func follow(delta: float) -> void:
 			m.set_shader_parameter(target, _value)
 
 
+## Does it follow hands that are raised right now?
+func led() -> bool:
+	return "hands.raised" in _gates and Body.on("hands.raised") and Body.read("hands.raised") > 0.6
+
+
 func _weight() -> float:
 	for name in names:
 		if not Body.on(name):

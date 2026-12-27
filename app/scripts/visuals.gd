@@ -214,7 +214,7 @@ func peaks() -> bool:
 
 ## Do hands hold on to it, or to something in it?
 func gripped() -> bool:
-	return _now != null and (_now.held or true in grips or _now.holding(0) or _now.holding(1))
+	return _now != null and (_now.held or true in grips or _now.holding(0) or _now.holding(1) or _now.links.any(func(l: Link) -> bool: return l.led()))
 
 
 ## How far one can walk about in it, see Visual.roam.

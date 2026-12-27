@@ -10,6 +10,7 @@ const FAR := 1.5  # metres from the listener to its middle
 const REACH := 1.5  # its radius as the mesh is made
 const LEAST := 0.2
 const MOST := 3.3
+const SMALL := 0.7  # let go smaller than this it slowly grows back, or the next drop would be lost in a dot
 
 var _radius := 1.0
 var _place := Vector3(0, 0, -FAR)
@@ -30,6 +31,8 @@ func build() -> void:
 	settles = 1.2
 	lasting = ["_radius", "_place", "_room", "_burst"]
 	pinned = mesh(once("paths", _attractor_mesh), "attractor")
+	grab = Basis(Vector3.UP, chance * TAU) * grab
+	_burst = chance * 2.0
 	_put()
 	mats[0].set_shader_parameter("thin", 0.55 if rich else 1.0)
 	# As large as it has to be to fill the gap between the hands, seen from here.
@@ -77,6 +80,8 @@ func step(delta: float) -> void:
 	if not host.leading(self):
 		_squeezed *= exp(-delta / 0.13)
 	Audio.veil = _squeezed
+	if not links.any(func(l: Link) -> bool: return l.led()):
+		_radius = maxf(_radius, lerpf(_radius, SMALL, 1.0 - exp(-delta / 6.0)))
 	var goal := lerpf(0.78, 1.26, Audio.wide) * (1.0 - 0.24 * Audio.tension) * (1.0 + 0.18 * Audio.drop)
 	goal = minf(goal, 1.28)  # not into the listener's face
 	_room = lerpf(_room, goal, 1.0 - exp(-delta / 0.35))
