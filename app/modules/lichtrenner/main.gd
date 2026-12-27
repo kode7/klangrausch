@@ -3,6 +3,8 @@ extends Visual
 ## crossing. All cycles ride evenly; it is the city, the sun and the stars that dance. The world is
 ## moved and turned around the listener, so the sun, fixed in that world, comes into view and leaves
 ## it again. Being turned is what makes people sick: hence wide bends without a jerk, see _heading().
+## Before a drop the city ducks and the sun goes down, and the ride turns towards it in time: the
+## drop sends a ring of light through the streets, where the houses rise, and lifts the sun.
 
 const BLOCK := 36.0
 const STREET := 5.0  # half width
@@ -16,6 +18,7 @@ const RIVALS := 3  # they ride the same route, a little ahead
 const STRAYS := 3  # these go their own ways
 const LEAD := 27.0  # metres to the first of the rivals, at most
 const REACH := 90.0  # length of a wall of light
+const SOON := 24.0  # seconds before a drop from which on the route leads towards the sun
 const WAYS: Array[Vector2] = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 const COLOURS: Array[Color] = [Color(0.05, 0.75, 1.0), Color(1.0, 0.33, 0.03), Color(1.0, 0.06, 0.38), Color(0.95, 0.75, 0.10),
 	Color(0.35, 0.15, 1.0), Color(0.10, 1.0, 0.55), Color(1.0, 0.33, 0.03)]
@@ -75,6 +78,18 @@ var _dance := Vector2.ZERO  # the same with a soft start
 var _beats := 0
 var _delta := 0.0
 var _narrow := 0.0  # how far the edge of the view has closed
+var _fallen := Audio.drop
+var _since := 99.0  # seconds since the last drop
+var _aimed := INF  # the drop the route has been laid for
+var _crouch := 0.0  # how low the city ducks
+var _surge := Vector3(1e3, 0.0, 0.0)  # the ring of the last drop: radius, how low the city was, light
+var _high := 0.15  # of the sun
+var _rising := 0.0
+var _lift := 0.0
+
+
+func _init() -> void:
+	peaks = true
 
 
 func build() -> void:
@@ -293,13 +308,67 @@ func _plan(r: Rider, count: int) -> void:
 		r.legs.append(Vector3i(leg.x + step.x, leg.y + step.y, posmod(leg.z + turn, 4)))
 
 
-## Chooses the next turn that nobody on the route has reached yet, and lights the way there.
-func steer(side: int) -> bool:
+## The first street that nobody on the route has reached yet, not even the bend into it.
+func _free() -> int:
 	var first := 1
 	var ahead := _length(_me.legs, _me.before, 0) - _me.along
 	while ahead < LEAD + _road[-1].x:
 		ahead += _length(_me.legs, _me.before, first)
 		first += 1
+	return first
+
+
+## Lays the route so that the last bend before a drop leads towards the sun, and then goes straight on
+## for a while. Of some routes made as always it takes the one that turns last; the way the listener
+## has chosen stays. If there is none, nothing changes.
+func _aim(till: float) -> void:
+	var first := _free()
+	if _choices[0].wanted:
+		for i in range(first, _me.legs.size()):
+			if Vector2(_me.legs[i].x, _me.legs[i].y) == _choices[0].crossing:
+				first = i + 1
+	var until := maxi(ceili(till * _speed / BLOCK), first)  # where the drop falls, at the latest
+	var old := _me.legs
+	var best := old
+	var latest := 0.0
+	for n in 40:
+		_me.legs = old.duplicate() if n == 0 else old.slice(0, first)
+		if n > 0:
+			_plan(_me, randi_range(first, until))
+		while _me.legs.size() < until + 4:
+			var leg := _me.legs[-1]
+			_me.legs.append(leg + Vector3i(int(WAYS[leg.z].x), int(WAYS[leg.z].y), 0))
+		var last := _last_bend(till)
+		if last > latest:
+			latest = last + (3.0 if n == 0 else 0.0)
+			best = _me.legs
+	_me.legs = best
+
+
+## Seconds to the last bend of the route before a drop, 0 if it does not lead towards the sun then.
+func _last_bend(till: float) -> float:
+	var at := -_me.along / _speed
+	var slower := (BEND / _pace(1.0) - BEND / _speed) * 0.7  # what a bend costs
+	var last := 0.01
+	var way := _me.before
+	var after := 0
+	for i in _me.legs.size() - 1:
+		if _me.legs[i].z != way:
+			if i > 0 and at + slower + BEND * 0.5 / _speed > till - 2.5:
+				return 0.0
+			last = maxf(at, last)
+			at += slower
+		way = _me.legs[i].z
+		at += _length(_me.legs, _me.before, i) / _speed
+		after += int(at > till)
+		if after > 3:
+			break
+	return last if way == 0 else 0.0
+
+
+## Chooses the next turn that nobody on the route has reached yet, and lights the way there.
+func steer(side: int) -> bool:
+	var first := _free()
 	var leg := _me.legs[first - 1]
 	var way := posmod(leg.z + side, 4)
 	var step := Vector2i(WAYS[leg.z])
@@ -379,6 +448,12 @@ static func _bend(crossing: Vector2, into: int, out: int, q: float, size: float)
 		smoothstep(0.0, EASE, minf(q, 1.0 - q)) * (1.0 if posmod(out - into, 4) == 1 else -1.0))
 
 
+## In a bend all of them slow down as far as it takes to never turn faster than this.
+func _pace(bend: float) -> float:
+	var turning := _speed / RADIUS * bend / deg_to_rad(30.0 if gentle else 60.0)
+	return _speed * pow(1.0 + turning * turning * turning * turning, -0.25)
+
+
 func _follow(r: Rider, pose: Spot) -> void:
 	var right := Vector2(-pose.way.y, pose.way.x)
 	# Whoever rides on the inner side comes to the middle in a bend, or a house would be in the way.
@@ -401,18 +476,44 @@ func _follow(r: Rider, pose: Spot) -> void:
 				node.transform.basis = Basis.from_scale(Vector3(1, -1, 1)) * node.transform.basis
 
 
+## The city holds its breath before a drop. When it falls, a ring runs out from the rider. Houses
+## rise where it passes, and the sun swings up; all of that works as well without any notice.
+func _breathe(dt: float) -> void:
+	var force := 0.5 if gentle else 1.0
+	_since += dt
+	_surge.x += 45.0 * dt
+	_surge.z = smoothstep(0.0, 0.3, _since) * exp(-_since / 3.0) * force
+	if Audio.drop > _fallen + 0.2:
+		_lift = Audio.drop * force
+		if _surge.x > 130.0:  # or the first ring is still on its way
+			_since = 0.0
+			_surge = Vector3(0.0, _crouch, 0.0)
+			_crouch = 0.0
+	_fallen = Audio.drop
+	_crouch = lerpf(_crouch, 0.75 * Audio.tension * force if _since > 1.0 else 0.0, 1.0 - exp(-dt / 0.35))
+	_lift *= exp(-dt / 8.0)
+	_rising += ((0.15 - 0.36 * _crouch + 0.20 * _lift - _high) * 5.0 - _rising * 4.0) * dt
+	_high += _rising * dt
+	for m in mats:
+		m.set_shader_parameter("high", _high)
+		m.set_shader_parameter("crouch", _crouch)
+		m.set_shader_parameter("surge", _surge)
+	var till := Audio.score.coming(Score.DROP, Audio.clock.time + Audio.offset)
+	if till < SOON and absf(till + Audio.clock.time - _aimed) > 0.5:
+		_aimed = till + Audio.clock.time
+		_aim(till)
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_time += dt
 	_delta = dt
+	_breathe(dt)
 	var clock := Audio.clock
 	# An even pace. Louder music only makes it a little faster over several seconds.
 	var wish := 9.0 + 3.0 * Audio.energy if gentle else 12.0 + 7.0 * Audio.energy
 	_speed = Audio.sane(lerpf(_speed, wish, 1.0 - exp(-dt * 0.25)), 14.0, "speed")
-	# In a bend all of them slow down as far as it takes to never turn faster than this.
-	var most := deg_to_rad(30.0 if gentle else 60.0)
-	var turning := _speed / RADIUS * absf(_pose(_me.legs, _me.before, _me.along).bend) / most
-	var pace := _speed * pow(1.0 + turning * turning * turning * turning, -0.25)
+	var pace := _pace(absf(_pose(_me.legs, _me.before, _me.along).bend))
 	_me.along += pace * dt
 	if _me.along >= _length(_me.legs, _me.before, 0):
 		_next_street()
@@ -493,6 +594,7 @@ func _next_street() -> void:
 			r.trail[i] -= Vector2(step) * BLOCK
 	_plan(_me, 6)
 	_place_city()
+	_aimed = INF  # it may have come out sooner or later than reckoned
 
 
 func _place_city() -> void:

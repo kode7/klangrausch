@@ -13,7 +13,7 @@ varying flat float top;
 void vertex() {
 	info = INSTANCE_CUSTOM;
 	vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-	float grow = hop(info);
+	float grow = hop(info) * stand(length(MODEL_MATRIX[3].xz - a_centre.xz));
 	size.y *= grow;
 	info.x *= grow;
 	vec3 v = VERTEX * size, n = abs(NORMAL);
@@ -31,7 +31,7 @@ void fragment() {
 	float px = max(length(dFdx(p)), length(dFdy(p)));
 	vec3 d = normalize(at);
 	vec2 w = (inward * vec4(at + a_centre, 1.0)).xz;
-	float mine = hand_wave(info.w > 0.5 ? vec3(at.x, -3.2 - at.y, at.z) : at) + 0.9 * chosen(w).y;
+	float mine = hand_wave(info.w > 0.5 ? vec3(at.x, -3.2 - at.y, at.z) : at) + 0.9 * chosen(w).y + front(length(w - rider));
 	vec3 c = facade(p, half_size, up, top, info, px, mine);
 	// Faint sheen of the sky on the glass.
 	float away = length(at.xz);

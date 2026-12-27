@@ -3,12 +3,20 @@
 uniform vec2 sun = vec2(0.0, -1.0);  // its direction as seen from the rider, who turns
 uniform float ring = 0.0;  // runs from 0 to 1 between two beats
 uniform vec2 dance = vec2(0.0);  // swings with even beats, with odd beats
+uniform float high = 0.15;  // how high the sun stands
+uniform float crouch = 0.0;  // before a drop the city ducks
+uniform vec3 surge = vec3(1e3, 0.0, 0.0);  // and rises where the ring of the drop has come: its radius, how low it finds the city, light
 uniform float narrow = 0.0;  // the edge of the view closes while the ride turns
 const vec3 MINE = vec3(1.0, 0.60, 0.16);  // what the listener lights
 // How much taller a block is right now; half of the city moves on each beat. `info`: height, chance, band.
 float hop(vec4 info) {
 	return 1.0 + min((0.35 + 2.6 * spec_calm(info.z)) * (info.y < 0.5 ? dance.x : dance.y) / info.x, 0.5);
 }
+// What a block has left of its height, so far away from the rider.
+float stand(float away) {
+	return (1.0 - crouch) * (1.0 - surge.y * smoothstep(surge.x - 26.0, surge.x, away) + 0.3 * surge.y * bump((surge.x - 38.0 - away) / 14.0));
+}
+float front(float away) { return surge.z * bump((away - surge.x) / (3.0 + 0.05 * surge.x)); }
 // `v`: as seen from between the eyes, so that both see the same.
 float in_view(vec3 v) { return mix(1.0, smoothstep(0.72, 0.90, -normalize(v).z), narrow); }
 // Light of a hand on what lies there. It runs away from the listener in slow waves.
@@ -23,8 +31,8 @@ vec3 haze_at(vec3 d, vec2 to) {
 }
 vec3 haze(vec3 d) { return haze_at(d, sun); }
 vec3 sunlight_at(vec3 d, vec2 to, float soft) {
-	vec3 s = normalize(vec3(to.x, 0.15, to.y));
-	float swing = dance.x + dance.y, size = 0.27 + 0.02 * a_calm + 0.020 * swing;
+	vec3 s = normalize(vec3(to.x, high, to.y));
+	float swing = dance.x + dance.y, size = 0.27 + 0.6 * max(high - 0.15, 0.0) + 0.02 * a_calm + 0.020 * swing;
 	float r = acos(clamp(dot(d, s), -1.0, 1.0)) / size, y = (d.y - s.y) / size;
 	float bars = smoothstep(-0.12, 0.12, sin(y * 21.0 + a_phase * 0.6 - 1.3 * swing) + 0.95 + y * 1.7);
 	vec3 c = mix(vec3(0.80, 0.03, 0.26), vec3(0.95, 0.36, 0.04), smoothstep(-0.8, 0.9, y)) * smoothstep(1.0 + soft, 1.0 - soft, r) * bars * 0.62;
@@ -67,5 +75,6 @@ vec3 street_lines(vec2 w, vec2 px, vec2 from, float beat) {
 	float edge = stripe(kerb, px, 0.07), halo = exp(-min(kerb.x, kerb.y) * 2.2);
 	float wave = bump((length(w - from) - 3.0 - 75.0 * beat) / (1.2 + 5.0 * beat)) * (1.0 - beat) * (1.0 - beat);
 	vec3 cyan = vec3(0.02, 0.62, 1.0), violet = vec3(0.42, 0.10, 1.0);
-	return mix(violet, cyan, 0.35) * fine * (0.16 + 0.9 * wave) + cyan * edge * (0.75 + 0.35 * a_calm) + cyan * halo * (0.045 + 0.10 * wave);
+	return mix(violet, cyan, 0.35) * fine * (0.16 + 0.9 * wave) + cyan * edge * (0.75 + 0.35 * a_calm) + cyan * halo * (0.045 + 0.10 * wave)
+		+ MINE * front(length(w - from)) * (0.12 + 1.2 * fine + edge);
 }
