@@ -525,6 +525,53 @@ func _test_notice() -> void:
 	get_tree().quit()
 
 
+## 32 x 20 means of a picture. Without mipmaps resize() would pick a single pixel for each, and a
+## thin line that drifts across it would count as a flash.
+static func _shrunk(img: Image) -> PackedByteArray:
+	img.convert(Image.FORMAT_RGB8)
+	img.generate_mipmaps()
+	img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
+	img.clear_mipmaps()
+	return img.get_data()
+
+
+## The body of somebody 1.80 m tall who stands, squats and loses a hand.
+func _test_figure() -> void:
+	var body := Figure.new()
+	add_child(body)
+	var eye := Transform3D(Basis(), Vector3(0.4, 1.68, -0.3))
+	var palm := Transform3D(Basis.from_euler(Vector3(0.3, 0.2, 0)), Vector3(0.65, 1.35, -0.75))
+	var hands: Array[PackedVector3Array] = [Figure.gripped(0, Transform3D(Basis(), Vector3(0.15, 1.3, -0.7))), Figure.gripped(1, palm)]
+	var quiet: Array[float] = [0.0, 0.0]
+	var counts: Array[int] = []
+	for level in Figure.NAMES.size():
+		body.level = level
+		for i in 90:
+			body.follow(eye, hands, quiet, 0.0, true, 1.0 / 90.0)
+		counts.append(body.multimesh.visible_instance_count if body.visible else 0)
+	var rising := true
+	for i in 4:
+		rising = rising and counts[i] < counts[i + 1]
+	print("MENUTEST %s: Körper in fünf Stufen, Glieder %s" % ["ok" if rising and counts[0] == 0 and counts[4] < Figure.LIMBS else "FEHLER", counts])
+	var worst := INF
+	for i in 2:
+		worst = minf(worst, body._feet[i].y)
+	var knees := func(from: Transform3D) -> float:  # how far the knees stand out before the head
+		for i in 300:
+			body.follow(from, hands, quiet, 0.0, true, 1.0 / 90.0)
+		worst = minf(worst, minf(body._feet[0].y, body._feet[1].y))
+		return from.origin.z - minf(body._knees[0].z, body._knees[1].z)
+	var tall: float = knees.call(eye)
+	var low: float = knees.call(eye.translated(Vector3.DOWN * 0.63))
+	print("MENUTEST %s: Größe %.2f m, Knie stehend %.2f m, in der Hocke %.2f m voraus, tiefster Punkt %.2f m" % [
+		"ok" if absf(body.tall - 1.80) < 0.03 and low > tall + 0.15 and worst > -0.01 else "FEHLER", body.tall, tall, low, worst])
+	hands[1] = PackedVector3Array()
+	knees.call(eye)
+	var hangs := body._wrists[1].origin
+	print("MENUTEST %s: eine verlorene Hand hängt herab" % ["ok" if body._seen[1] == 0.0 and hangs.is_finite() else "FEHLER"])
+	body.queue_free()
+
+
 func _test_menu() -> void:
 	set_process(false)
 	var walk := func(leash: float, head: Vector3) -> Vector3:
@@ -537,6 +584,25 @@ func _test_menu() -> void:
 		and (walk.call(0.0, near) as Vector3).distance_to(near) < 0.01 else "FEHLER"])
 	var far := (walk.call(2.0, Vector3(5, 1.6, 0)) as Vector3).distance_to(Vector3(5, 1.6, 0))
 	print("MENUTEST %s: weit weggegangen: Mitte %.2f m entfernt" % ["ok" if absf(far - 2.0) < 0.05 else "FEHLER", far])
+	# From the desk to the middle of the room and still there; leaning over moves nothing.
+	var stands := camera.position
+	visuals.global_position = camera.global_position
+	_was_at = camera.global_position
+	var go := func(to: Vector3, seconds: float) -> void:
+		var from := camera.position
+		for n in int(seconds * 90.0):
+			camera.position = from.lerp(to, (n + 1) / (seconds * 90.0))
+			visuals.global_position = _centre(visuals.global_position, camera.global_position, 0.0 if _walks(1.2, 1.0 / 90.0) else 1.2, 1.0 / 90.0, 2.0)
+	go.call(stands + Vector3(0.9, 0, 0), 1.0)
+	go.call(stands, 1.0)
+	var leant := visuals.global_position.distance_to(camera.global_position)
+	go.call(stands + Vector3(3, 0, 0), 3.0)
+	go.call(stands + Vector3(3, 0, 0), 3.0)
+	var arrived := visuals.global_position.distance_to(camera.global_position)
+	print("MENUTEST %s: vorgebeugt %.2f m, nach dem Gang durchs Zimmer %.2f m neben der Mitte" % ["ok" if leant < 0.01 and arrived < 0.1 else "FEHLER", leant, arrived])
+	camera.position = stands
+	visuals.global_position = Vector3.ZERO
+	_test_figure()
 	var play := func(down: int, seconds: float, low := true, calm := true) -> void:
 		for i in int(seconds * 90.0):
 			if not ui_open:
@@ -654,9 +720,7 @@ func _test_intro() -> void:
 		if f % 2:
 			continue
 		img = get_viewport().get_texture().get_image()
-		img.convert(Image.FORMAT_RGB8)
-		img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
-		film.store_buffer(img.get_data())
+		film.store_buffer(_shrunk(img))
 	film.close()
 	print("INTROTEST Ende bei Schlag %.1f, Übergabe %s" % [intro.t, "ja" if visuals.index >= 0 else "NEIN"])
 	get_tree().quit()
@@ -721,9 +785,7 @@ func _film_flashes() -> void:
 			if f % 2:
 				continue
 			var img := get_viewport().get_texture().get_image()
-			img.convert(Image.FORMAT_RGB8)
-			img.resize(32, 20, Image.INTERPOLATE_TRILINEAR)
-			film.store_buffer(img.get_data())
+			film.store_buffer(_shrunk(img))
 		film.close()
 		print("FILM %d %s" % [i + 1, visuals.names[i]])
 	get_tree().quit()
