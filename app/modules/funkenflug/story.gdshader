@@ -26,10 +26,25 @@ uniform vec3 cool = vec3(0.3, 0.6, 1.0);
 uniform vec3 warm = vec3(1.0, 0.7, 0.3);
 uniform bool rays = false;
 uniform float long_lot = 1.07;  // and its length
+uniform vec2 beats = vec2(9.0);  // seconds since the last beat and the one before
+uniform float sink = 6.0;  // how fast the crystals shrink after it
+uniform float leap = 0.0;  // how much they follow the beat at all
 const float SPOT = 2.6;  // where it sinks, ahead of the listener
 varying vec3 at;
 varying flat vec3 eye;
+varying flat vec3 leaps;  // hop() for near, farther and far crystals
+varying flat vec3 tower;  // how tall they are for a beat: at rest, what a full leap adds, and the tallest of this moment
+const float LATE = 0.09;  // seconds until the far ones follow
+// With every beat the crystals shoot up, those farther away a moment later, and sink until the next.
+float hop(float late) {
+	vec2 s = beats - late;
+	vec2 up = smoothstep(vec2(0.0), vec2(0.07), s) * exp(-max(s - 0.07, vec2(0.0)) * sink);
+	return max(up.x, up.y);
+}
 void vertex() {
+	leaps = vec3(hop(0.0), hop(LATE * 0.5), hop(LATE));
+	tower.xy = vec2(1.0 - 0.50 * leap, mix(1.10, 0.85, closed) * leap);
+	tower.z = tower.x + tower.y * (beats.x > 0.07 && beats.x < 0.07 + LATE ? 1.0 : max(leaps.x, leaps.z));
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - a_centre;
 	eye = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre;
 }
@@ -40,14 +55,15 @@ vec3 three(vec2 p) {
 	q += dot(q, q.yxz + 33.33);
 	return fract((q.xxy + q.yzz) * q.zyx);
 }
-// Quartz: six sides, a tip, leaning a little. `info`: own number, height on it 0..1, its height.
+// Quartz: six sides, a tip, leaning a little. `info`: own number, height on it 0..1, its height, how far it has leapt.
 float crystals(vec3 p, out vec4 info) {
 	vec2 q = vec2(p.x, p.y + down - radius);
 	float r = length(q), h = radius - r, squeeze = r / radius;
 	float most = mix(4.4, 0.42 * radius, closed) * tall;
 	info = vec4(0.0);
+	most *= tower.z;
 	// Low along the way, higher to the sides: nothing to look for above that.
-	most = min(most, mix(1.35 * tall * clamp(abs(p.x) * 0.55 + 1.1, 0.3, 4.2), most, closed));
+	most = min(most, mix(1.35 * tower.z * tall * clamp(abs(p.x) * 0.55 + 1.1, 0.3, 4.2), most, closed));
 	if (h > most + 0.3) return (h - most) * 0.86;
 	vec2 c = vec2(atan(q.x, -q.y) * radius / lot, p.z / long_lot - travel);
 	vec2 base = floor(c - 0.5);
@@ -65,14 +81,18 @@ float crystals(vec3 p, out vec4 info) {
 		}
 		float high = mix(clamp(abs(place.x) * 0.55 + 0.10, 0.30, 4.0), 0.30 * radius, closed) * mix(0.35, 1.0, b * b);
 		high *= up * tall * (0.86 + 0.30 * a_calm * abs(fract(k * 7.0 + a_phase * 0.1) - 0.5) * 2.0);
+		if ((h - high * tower.z) * 0.555 > best) continue;  // far below, whatever it looks like
+		float late = min((abs(place.x) + abs(place.y + travel * long_lot)) / 9.0, 1.0) * 2.0;
+		float jump = mix(mix(leaps.x, leaps.y, min(late, 1.0)), leaps.z, max(late - 1.0, 0.0)) * mix(0.7, 1.0, a), size = tower.x + tower.y * jump;
+		high *= size;
 		if (high < 0.02) continue;
-		vec2 d = (c - id - 0.5 - (vec2(a, k) - 0.5) * 0.5) * vec2(lot * squeeze, long_lot) - (vec2(k, b) - 0.5) * 0.55 * h;
+		vec2 d = (c - id - 0.5 - (vec2(a, k) - 0.5) * 0.5) * vec2(lot * squeeze, long_lot) - (vec2(k, b) - 0.5) * 0.55 * h / max(size, 1.0);  // however tall, the tip stays above the same spot
 		vec2 e = normalize(own.xz - 0.4987);
 		d = abs(vec2(dot(d, e), d.y * e.x - d.x * e.y));
 		float hex = max(d.x * 0.866 + d.y * 0.5, d.y);
 		float wide = mix(0.13, 0.34, k) * lot * min(up, 1.0);
 		float s = max(hex - wide * (1.0 - 0.18 * h / high), (hex * 1.5 + h - high) * 0.555);
-		if (s < best) { best = s; info = vec4(k, clamp(h / high, 0.0, 1.0), high, b); }
+		if (s < best) { best = s; info = vec4(k, clamp(h / high, 0.0, 1.0), high, jump * leap); }
 	}
 	return best;
 }
@@ -172,7 +192,7 @@ vec3 surface(vec3 o, vec3 rd, float t, vec4 info, float what, vec3 n) {
 		float soft = 0.5 + 0.5 * dot(n, l), other = 0.5 + 0.5 * dot(n, h);
 		vec3 c = own * (0.10 + near * (0.10 + 0.55 * soft * soft) + glow * (0.05 + 0.40 * other * other) * mix(vec3(1.0), warm, 0.5).r);
 		c += own * rim * (0.10 + 0.55 * near + 0.25 * glow);
-		c += mix(own, vec3(1.0), 0.3) * info.y * info.y * (0.14 + 0.85 * spec_calm(0.05 + 0.8 * info.x)) * mix(0.7, 1.0, closed);
+		c += mix(own, vec3(1.0), 0.3) * info.y * info.y * (0.14 + 0.85 * spec_calm(0.05 + 0.8 * info.x)) * (1.0 + 0.8 * info.w) * mix(0.7, 1.0, closed);
 		return (c + vec3(shine * 0.9)) * ground;
 	}
 	// Black water.

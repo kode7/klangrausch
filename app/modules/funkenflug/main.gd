@@ -18,6 +18,9 @@ var _fallen := Audio.drop
 var _tight := 0.0  # how far the heart draws together before a drop
 var _force := 0.0  # a drop has thrown the spark into the water
 var _travel := 0.0
+var _beats := Vector2(9.0, 9.0)  # seconds since the last two
+var _counted := Audio.beat_count
+var _leap := 0.0  # how much the crystals follow them
 var _fall := 0.0  # how far the seeds of light have drifted
 var _trail := PackedVector4Array()
 var _title: Label3D
@@ -157,6 +160,13 @@ func step(delta: float) -> void:
 		bright = _ease(26.8, 28.6, t)
 		ember = _ease(28.0, STORY, t)
 		seeds = _ease(26.0, 27.4, t) * lerpf(1.0, 0.6, ember)
+	_beats += Vector2(delta, delta)
+	if Audio.beat_count != _counted:
+		_counted = Audio.beat_count
+		_beats = Vector2(0.0, _beats.x)
+	# Without a beat they stand still at their full height.
+	var leap := smoothstep(0.08, 0.3, Audio.energy) * (0.5 if gentle else 1.0) if _beats.x < 1.3 else 0.0
+	_leap = lerpf(_leap, leap, 1.0 - exp(-delta / (0.5 if leap > _leap else 1.2)))
 	_fall += delta * lerpf(0.16, -0.20, ember)  # stars sink, embers rise
 	# A hand with a pulled trigger lures it.
 	for l in host.lamps:
@@ -177,7 +187,7 @@ func step(delta: float) -> void:
 			["grow", 0.0 if t < SPLASH else (t - SPLASH) * (1.7 + 4.0 * _force) + pow(maxf(t - 7.5, 0.0), 2.0) * 1.2 + 200.0 * closed], ["tall", 1.0 - _ease(26.6, 28.8, t)],
 			["ground", _ease(0.0, 2.0, begun) * (1.0 - _ease(27.0, 28.9, t))], ["travel", _travel], ["long_lot", long], ["ripple", t - SPLASH if t >= SPLASH and t < 15.0 else -1.0],
 			["spark", _trail[0]], ["trail", _trail], ["heart", Vector4(far, size, lit, burst)], ["tight", _tight], ["stars", seeds],
-			["ember", ember], ["fall", _fall], ["cool", mood.call(0)], ["warm", mood.call(1)]]:
+			["ember", ember], ["fall", _fall], ["beats", _beats], ["sink", 2.6 / clampf(clock.period if clock.confidence > 0.35 else 0.5, 0.33, 0.9)], ["leap", _leap], ["cool", mood.call(0)], ["warm", mood.call(1)]]:
 		mats[0].set_shader_parameter(v[0], v[1])
 	# Text cannot crumble like the visuals do, so it waits for the blend to end.
 	if not host.blending():
