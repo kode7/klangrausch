@@ -212,10 +212,27 @@ func threads() -> void:
 	audio.score.events.clear()
 	v.host.lamps[0].w = 0.25
 	until(v, 0.5, 6.0, func() -> bool: return false)
-	var drawn: float = v._plucks[0].x
+	var pinched: float = v._plucks[0].x
 	v.host.lamps[0].w = 0.0
+	until(v, 0.5, 6.0, func() -> bool: return false)
+	# A fist takes hold of them, comes 20 cm nearer, and lets go.
+	var fist := {"from": v.global_position + Vector3(0, 0, -0.6), "dir": Vector3.FORWARD, "on": 1.0, "grab": 1.0, "push": 0.0}
+	var sim: GDScript = load("res://scripts/gpu_sim.gd")  # naming the class here would load it before the app
+	sim.hands.assign([fist, {"from": Vector3.ZERO, "dir": Vector3.FORWARD, "on": 0.0, "grab": 0.0, "push": 0.0}])
+	v.host.grips[0] = true
+	v._from[0] = fist.from
+	v._fists[0] = true
+	until(v, 0.5, 6.0, func() -> bool: return false)
+	var drawn: float = v._plucks[0].x
+	var far: float = v._near[0]
+	fist.from = v.global_position + Vector3(0, 0, -0.4)
+	until(v, 0.5, 2.0, func() -> bool: return false)
+	var near: float = v._near[0]
+	v.host.grips[0] = false
 	var back := until(v, 0.5, 2.0, func() -> bool: return v._plucks[0].x < -0.1)
-	expect("eine Hand zieht sie heran, losgelassen schwingen sie zurück", absf(drawn - 0.25) < 0.02 and back < 1.0, "%.2f, nach %.1f s" % [drawn, back])
+	sim.hands.clear()
+	expect("Kneifen zupft nur leicht an ihnen", absf(pinched - 0.125) < 0.02, "%.2f" % pinched)
+	expect("eine Faust zieht sie heran, losgelassen schwingen sie zurück", drawn > 1.3 and near < far - 0.2 and back < 1.0 and not v._fists[0], "%.2f, Nähe %.2f auf %.2f, nach %.1f s" % [drawn, far, near, back])
 	v.free()
 
 
@@ -223,6 +240,11 @@ func threads() -> void:
 func story() -> void:
 	audio.energy = 0.5
 	var v := start("funkenflug")
+	until(v, 0.5, 40.0, func() -> bool: return v._story >= v.LIT)
+	expect("das Herz brennt, solange kein Drop kommt", until(v, 0.5, 20.0, func() -> bool: return v._story >= v.BURST) == INF, "%.1f" % v._story)
+	audio.drop = 1.0
+	expect("der Drop sprengt es", until(v, 0.5, 1.0, func() -> bool: return v._story >= v.BURST) < 0.1)
+	audio.drop = 0.0
 	until(v, 0.5, 40.0, func() -> bool: return v._story >= 26.0)
 	var gap := until(v, 0.5, 20.0, func() -> bool: return v._told > 0 and v._story >= 5.2) - 2.6
 	expect("Funkenflug ist zwischen Sternen und Kristallen kurz dunkel", gap < 4.0, "%.1f s" % gap)
