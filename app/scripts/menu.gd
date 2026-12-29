@@ -80,7 +80,7 @@ var traced := false
 var light := 0  # see LIGHT in main.gd
 var gestures: Gestures
 var standing := true  # see _centre in main.gd
-var figure := Figure.WHOLE  # how much of the listener's own body is to be seen
+var figure := Figure.HANDS  # how much of the listener's own body is to be seen
 var knock := 1  # see Pulse.NAMES
 var body := 416.0  # height of the tables; in the window as much as there is
 var twin := false  # a picture for each eye
@@ -604,6 +604,7 @@ class LoopMap:
 	const TRACK := Rect2(56, HEAD + 92, 996, 192)
 	const TURN := 74.0
 	const STATION := Vector2(164, 104)
+	const CROWDED := 150.0  # stops nearer to each other write their names on two levels
 	const PARKED := Vector2(265, 44)
 	const ROW := 4  # parked side by side
 	const DEPOT := HEAD + 412.0
@@ -704,9 +705,12 @@ class LoopMap:
 				out.append(i)
 		return out
 
+	static func _gap(n: int) -> float:
+		return minf((TRACK.size.x - TURN * 2.0) / maxf(ceili(n / 2.0) - 1, 1.0), 260.0)
+
 	static func _slot(k: int, n: int) -> Vector2:
 		var top := ceili(n / 2.0)
-		var gap := minf((TRACK.size.x - TURN * 2.0) / maxf(top - 1, 1.0), 260.0)
+		var gap := _gap(n)
 		var middle := TRACK.get_center().x
 		if k < top:
 			return Vector2(middle + gap * (k - (top - 1) * 0.5), TRACK.position.y)
@@ -724,13 +728,16 @@ class LoopMap:
 		for i in _keys.size():
 			var on := i in _laid
 			_at[i] = _hand if _pulling and i == _held else _at[i].lerp(_place_of(i), ease)
-			_keys[i].size = STATION if on else PARKED
-			_keys[i].custom_minimum_size = _keys[i].size
+			_keys[i].custom_minimum_size = Vector2(_wide(), STATION.y) if on else PARKED  # never on top of its neighbour
+			_keys[i].size = _keys[i].custom_minimum_size
 			_keys[i].position = _at[i] - _ring(i)
 
 	## Where the ring sits within its key.
 	func _ring(i: int) -> Vector2:
-		return Vector2(STATION.x * 0.5, lerpf(82.0, 22.0, _low(i))) if i in _laid else Vector2(24, 22)
+		return Vector2(_wide() * 0.5, lerpf(82.0, 22.0, _low(i))) if i in _laid else Vector2(24, 22)
+
+	func _wide() -> float:
+		return minf(_gap(_laid.size()), STATION.x)
 
 	func _low(i: int) -> float:
 		return clampf((_at[i].y - TRACK.position.y) / TRACK.size.y, 0.0, 1.0)
@@ -901,53 +908,75 @@ class LoopMap:
 		if not on:
 			look.write(k, Vector2(48, 30), name, 22, look.dim.lerp(look.ink, power), look.text, PARKED.x - 50.0)
 			return
+		var ink := look.dim.lerp(look.ink, power)
+		var font: Font = look.strong if k.chosen else look.text
+		var low := smoothstep(0.3, 0.7, _low(i))
+		var gap := _gap(_laid.size())
+		if gap < CROWDED:  # every other one a line farther out
+			var nth := _laid.find(i) % ceili(_laid.size() / 2.0)
+			var out := 27.0 * (nth % 2)
+			var room := gap * 2.0 - 10.0
+			var small := 20 if look.wide(name, 20, font) <= room else 17
+			look.write(k, Vector2(c.x - gap + 5.0, c.y + lerpf(-28.0 - out, 42.0 + out, low)), name, small, ink, font, room, HORIZONTAL_ALIGNMENT_CENTER)
+			return
 		var lines := name.replace("-", "-\n").replace(" ", "\n").split("\n")
-		var y := c.y + lerpf(-30.0 - (lines.size() - 1) * 24.0, 44.0, smoothstep(0.3, 0.7, _low(i)))
+		var y := c.y + lerpf(-30.0 - (lines.size() - 1) * 24.0, 44.0, low)
 		for n in lines.size():
-			look.write(k, Vector2(0, y + n * 24.0), lines[n], 20, look.dim.lerp(look.ink, power),
-				look.strong if k.chosen else look.text, k.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			look.write(k, Vector2(0, y + n * 24.0), lines[n], 20, ink, font, k.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
+## In the window one below the other. In the headset tiles, two side by side: a hand that points
+## needs more room than a mouse.
 func _settings() -> Control:
-	var col := UI.column(0)
+	var col := UI.column(0 if flat else 8)
 	if flat:
 		col.add_child(_sizes())
 	var beat := _fold(_ruler())
-	col.add_child(_setting("Bild an Musik angleichen", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat))
-	col.add_child(beat)
-	col.add_child(_setting("Bildqualität", func() -> String: return ["Niedrig", "Mittel", "Ultrahoch"][level],
-		null, func() -> void: level_set.emit((level + 1) % 3)))
-	col.add_child(_setting("Echte Spiegelungen", func() -> String: return ("An" if traced else "Aus") + " – braucht einen starken PC",
-		null, func() -> void: traced_set.emit(not traced)))
-	if not flat:
-		col.add_child(_setting("Haltung", func() -> String: return "Stehen – im Raum bewegen" if standing else "Sitzen – das Bild bleibt bei dir",
-			null, func() -> void: standing_set.emit(not standing)))
-		col.add_child(_setting("Eigener Körper", func() -> String: return Figure.NAMES[figure],
-			null, func() -> void: figure_set.emit((figure + 1) % Figure.NAMES.size())))
-	col.add_child(_setting("Automatisch weiter", _pace_said, null, _change_pace))
-	if not flat:
-		col.add_child(_setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
-			null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size())))
-	col.add_child(_setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
-		null, func() -> void: gentle_set.emit(not Visual.gentle)))
-	col.add_child(_setting("Licht", func() -> String: return ["Voll", "Gedämpft", "Dunkel"][light], null, func() -> void: dimmed.emit((light + 1) % 3)))
+	var match_it := _setting("Bild an Musik angleichen", func() -> String: return "%+d ms" % roundi(-Audio.offset * 1000.0), beat)
+	var finer := _setting("Bildqualität", func() -> String: return ["Niedrig", "Mittel", "Ultrahoch"][level],
+		null, func() -> void: level_set.emit((level + 1) % 3))
+	var mirrors := _setting("Echte Spiegelungen", func() -> String: return ("An" if traced else "Aus") + " – braucht einen starken PC",
+		null, func() -> void: traced_set.emit(not traced))
+	var on := _setting("Automatisch weiter", _pace_said, null, _change_pace)
+	var soft := _setting("Ruhige Fahrt", func() -> String: return "An – sanftere Kurven, nichts rast vorbei" if Visual.gentle else "Aus",
+		null, func() -> void: gentle_set.emit(not Visual.gentle))
+	var bright := _setting("Licht", func() -> String: return ["Voll", "Gedämpft", "Dunkel"][light], null, func() -> void: dimmed.emit((light + 1) % 3))
 	_keys = _fold(UI.inset(_help(KEYS if flat else BY_HAND), 0, 10))
-	col.add_child(_setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "", _keys))
-	col.add_child(_keys)
-	if not flat:
-		var deeds := UI.column(0)
-		for a: Array in Gestures.ACTIONS:
-			deeds.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0])))
-		var by_hand := _fold(UI.inset(deeds, 24, 6))
-		col.add_child(_setting("Handgesten", func() -> String: return "für bloße Hände", by_hand))
-		col.add_child(by_hand)
+	var steer := _setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "was Hände und Controller tun", _keys)
+	var stop := _setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
+		null, quit_pressed.emit, true)
 	if flat:
+		for part: Control in [match_it, beat, finer, mirrors, on, soft, bright, steer, _keys]:
+			col.add_child(part)
 		col.add_child(_setting("3D-Brille wie XREAL", func() -> String: return ["", "sanfte Tiefe", "normale Tiefe", "starke Tiefe"][depth] + ", zwei Bilder nebeneinander" if twin else "Aus",
 			null, func() -> void: twin_asked.emit(not twin or depth + 1 < SideBySide.DEPTHS.size(), depth + 1 if twin and depth + 1 < SideBySide.DEPTHS.size() else 1)))
-	if flat and Handover.possible():
-		col.add_child(_setting("In die VR-Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
-	col.add_child(_setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
-		null, quit_pressed.emit, true))
+		if Handover.possible():
+			col.add_child(_setting("In die VR-Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
+		col.add_child(stop)
+		return Roll.new(col, LEAF - 52.0, _folds)
+	var stance := _setting("Haltung", func() -> String: return "Stehen – im Raum bewegen" if standing else "Sitzen – das Bild bleibt bei dir",
+		null, func() -> void: standing_set.emit(not standing))
+	var body := _setting("Eigener Körper", func() -> String: return Figure.NAMES[figure],
+		null, func() -> void: figure_set.emit((figure + 1) % Figure.NAMES.size()))
+	var beating := _setting("Puls in den Händen", func() -> String: return Pulse.NAMES[knock],
+		null, func() -> void: pulse_set.emit((knock + 1) % Pulse.NAMES.size()))
+	var deeds := UI.column(8)
+	var pair: HBoxContainer
+	for n in Gestures.ACTIONS.size():
+		if n % 2 == 0:
+			pair = UI.row(8)
+			deeds.add_child(pair)
+		var a: Array = Gestures.ACTIONS[n]
+		pair.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0])))
+	var by_hand := _fold(UI.inset(deeds, 0, 6))
+	var gestic := _setting("Handgesten", func() -> String: return "für bloße Hände", by_hand)
+	for part: Variant in [[body, stance], [finer, mirrors], [on, beating], [soft, bright], [match_it, gestic], beat, by_hand, [steer, stop], _keys]:
+		if part is Array:
+			var line := UI.row(8)
+			for k: Control in part:
+				line.add_child(k)
+			part = line
+		col.add_child(part)
 	return Roll.new(col, LEAF - 52.0, _folds)
 
 
@@ -1006,18 +1035,29 @@ func _help(lists: Array) -> Control:
 	return sheet
 
 
-func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false, high := 48.0) -> UI.Tap:
-	var k := _key(Vector2(200, high), func(k: UI.Tap) -> void:
+func _setting(text: String, value: Callable, fold: UI.Fold, action := Callable(), quits := false) -> UI.Tap:
+	var k := _key(Vector2(200, 48.0 if flat else 92.0), func(k: UI.Tap) -> void:
 		var look := Look.now
-		look.fill(k, Rect2(0, 4, k.size.x, k.size.y - 8), Color(look.tile_hot, k.heat), 12.0)
-		if fold:
-			k.draw_rect(Rect2(14, k.size.y - 1, k.size.x - 28, 1), look.faint)
 		var warn := quits and quit_asked
-		look.write(k, Vector2(20, high * 0.5 + 10), text, 27, look.lit if warn else look.ink, look.strong if warn else look.text)
-		look.write(k, Vector2(k.size.x - 640, high * 0.5 + 9), value.call(), 23, look.lit if warn else look.dim, look.text, 570.0,
-			HORIZONTAL_ALIGNMENT_RIGHT)
+		var ink := look.lit if warn else look.ink
+		var middle := k.size.y * 0.5
+		if flat:
+			look.fill(k, Rect2(0, 4, k.size.x, k.size.y - 8), Color(look.tile_hot, k.heat), 12.0)
+			if fold:
+				k.draw_rect(Rect2(14, k.size.y - 1, k.size.x - 28, 1), look.faint)
+			look.write(k, Vector2(20, middle + 10), text, 27, ink, look.strong if warn else look.text)
+			look.write(k, Vector2(k.size.x - 640, middle + 9), value.call(), 23, look.lit if warn else look.dim, look.text, 570.0,
+				HORIZONTAL_ALIGNMENT_RIGHT)
+		else:
+			var r := Rect2(Vector2(2, 2), k.size - Vector2(4, 4))
+			look.fill(k, r, look.tile.lerp(look.tile_hot, k.heat), 12.0)
+			look.line(k, look.field(r, 12.0), look.faint.lerp(look.lit2, k.heat), 1.5, 0.5 * k.heat)
+			var said: String = value.call()
+			look.write(k, Vector2(22, middle - 5 if said != "" else middle + 10), text, 27, ink, look.strong if warn else look.text)
+			look.write(k, Vector2(22, middle + 27), look.fit(said, 22, look.text, k.size.x - 80.0), 22, look.lit if warn else look.dim.lerp(look.lit2, 0.35))
 		if fold:
-			UI.chevron(k, Vector2(k.size.x - 34, high * 0.5 + 1), 9.0, look.dim.lerp(look.ink, k.heat), 1.0 if fold.open else 0.0))
+			UI.chevron(k, Vector2(k.size.x - 34, middle + 1), 9.0, look.dim.lerp(look.ink, k.heat), 1.0 if fold.open else 0.0))
+	k.set_meta("text", text)
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	k.alive = true
 	k.pressed.connect(_swing.bind(fold) if fold else action)

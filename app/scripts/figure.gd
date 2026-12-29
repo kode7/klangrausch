@@ -1,7 +1,7 @@
 class_name Figure
 extends MultiMeshInstance3D
 ## The listener's own body: dark limbs with glowing edges, as much of it as is wished. Hands come
-## from the headset joint by joint. Everything else is worked out from the head and the wrists:
+## from the headset joint by joint, see hand.gd. Everything else is worked out from the head and the wrists:
 ## elbows and knees bend where limbs of a usual length have to, the hips hang below the head, and
 ## the feet stay where they stand until the body has moved on, then one after the other follows.
 
@@ -10,9 +10,6 @@ const NAMES: Array[String] = ["Nicht zu sehen", "Nur die Hände", "Arme und Hän
 const LIMBS := 80
 const WRIST := XRHandTracker.HAND_JOINT_WRIST
 const KNUCKLE := XRHandTracker.HAND_JOINT_MIDDLE_FINGER_PHALANX_PROXIMAL
-const FINGERS: Array[int] = [XRHandTracker.HAND_JOINT_THUMB_METACARPAL, XRHandTracker.HAND_JOINT_INDEX_FINGER_PHALANX_PROXIMAL,
-	XRHandTracker.HAND_JOINT_MIDDLE_FINGER_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_RING_FINGER_PHALANX_PROXIMAL,
-	XRHandTracker.HAND_JOINT_PINKY_FINGER_PHALANX_PROXIMAL]
 const STEP := 0.30  # seconds a foot is on its way
 const FAR := 0.17  # metres it may lag behind
 const LOST := 0.35  # seconds until an arm that nobody sees any more hangs down
@@ -35,7 +32,10 @@ var _last := 0  # the foot that went last
 var _trod := 99.0  # seconds since the last step on the spot
 var _run := 0.0
 var _shine := 0.5
-var _lit: Array[float] = [0.0, 0.0]
+var _lit: Array[float] = [0.0, 0.0]  # how much each hand pinches
+var _held: Array[float] = [0.0, 0.0]  # and grips
+var _skins: Array[Hand] = [Hand.new(0), Hand.new(1)]
+var _arms: Array[Hand.Arm] = [Hand.Arm.new(0), Hand.Arm.new(1)]
 
 
 func _init() -> void:
@@ -56,10 +56,13 @@ func _init() -> void:
 	custom_aabb = AABB(Vector3.ONE * -50.0, Vector3.ONE * 100.0)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	top_level = true
+	for skin: Node in ([] as Array) + _skins + _arms:
+		add_child(skin)
 
 
-## `hands`: for each the 26 joints in the room, or none. `presses`: how much each does.
-func follow(eye: Transform3D, hands: Array[PackedVector3Array], presses: Array[float], floor_at: float, standing: bool, delta: float) -> void:
+## `hands`: for each the 26 joints in the room, or none. `does`: how much each pinches
+## (x) and grips (y).
+func follow(eye: Transform3D, hands: Array[PackedVector3Array], does: Array[Vector2], floor_at: float, standing: bool, delta: float) -> void:
 	_used = 0
 	visible = level > NOTHING and eye.is_finite()
 	if not visible:
@@ -70,7 +73,10 @@ func follow(eye: Transform3D, hands: Array[PackedVector3Array], presses: Array[f
 	_run += delta * (0.15 + 0.5 * Audio.energy)
 	_shine = lerpf(_shine, clampf(Audio.energy * 1.2, 0.25, 1.0), 1.0 - exp(-delta / 0.8))
 	for i in 2:
-		_lit[i] = lerpf(_lit[i], presses[i], 1.0 - exp(-delta / 0.12))
+		_lit[i] = lerpf(_lit[i], does[i].x, 1.0 - exp(-delta / 0.12))
+		_held[i] = lerpf(_held[i], does[i].y, 1.0 - exp(-delta / 0.12))
+		_skins[i].visible = false
+		_arms[i].visible = false
 		_seen[i] = move_toward(_seen[i], 0.0 if hands[i].is_empty() else 1.0, delta / LOST)
 		if not hands[i].is_empty():
 			_take(i, hands[i])
@@ -107,8 +113,12 @@ func follow(eye: Transform3D, hands: Array[PackedVector3Array], presses: Array[f
 			_leg(i, hip + side * 0.088 * scale_by, side, ahead, scale_by)
 	multimesh.visible_instance_count = _used
 	var m := material_override as ShaderMaterial
-	for p: Array in [["color", Look.now.lit], ["color2", Look.now.lit2], ["heart", chest], ["shine", _shine], ["run", fposmod(_run, TAU / 5.0 * 64.0)]]:
+	var looks := [["color", Look.now.lit], ["color2", Look.now.lit2], ["heart", chest], ["shine", _shine], ["run", fposmod(_run, TAU / 5.0 * 64.0)]]
+	for p: Array in looks:
 		m.set_shader_parameter(p[0], p[1])
+	for i in 2:
+		_skins[i].dress(looks)
+		_arms[i].dress(looks)
 	_placed = true
 
 
@@ -160,18 +170,15 @@ func _arm(i: int, shoulder: Vector3, side: Vector3, ahead: Vector3, by: float) -
 		var reach := wrist.origin - shoulder
 		shoulder += reach.normalized() * clampf(reach.length() - 0.50 * by, 0.0, 0.09)  # it goes along
 		var elbow := _bend(shoulder, wrist.origin, 0.285 * by, 0.255 * by, Vector3.DOWN + side * 0.55 - ahead * 0.35)
-		_put(shoulder, elbow, 0.050 * by, 0.038 * by, side, 1.0)
-		_put(elbow, wrist.origin, 0.038 * by, 0.025 * by, wrist.basis.y, 1.12)
-	var at := _joints[i]
-	var glows := _lit[i]
-	var flat := wrist.basis.y  # from the little finger to the thumb
-	_put(wrist * at[WRIST], wrist * at[KNUCKLE], 0.014, 0.0145, flat, 2.5, glows * 0.4)
-	for f in FINGERS.size():
-		var thick: float = [0.0125, 0.0100, 0.0102, 0.0096, 0.0084][f]
-		if f == 0:
-			_put(wrist * at[WRIST], wrist * at[FINGERS[0]], 0.012, 0.014, flat, 1.0, glows * 0.4)
-		for n in 3:
-			_put(wrist * at[FINGERS[f] + n], wrist * at[FINGERS[f] + n + 1], thick * (1.0 - 0.10 * n), thick * (0.90 - 0.10 * n), flat, 1.0, glows)
+		_arms[i].visible = true
+		_arms[i].wear(shoulder, elbow, wrist.origin, wrist.basis, ahead + Vector3.UP * 0.3, by)
+	var joints := PackedVector3Array()
+	for joint in _joints[i]:
+		joints.append(wrist * joint)
+	var skin := _skins[i]
+	skin.visible = true
+	skin.wear(joints)
+	skin.dress([["pinch", _lit[i]], ["fist", _held[i]], ["sleeve", float(level >= ARMS)]])
 
 
 ## Each foot stays until the body has moved on or turned, and never both are in the air.

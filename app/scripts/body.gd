@@ -12,6 +12,8 @@ const HAND := {
 	"pitch": "zeigt nach oben (+) oder unten (-)", "yaw": "zeigt nach rechts (+) oder links (-)",
 	"spin": "wie schnell und um welche Achse sie sich dreht", "speed": "wie schnell sie sich bewegt",
 	"trigger": "Trigger oder die Geste dafür, 0 bis 1", "grip": "Griff oder die Geste dafür, 0 bis 1",
+	"curl": "Finger: 0 ausgestreckt, 1 zur Faust geschlossen; am Controller der Griff",
+	"fan": "Finger: 0 nebeneinander, 1 weit gespreizt; am Controller 0.5",
 	"raised": "0 im Schoß, 1 erhoben"}
 const HANDS := {
 	"apart": "Abstand der Hände", "ahead": "wie weit ihre Mitte vom Kopf entfernt ist",
@@ -66,7 +68,8 @@ static func names() -> Dictionary:
 	return out
 
 
-## `head` and each hand: {at, basis} and for hands also trigger and grip. {} for what is not
+## `head` and each hand: {at, basis} and for hands also trigger and grip,
+## for bare ones curl and fan. {} for what is not
 ## there or must not have an effect right now.
 static func feed(head: Dictionary, hands: Array[Dictionary], centre: Vector3, delta: float) -> void:
 	_frame += 1
@@ -202,6 +205,8 @@ static func _of_hand(i: int, key: String, name: String) -> Variant:
 		"z": return at.z
 		"at": return at
 		"raised": return smoothstep(-0.55, -0.42, at.y)
+		"curl": return h.get("curl", h.grip)
+		"fan": return h.get("fan", 0.5)
 		"speed", "spin", "trigger", "grip": return h[key]
 	return _facing(h.basis, key, name)
 

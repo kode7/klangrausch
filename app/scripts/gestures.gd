@@ -29,6 +29,11 @@ const OPENED := 0.98
 const STEADY := 0.05  # seconds a shape has to last before it counts
 const FACING := 0.7
 const HELD: Array[String] = ["menu", "back"]  # these want to be held for a moment
+const OPEN := 1.05  # the same distance with fingers stretched, and in a fist: measured in the headset
+const SHUT := 0.42
+const FAN := Vector2(1.1, 2.1)  # from index to little fingertip, in widths of the knuckles
+const TAPPED := 0.36  # near enough for a click when the headset sees a pinch too
+const LIFTED := 0.09  # fingers apart again by this much end it
 const HOLD := 0.38
 # Metres, and metres per second.
 const CLAP_NEAR := 0.18  # the cameras rarely see clapping palms nearer than 0.16
@@ -46,10 +51,16 @@ var bare: Array[bool] = [false, false]
 var tips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # of the index fingers
 var shape: Array[String] = ["", ""]
 var facing: Array[float] = [0.0, 0.0]  # 1: the palm looks at the head
+var gap: Array[float] = [1.0, 1.0]  # from the thumb to the index finger, in lengths of the hand
+var tap: Array[bool] = [false, false]  # a pinch as a click, see _click
+var curl: Array[float] = [0.0, 0.0]  # 0: fingers stretched, 1: a fist, and everything between
+var fan: Array[float] = [0.0, 0.0]  # 0: stretched fingers side by side, 1: spread wide
 var spots: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where the shape is: between the fingers, or in the fist
 var claps := 0
 
 var _age: Array[float] = [0.0, 0.0]
+var _low_gap: Array[float] = [1.0, 1.0]  # the nearest they came during this click
+var _apart_for: Array[float] = [0.0, 0.0]
 var _void: Array[bool] = [false, false]  # began while facing the head: counts for nothing until let go
 var _coming: Array[String] = ["", ""]
 var _coming_for: Array[float] = [0.0, 0.0]
@@ -71,12 +82,15 @@ func feed(i: int, hand: Dictionary, head: Vector3, delta: float) -> void:
 	bare[i] = not hand.is_empty()
 	if not bare[i]:
 		shape[i] = ""
+		tap[i] = false
 		_coming[i] = ""
 		_told.erase(i)
 		return
 	_palms[i] = hand.palm
 	tips[i] = hand.tips[0]
+	_measure(i, hand, 1.0 - exp(-delta * 14.0))
 	facing[i] = outward(i, hand).dot((head - (hand.palm as Vector3)).normalized())
+	_click(i, hand, delta)
 	var now := _look(i, hand)
 	if now != _coming[i]:
 		_coming[i] = now
@@ -90,6 +104,42 @@ func feed(i: int, hand: Dictionary, head: Vector3, delta: float) -> void:
 		_told.erase(i)
 	var finger := FINGERS.find(shape[i])
 	spots[i] = ((hand.thumb as Vector3) + (hand.tips[finger] as Vector3)) * 0.5 if finger >= 0 else (hand.palm as Vector3)
+
+
+## How far the fingers are closed and spread, for visuals that follow them all the way.
+func _measure(i: int, hand: Dictionary, k: float) -> void:
+	var size := clampf((hand.wrist as Vector3).distance_to(hand.knuckles[1]), 0.06, 0.13)
+	var reach := 0.0
+	for tip: Vector3 in hand.tips:
+		reach += tip.distance_to(hand.palm) * 0.25 / size
+	var wide := maxf((hand.knuckles[0] as Vector3).distance_to(hand.knuckles[3]), 0.03)
+	var apart := (hand.tips[0] as Vector3).distance_to(hand.tips[3]) / wide
+	var closed := clampf(inverse_lerp(OPEN, SHUT, reach), 0.0, 1.0)
+	curl[i] = lerpf(curl[i], closed, k)
+	fan[i] = lerpf(fan[i], smoothstep(FAN.x, FAN.y, apart) * (1.0 - closed), k)
+
+
+## A pinch for the menu. Whoever points holds the fingers nearly closed all the time and parts them
+## only a little between two clicks: so what counts is that they open, not how far. And often the
+## middle finger comes along; then the headset has to say that it is a pinch.
+func _click(i: int, hand: Dictionary, delta: float) -> void:
+	var size := clampf((hand.wrist as Vector3).distance_to(hand.knuckles[1]), 0.06, 0.13)
+	var thumb: Vector3 = hand.thumb
+	gap[i] = (hand.tips[0] as Vector3).distance_to(thumb) / size
+	var next := INF
+	for f in [1, 2, 3]:
+		next = minf(next, (hand.tips[f] as Vector3).distance_to(thumb) / size)
+	var pinch: bool = hand.get("pinch", false)
+	if not tap[i]:
+		tap[i] = (gap[i] < TOUCH or pinch and gap[i] < TAPPED) and gap[i] - next < (0.03 if pinch else -CLEAR) \
+			and facing[i] < FACING and shape[i] != "fist"
+		_low_gap[i] = gap[i]
+		_apart_for[i] = 0.0
+		return
+	_low_gap[i] = minf(_low_gap[i], gap[i])
+	_apart_for[i] = _apart_for[i] + delta if gap[i] > maxf(_low_gap[i] + LIFTED, 0.28) and not pinch else 0.0
+	if _apart_for[i] >= 0.03:
+		tap[i] = false
 
 
 ## Out of the palm: along the hand times across it.
@@ -127,6 +177,9 @@ static func tell(gaps: Array[float], curls: Array[float], before := "", pinch :=
 		return "fist"
 	if stays:
 		return before
+	# The middle finger comes along, and the headset says that it is a pinch all the same.
+	if not meets and pinch and gaps[0] < NEARLY and gaps[0] - gaps[best] < 0.03:
+		return FINGERS[0]
 	return FINGERS[best] if meets else ""
 
 

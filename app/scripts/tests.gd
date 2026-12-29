@@ -542,17 +542,35 @@ func _test_figure() -> void:
 	var eye := Transform3D(Basis(), Vector3(0.4, 1.68, -0.3))
 	var palm := Transform3D(Basis.from_euler(Vector3(0.3, 0.2, 0)), Vector3(0.65, 1.35, -0.75))
 	var hands: Array[PackedVector3Array] = [Figure.gripped(0, Transform3D(Basis(), Vector3(0.15, 1.3, -0.7))), Figure.gripped(1, palm)]
-	var quiet: Array[float] = [0.0, 0.0]
+	var quiet: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 	var counts: Array[int] = []
 	for level in Figure.NAMES.size():
 		body.level = level
 		for i in 90:
 			body.follow(eye, hands, quiet, 0.0, true, 1.0 / 90.0)
-		counts.append(body.multimesh.visible_instance_count if body.visible else 0)
+		counts.append((body.multimesh.visible_instance_count if body.visible else -2) + (([] as Array) + body._skins + body._arms).filter(func(h: Node3D) -> bool: return h.is_visible_in_tree()).size())
 	var rising := true
 	for i in 4:
 		rising = rising and counts[i] < counts[i + 1]
-	print("MENUTEST %s: Körper in fünf Stufen, Glieder %s" % ["ok" if rising and counts[0] == 0 and counts[4] < Figure.LIMBS else "FEHLER", counts])
+	print("MENUTEST %s: Körper in fünf Stufen, Glieder %s" % ["ok" if rising and counts[0] == -2 and counts[1] == 2 and counts[4] < Figure.LIMBS else "FEHLER", counts])
+	# The skin stays on the bones: thumb and fingertips are where the headset sees them.
+	var off := 0.0
+	for curl: float in [0.0, 0.3, 0.7, 1.15]:
+		for i in 2:
+			var joints := Figure._open_hand(i, curl)
+			var skin := Hand.new(i)
+			skin.wear(joints)
+			for n in 5:  # the last bone of each finger, and the joint at its end
+				var bone: int = [3, 7, 11, 15, 19][n]
+				var tip := XRHandTracker.HAND_JOINT_THUMB_TIP + n * 5
+				var rest: Vector3 = Hand.SKIN.get_meta("joints")[tip]
+				var at := Vector3.ZERO
+				for row in 3:
+					var r := skin._rows[bone * 3 + row]
+					at[row] = r.x * rest.x + r.y * rest.y + r.z * rest.z + r.w
+				off = maxf(off, (skin.transform * at).distance_to(joints[tip]))
+			skin.free()
+	print("MENUTEST %s: Haut sitzt auf den Gelenken, Fingerspitzen höchstens %.1f mm daneben" % ["ok" if off < 0.002 else "FEHLER", off * 1000.0])
 	var worst := INF
 	for i in 2:
 		worst = minf(worst, body._feet[i].y)
@@ -1201,68 +1219,71 @@ func _test_clicks() -> void:
 	# Settings.
 	await click.call(menu.dock, middle.call(dock[5]))
 	await wait.call()
-	var rows: Array[Node] = keys.call()
-	await click.call(menu.leaf, middle.call(rows[0]))
+	var tile := func(text: String) -> Node:
+		return keys.call().filter(func(k: Node) -> bool: return k.get_meta("text", "") == text)[0]
+	var sizes: Array = keys.call().map(func(k: Node) -> float: return (k as Control).size.y * Panel3D.METRES * 0.6 / 1.7)
+	expect.call("%d Felder, für die Hand mindestens %.0f mm hoch" % [sizes.size(), sizes.min() * 1000.0], sizes.size() == 12 and sizes.min() > 0.035)
+	await click.call(menu.leaf, middle.call(tile.call("Bild an Musik angleichen")))
 	await wait.call()
 	var offset := Audio.offset
-	var ruler: Array[Node] = keys.call()
-	await click.call(menu.leaf, middle.call(ruler[2]))
+	var steps: Array[Node] = keys.call().filter(func(k: Node) -> bool: return (k as Control).size.x == 84.0)
+	await click.call(menu.leaf, middle.call(steps[1]))
 	expect.call("Takt +", absf(Audio.offset - offset + 0.02) < 0.001)
-	await click.call(menu.leaf, middle.call(ruler[1]))
+	await click.call(menu.leaf, middle.call(steps[0]))
 	expect.call("Takt –", absf(Audio.offset - offset) < 0.001)
 	var level := visuals.level
-	await click.call(menu.leaf, middle.call(ruler[3]))
+	await click.call(menu.leaf, middle.call(tile.call("Bildqualität")))
 	expect.call("Bildqualität %d -> %d" % [level, visuals.level], visuals.level == (level + 1) % 3)
-	await click.call(menu.leaf, middle.call(ruler[3]))
-	await click.call(menu.leaf, middle.call(ruler[3]))
+	await click.call(menu.leaf, middle.call(tile.call("Bildqualität")))
+	await click.call(menu.leaf, middle.call(tile.call("Bildqualität")))
 	var traced := visuals.traced
-	await click.call(menu.leaf, middle.call(ruler[4]))
+	await click.call(menu.leaf, middle.call(tile.call("Echte Spiegelungen")))
 	expect.call("Spiegelungen umgeschaltet", visuals.traced != traced and visuals._now.rays == (visuals.traced and visuals.rich))
-	await click.call(menu.leaf, middle.call(ruler[4]))
+	await click.call(menu.leaf, middle.call(tile.call("Echte Spiegelungen")))
 	expect.call("Spiegelungen zurück, Bildqualität wie vorher", visuals.traced == traced and visuals.level == level)
-	await click.call(menu.leaf, middle.call(ruler[5]))
+	await click.call(menu.leaf, middle.call(tile.call("Haltung")))
 	expect.call("Haltung: Sitzen", not _standing and not menu.standing)
-	await click.call(menu.leaf, middle.call(ruler[5]))
+	await click.call(menu.leaf, middle.call(tile.call("Haltung")))
 	expect.call("Haltung: Stehen", _standing)
 	var bodies: Array[int] = []
+	figure.level = Figure.HANDS
+	menu.figure = Figure.HANDS
 	for i in Figure.NAMES.size():
-		await click.call(menu.leaf, middle.call(ruler[6]))
+		await click.call(menu.leaf, middle.call(tile.call("Eigener Körper")))
 		bodies.append(figure.level)
-	expect.call("Eigener Körper durchgeschaltet: %s" % [bodies], bodies == ([0, 1, 2, 3, 4] as Array[int]) and menu.figure == figure.level)
+	expect.call("Eigener Körper durchgeschaltet: %s" % [bodies], bodies == ([2, 3, 4, 0, 1] as Array[int]) and menu.figure == figure.level)
 	var paces: Array[String] = []
 	_auto = true
 	menu.pace_set.emit(60.0)
 	for i in 6:
-		await click.call(menu.leaf, middle.call(ruler[7]))
+		await click.call(menu.leaf, middle.call(tile.call("Automatisch weiter")))
 		paces.append(menu._pace_said())
 	expect.call("Automatisch weiter: %s" % [paces], paces == (["etwa alle 2 Minuten", "etwa alle 4 Minuten", "Aus", "etwa alle 30 Sekunden", "etwa jede Minute", "etwa alle 2 Minuten"] as Array[String])
 		and _auto and director.pace == 120.0)
-	await click.call(menu.leaf, middle.call(ruler[8]))
+	await click.call(menu.leaf, middle.call(tile.call("Puls in den Händen")))
 	expect.call("Puls in den Händen: kräftig", _pulse.level == 2 and menu.knock == 2)
-	await click.call(menu.leaf, middle.call(ruler[9]))
+	await click.call(menu.leaf, middle.call(tile.call("Ruhige Fahrt")))
 	expect.call("Ruhige Fahrt an", Visual.gentle)
-	await click.call(menu.leaf, middle.call(ruler[9]))
+	await click.call(menu.leaf, middle.call(tile.call("Ruhige Fahrt")))
 	expect.call("Ruhige Fahrt aus", not Visual.gentle)
-	await click.call(menu.leaf, middle.call(ruler[10]))
+	await click.call(menu.leaf, middle.call(tile.call("Steuerung")))
 	await wait.call()
 	expect.call("Steuerung passt aufs Blatt: %d von %d" % [menu._sheet.get_combined_minimum_size().y, Menu.LEAF], menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
-	await click.call(menu.leaf, middle.call(ruler[0]))  # folded up again, everything is on one page
+	await click.call(menu.leaf, middle.call(tile.call("Bild an Musik angleichen")))  # folded up again, everything is on one page
 	await wait.call()
-	ruler = keys.call()
-	var whole := (ruler[-1] as Control).get_global_rect().end.y
+	var whole := (keys.call()[-1] as Control).get_global_rect().end.y
 	expect.call("Alle Einstellungen auf einer Seite: %d" % whole, whole <= Menu.LEAF - 20.0)
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	await click.call(menu.leaf, middle.call(tile.call("Handgesten")))
 	await wait.call()
 	expect.call("Handgesten passen aufs Blatt: %d" % menu._sheet.get_combined_minimum_size().y, menu._sheet.get_combined_minimum_size().y <= Menu.LEAF)
-	ruler = keys.call()
 	gestures.uses = {"trigger": "index", "grab": "fist", "menu": "middle", "next": "clap", "back": "pinky"}
-	await click.call(menu.leaf, middle.call(ruler[-3]))
+	await click.call(menu.leaf, middle.call(tile.call("Nächstes Visual")))
 	expect.call("Geste abgeschaltet, dann die nächste freie", gestures.uses.next == "")
-	await click.call(menu.leaf, middle.call(ruler[-3]))
+	await click.call(menu.leaf, middle.call(tile.call("Nächstes Visual")))
 	expect.call("Ringfinger", gestures.uses.next == "ring")
-	await click.call(menu.leaf, middle.call(ruler[-2]))
+	await click.call(menu.leaf, middle.call(tile.call("Voriges Visual (kurz halten)")))
 	expect.call("Zurück nimmt das Klatschen, das jetzt frei ist", gestures.uses.back == "clap")
-	await click.call(menu.leaf, middle.call(ruler[-1]))
+	await click.call(menu.leaf, middle.call(tile.call("Klangrausch beenden")))
 	expect.call("Beenden", done[-1] == "beenden")
 	dock = menu.dock._content.find_children("*", "BaseButton", true, false).filter(func(k: Node) -> bool:
 		return (k as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE)

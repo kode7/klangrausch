@@ -79,6 +79,56 @@ func row(gap: float, times: int, missed := -1) -> int:
 	return count + apart.call(3.0)
 
 
+## A right hand whose thumb is so far from index and middle finger, in lengths of the hand.
+func near(index: float, middle := 0.75, pinch := false) -> Dictionary:
+	var h := hand(1, "", Vector3(0.2, 1.25, -0.35))
+	var size := clampf((h.wrist as Vector3).distance_to(h.knuckles[1]), 0.06, 0.13)
+	h.tips[0] = (h.thumb as Vector3) + Vector3(0, 0, -index * size)
+	h.tips[1] = (h.thumb as Vector3) + Vector3(0, middle * size, 0)
+	h.pinch = pinch
+	return h
+
+
+## How many clicks this row of moments makes, each a tenth of a second long.
+func clicks(row: Array) -> int:
+	var count := 0
+	play(null, near(0.9), 0.3)
+	for moment: Array in row:
+		for n in 9:
+			var before := g.tap[1]
+			g.feed(1, near(moment[0], moment[1], moment[2]), HEAD, DT)
+			count += int(g.tap[1] and not before)
+	return count
+
+
+## The numbers are from a session in which the menu was hard to use.
+func _test_clicks() -> void:
+	expect("Zeigen mit fast geschlossenen Fingern ist kein Klick", clicks([[0.79, 0.41, false], [0.43, 0.47, false], [0.36, 0.45, false], [0.41, 0.43, false], [0.44, 0.44, false]]) == 0)
+	expect("Kneifen, kaum geöffnet, nochmal: zwei Klicks", clicks([[0.42, 0.47, false], [0.24, 0.37, true], [0.37, 0.44, false], [0.40, 0.46, false], [0.25, 0.37, true], [0.39, 0.45, false]]) == 2)
+	expect("Der Mittelfinger liegt mit an: ein Klick", clicks([[0.5, 0.52, false], [0.22, 0.23, true], [0.21, 0.23, true], [0.23, 0.24, true], [0.42, 0.40, false]]) == 1)
+	expect("Kneifen mit dem Mittelfinger ist keiner", clicks([[0.6, 0.5, false], [0.40, 0.18, false], [0.38, 0.17, false], [0.6, 0.5, false]]) == 0)
+	# The beam: trembling, a hand that gives way while it pinches, and pulling a list.
+	var beam := Steady.new()
+	var at := Vector3(0.2, 1.2, -0.3)
+	var way := func(right: float, up := 0.0) -> Vector3: return (Basis(Vector3.UP, deg_to_rad(-right)) * Basis(Vector3.RIGHT, deg_to_rad(up)) * Vector3.FORWARD)
+	var worst := 0.0
+	for n in 180:
+		beam.follow(at, way.call(0.6 * sin(n * 1.9), 0.6 * cos(n * 1.3)), at, 0.45, false, DT)
+		worst = maxf(worst, rad_to_deg(beam.dir.angle_to(way.call(0.0)))) if n > 60 else 0.0
+	expect("Zittern um 0,8 Grad, der Strahl um %.2f" % worst, worst < 0.35)
+	for n in 14:  # the fingers close, and the hand sinks by 3 degrees
+		beam.follow(at, way.call(0.0, -3.0 * n / 13.0), at, lerpf(0.45, 0.22, n / 13.0), n > 10, DT)
+	var off := rad_to_deg(beam.dir.angle_to(way.call(0.0)))
+	expect("Hand sinkt beim Kneifen um 3 Grad, der Strahl um %.2f" % off, off < 0.4)
+	for n in 45:
+		beam.follow(at, way.call(0.0, -3.0 + 15.0 * n / 44.0), at, 0.22, true, DT)
+	var pulled := rad_to_deg(beam.dir.angle_to(way.call(0.0)))
+	expect("Festhalten und ziehen: %.1f Grad mitgezogen" % pulled, pulled > 10.0)
+	for n in 30:
+		beam.follow(at, way.call(20.0 + 0.0 * n), at, 0.45, false, DT)
+	expect("Losgelassen folgt er wieder", beam.dir.angle_to(way.call(20.0)) < deg_to_rad(0.5))
+
+
 func expect(what: String, good: bool) -> void:
 	print("GESTENTEST %s: %s" % ["ok" if good else "FEHLER", what])
 	bad += int(not good)
@@ -164,6 +214,7 @@ func _init() -> void:
 	expect("Zeigen ist keine Faust", told([6.8, 3.0, 3.6, 5.0], [11.2, 4.6, 4.2, 4.6], 10.2) != "fist")
 	expect("gemessen: ruhige Hand", told([9.5, 11.3, 11.6, 11.6], [11.3, 12.5, 11.5, 9.6], 10.3) == "")
 	expect("die Brille sieht das Kneifen besser", told([3.6, 9.4, 10.2, 11.0], [8.6, 12.1, 11.2, 9.8], 10.2) == "" and told([3.6, 9.4, 10.2, 11.0], [8.6, 12.1, 11.2, 9.8], 10.2, "", true) == "index")
+	_test_clicks()
 	var c := ConfigFile.new()
 	c.set_value("gesten", "trigger", "clap")
 	c.set_value("gesten", "menu", "fist")

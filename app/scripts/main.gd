@@ -61,6 +61,7 @@ var _was_at := Vector3.ZERO  # the head, a frame ago
 var _walking := 0.0  # above 0 the visuals come along, see _walks
 var _steady := 0.0  # seconds since the headset is on and the room is set
 var _poke: Array[int] = [0, 0]  # see Panel3D.poke
+var _beams: Array[Steady] = [Steady.new(), Steady.new()]
 var _genre := 0  # the one last looked at on Audius
 var _menu_idle := 0.0
 var _lead := 1
@@ -154,7 +155,7 @@ func _ready() -> void:
 	Visual.gentle = _cfg.get_value("fahrt", "ruhig", false) == true
 	_dim(clampi(_cfg.get_value("grafik", "licht", 0), 0, LIGHT.size() - 1))
 	add_child(_glows)
-	figure.level = clampi(_cfg.get_value("koerper", "zeigen", Figure.WHOLE), 0, Figure.WHOLE)
+	figure.level = clampi(_cfg.get_value("koerper", "zeigen", Figure.HANDS), 0, Figure.WHOLE)
 	menu.figure = figure.level
 	add_child(figure)
 	add_child(_credit)
@@ -900,6 +901,8 @@ func _direct(delta: float) -> void:
 	_listen_for_next()
 	if not Audio.sounding() and Audio.source != Audio.Source.SYNTH:
 		return
+	if ui_open and xr:
+		return  # nobody chooses from a menu while the room behind it is being swapped
 	_auto_clock += delta
 	if director.due(visuals, _wish(), delta) and _auto:
 		_log_event("Weiter: " + director.why)
@@ -1262,17 +1265,30 @@ func _pointers() -> void:
 		var was := _poke[i]
 		_poke[i] = 0
 		if not states[i].active or not gestures.bare[i]:
+			_beams[i].forget()
 			continue
+		_calm(i, states[i], get_process_delta_time())
 		for target: Panel3D in _panes():
-			var near := target.poke(gestures.tips[i], was)
+			var near := target.poke(_beams[i].tip, was)
 			if near > 0:
 				_poke[i] = near
 				var out := target.global_basis.z.normalized()
-				states[i] = {"active": true, "from": gestures.tips[i] + out * 0.1, "dir": -out, "pressed": near == 2, "touch": true}
+				# Pressed with the fingertip, or pinched right there as if to pick it up.
+				states[i] = {"active": true, "from": _beams[i].tip + out * 0.1, "dir": -out, "pressed": near == 2 or states[i].pressed, "touch": true}
 				if _poke[1 - i] < 2:
 					_lead = i
 				break
 	_point_with(states)
+
+
+## The beam of a bare hand: calmer than the hand, and a pinch clicks what was pointed at before it.
+func _calm(i: int, state: Dictionary, delta: float) -> void:
+	var beam := _beams[i]
+	if gestures.uses.trigger == "index":
+		state.pressed = gestures.tap[i]
+	beam.follow(state.from, state.dir, gestures.tips[i], gestures.gap[i], state.pressed, delta)
+	state.from = beam.from
+	state.dir = beam.dir
 
 
 ## Any key and any click skips the opening, like every button in the headset.
@@ -1313,8 +1329,8 @@ func _panes() -> Array:
 
 func _draw_ray(i: int, h: Dictionary, hit: float) -> void:
 	var length := hit if hit > 0.0 else 1.2
-	rays[i].position.z = -length * 0.5
-	rays[i].scale.z = length
+	var up := Vector3.UP if absf((h.dir as Vector3).y) < 0.98 else Vector3.RIGHT
+	rays[i].global_transform = Transform3D(Basis.looking_at(h.dir, up), (h.from as Vector3) + (h.dir as Vector3) * length * 0.5).scaled_local(Vector3(1, 1, length))
 	if hit > 0.0:
 		dots[i].visible = true
 		dots[i].global_position = (h.from as Vector3) + (h.dir as Vector3) * hit
@@ -1407,6 +1423,9 @@ func _reach_in(delta: float) -> void:
 		elif live and not gestures.ceded(i) and (mouse == null or mouse.busy()):
 			body[i] = {"at": from, "basis": _joints[i] if gestures.bare[i] else hands[i].global_basis.orthonormalized(),
 				"trigger": grab, "grip": _grip_pull(i)}
+			if gestures.bare[i]:
+				body[i].curl = gestures.curl[i]
+				body[i].fan = gestures.fan[i]
 		var taken := visuals.claims("trigger", i)
 		if taken:
 			grab = 0.0  # the visual has its own use for it
@@ -1441,9 +1460,9 @@ func _show_figure(delta: float) -> void:
 	if xr == null and not OS.has_environment("KR_FIGURE"):
 		figure.hide()
 		return
-	var does: Array[float] = [0.0, 0.0]
+	var does: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 	for i in 2:
-		does[i] = maxf(_reach[i].grab, 0.7 if visuals.holding(i) else 0.0)
+		does[i] = Vector2(float(gestures.tap[i]) if ui_open and gestures.bare[i] else float(_trigger(i)), 1.0 if visuals.holding(i) else 0.4 * _grip_pull(i))
 	figure.follow(camera.global_transform, _skeletons, does, visuals.global_position.y + Body.ground, _standing, delta)
 
 

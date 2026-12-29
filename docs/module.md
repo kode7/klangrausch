@@ -228,6 +228,8 @@ Der Abstand der Hände wird von 0,2 bis 1,4 Meter auf 0 bis 1 umgerechnet, bekom
 | `left.speed` | Wie schnell sie sich bewegt |
 | `left.trigger` | Trigger oder die Geste dafür, 0 bis 1 |
 | `left.grip` | Griff oder die Geste dafür, 0 bis 1 |
+| `left.curl` | Finger: 0 ausgestreckt, 1 zur Faust geschlossen, stufenlos. Am Controller der Griff |
+| `left.fan` | Finger: 0 nebeneinander, 1 weit gespreizt. Am Controller 0.5 |
 | `left.raised` | 0 im Schoß, 1 erhoben |
 | `hands.apart` | Abstand der Hände |
 | `hands.ahead` | Wie weit ihre Mitte vom Kopf entfernt ist |

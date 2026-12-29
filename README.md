@@ -77,7 +77,7 @@ Alles geht auch ganz ohne Controller:
 | Daumen und Mittelfinger eine halbe Sekunde kneifen | Menü ein-/ausblenden |
 | Zweimal schnell klatschen, dann kurz still | Nächstes Visual. Wer im Takt mitklatscht, schaltet nichts |
 | Daumen und kleinen Finger eine halbe Sekunde kneifen | Voriges Visual |
-| Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen |
+| Im Menü | zeigen und kneifen, oder mit dem Zeigefinger antippen. Es zählt, worauf der Strahl vor dem Kneifen zeigte |
 | Im Menü kneifen und ziehen, oder mit dem Finger wischen | Listen bewegen (oder mit den Pfeilen daneben) |
 
 Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern oder abschalten, nur das Menü behält immer eine. Jede Hand trägt einen Lichtpunkt, der im Takt atmet, auch mit Controller. Er leuchtet auf, sobald eine Geste erkannt ist, und bei denen zum Halten schließt sich ein Ring darum. Zeigt die Handfläche zum Gesicht, gehören Daumen und Zeigefinger der Brille: links öffnen sie das Menü von SteamVR.
@@ -93,13 +93,13 @@ Wer im Takt mitgeht, mit dem Kopf oder den Händen, verändert manche Visuals: I
 *Einstellungen → Haltung*: Im **Stehen** (6 DOF) bleiben die Visuals im Raum, und man kann in ihnen umhergehen. Im **Sitzen** (3 DOF) zählt nur die Drehung des Kopfes, das Bild kommt mit.
 
 Das Menü erscheint immer am unteren Rand des Blickfelds, auch im Liegen. Ist es offen, aber außer Sicht, holt B / Y es her.
-Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Was die Hände noch nie getan haben, sagt eine Zeile am unteren Bildrand: Menü, greifen, Energie geben, nächstes Visual. Jede kommt einmal, die fürs Menü höchstens zweimal, dann ist Ruhe.
+Es verschwindet nach 6 Sekunden, wenn niemand darauf zeigt. Solange es in der Brille offen ist, wechselt kein Visual von selbst. Sind die Einstellungen länger als das Blatt, lassen sie sich ziehen wie die Titelliste. Von selbst geht es nur auf, wenn nach dem Start keine Musik kommt. Was die Hände noch nie getan haben, sagt eine Zeile am unteren Bildrand: Menü, greifen, Energie geben, nächstes Visual. Jede kommt einmal, die fürs Menü höchstens zweimal, dann ist Ruhe.
 
 Wer nach dem Aufsetzen erst an seinen Platz geht, nimmt die Visuals mit. Sobald man steht, bleiben sie im Raum.
 
 ### Eigener Körper
 
-*Einstellungen → Eigener Körper*: ganz mit Beinen, nur der Oberkörper, Arme und Hände, nur die Hände oder gar nichts. Die Hände kommen von der Brille. Ellbogen, Knie und Füße berechnet die App aus Kopf und Handgelenken, sie sind also geschätzt.
+*Einstellungen → Eigener Körper*: nur die Hände (so ist es eingestellt), Arme und Hände, der Oberkörper, ganz mit Beinen oder gar nichts. Die Hände folgen Gelenk für Gelenk der Brille, in der eigenen Größe. Kneifen lässt Daumen und Zeigefinger leuchten, die Faust die ganze Hand. Ellbogen, Knie und Füße berechnet die App aus Kopf und Handgelenken, sie sind also geschätzt.
 
 ### Brille absetzen
 
@@ -188,7 +188,8 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/director.gd`: wann das nächste Visual kommt, `tour.gd`: welches, `last_time.gd`: was beim letzten Mal lief. `tools/regietest.sh` prüft alles mit gemachten Stücken, in unter einer Minute
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
-- `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen
+- `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen, dazu das Kneifen im Menü und den ruhigen Strahl (`app/scripts/steady.gd`)
+- `tools/make_body.sh` modelliert Hand und Arm neu (`app/meshes`, braucht Python mit numpy), `app/scripts/hand.gd` legt sie um die Gelenke der Brille
 - `tools/ridetest.sh` misst, wie schnell und wie weich der Lichtrenner seinen Fahrer dreht
 - `tools/formtest.sh` spielt Trance, Fadenspiel, Funkenflug und Supernova laute, leise und neue Teile und Drops vor und prüft, was sie daraus machen
 - `tools/visualtest.sh` prüft, was einzelne Visuals aus Musik und Händen machen
