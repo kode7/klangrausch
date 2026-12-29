@@ -60,5 +60,9 @@ void fragment() {
 	float hold = smoothstep(-0.02, 0.022, rest.x) * smoothstep(0.0, -0.05, rest.z);
 	c += inside * mix(tone, vec3(1.0), 0.25) * (min(tip, 1.0) * pinch * (0.16 + 0.55 * rim) + hold * fist * 0.14 + fist * rim * 0.35);
 	if (gone > 0.0) c += tone * gone * (0.10 + 0.25 * shine) * (1.0 - gone);
-	ALBEDO = c * smoothstep(0.05, 0.14, near);
+	c = c * smoothstep(0.05, 0.14, near);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	c = sqrt(max(c, vec3(0.0)));  // it shows the numbers as they are, see display() in common.gdshaderinc
+#endif
+	ALBEDO = c;
 }

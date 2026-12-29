@@ -31,5 +31,9 @@ void fragment() {
 	float above = clamp(dot(o, normalize(vec3(0.35, 0.85, 0.30))) * 0.6 + 0.4, 0.0, 1.0), below = clamp(dot(o, normalize(vec3(-0.5, -0.7, 0.2))), 0.0, 1.0);
 	vec3 c = tone * (0.012 + 0.085 * above * above + rim * rim * (0.34 + 0.40 * shine) + rim * (0.07 + 0.13 * wave * shine)) + color2 * 0.030 * below;
 	c += mix(tone, vec3(1.0), 0.25) * limb.w * (0.10 + 0.55 * rim);
-	ALBEDO = c * smoothstep(0.13, 0.22, near);
+	c = c * smoothstep(0.13, 0.22, near);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	c = sqrt(max(c, vec3(0.0)));  // it shows the numbers as they are, see display() in common.gdshaderinc
+#endif
+	ALBEDO = c;
 }
