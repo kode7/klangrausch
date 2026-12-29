@@ -571,7 +571,7 @@ func _announce_own() -> void:
 	expect("Die Karte zeigt gleich den Titel: %s, gelesen nach %d ms" % [quick, read_after], quick == ["Zweites Stück"] or read_after > 900 and quick == ["2", "Zweites Stück"])
 	app.own.process_mode = Node.PROCESS_MODE_DISABLED
 	var slow: Array = await told.call(0)
-	expect("Dauert das Lesen zu lange, erst die Datei, dann der Titel: %s" % [slow], slow == ["1 eins", "Über den Dächern"])
+	expect("Dauert das Lesen zu lange, erst die Datei, dann der Titel: %s, gelesen nach %d ms" % [slow, read_after], slow == ["1 eins", "Über den Dächern"])
 	desk._stir()
 	await wait(0.4)
 
