@@ -1,7 +1,7 @@
 {
 	"id": "fadenspiel",
 	"name": "Fadenspiel",
-	"description": "Du stehst auf einem Boden aus Glas und Fäden, und rundum knüpfen sich gerade Fäden zu immer neuen Figuren. Greif hinein und zieh sie zu dir, sie schwingen nach. Kneifen spinnt neue aus deiner Hand.",
+	"description": "Du stehst auf einem Stickrahmen aus Glas, unter dir hängen Fadenbilder in der Tiefe, rundum knüpfen sich gerade Fäden zu immer neuen Figuren. Jeder Schritt schickt Licht die Fäden hinaus. Greif hinein und zieh sie zu dir, sie schwingen nach. Kneifen spinnt neue aus deiner Hand.",
 	"author": "kode7",
 	"license": "MIT",
 	"version": "1.1.0",

@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_a
 #include "water.gdshaderinc"
 const int SPLASHES = 5;
 const int FISH = 6;
-const float DROPS = 20.0;  // that fall from each dolphin
+const float DROPS = 60.0;  // that fall from each dolphin
 #include "leap.gdshaderinc"
 uniform vec4 splashes[SPLASHES];  // age, how hard, a number of its own
 uniform float speed = 5.0;
@@ -36,12 +36,16 @@ void vertex() {
 		int i = int(mod(n, float(FISH)));
 		vec4 l = leaps[i];
 		kind = 0.0;
-		float a = hash1(n + 0.7 + l.w * 31.0), b = hash1(n + 3.1), c = hash1(n + 7.9);
-		float born = a < 0.3 ? l.y * 0.03 : (a > 0.7 ? l.y * 0.97 : l.y * b), t = l.x - born;
-		vec3 p = leap(i, born) + ahead(i) * (l.x - born) * (-speed) + vec3(b - 0.5, 0.0, c - 0.5) * 2.4 * t + vec3(0.0, (0.8 + 2.6 * c) * t - 3.6 * t * t, 0.0);
+		float a = hash2(vec2(n * 0.713, 1.7 + l.w)), b = hash2(vec2(n * 0.391 + l.w, 3.1)), c = hash2(vec2(n * 0.577, 7.9 + l.w));
+		float over = paces[i].y, some = mix(0.3, 0.44, over);  // 1: it leaps across the deck, with a splash at both ends
+		float born = a < some ? l.y * 0.03 : (a > 1.0 - some ? l.y * 0.97 : l.y * b), t = l.x - born, ends = over * step(born, l.y * 0.031) + over * step(l.y * 0.969, born);
+		vec3 drift = mix(ahead(i) * -speed, ahead(i) * -paces[i].x + vec3(0.0, 0.0, speed * 0.6), over);
+		float turn = b * 6.28318;
+		vec3 out_of = mix(vec3(b - 0.5, 0.0, c - 0.5) * 2.4, vec3(sin(turn), 0.0, cos(turn)) * (0.25 + 1.3 * (1.0 - c * c)), ends);
+		vec3 p = leap(i, born) + (drift + out_of) * t + vec3(0.0, mix(0.8 + 2.6 * c, 1.6 + 4.2 * c, ends) * t - 3.6 * t * t, 0.0);
 		vec4 m = MODELVIEW_MATRIX * vec4(p, 1.0);
-		m.xy += spot * (0.012 + 0.024 * c * c) * clamp(-m.z * 0.30, 1.0, 3.0);
-		shine = step(0.0, t) * smoothstep(1.1, 0.3, t) * step(fish[i].w - 0.1, p.y) * smoothstep(0.35, 0.9, -m.z) * step(0.001, l.y);
+		m.xy += spot * (0.012 + 0.024 * c * c) * (1.0 + 0.9 * ends) * clamp(-m.z * 0.30, 1.0, 3.0);
+		shine = (1.0 + 0.6 * ends) * step(0.0, t) * smoothstep(1.1 + 0.4 * ends, 0.3, t) * step(fish[i].w - 0.1, p.y) * smoothstep(0.35, 0.9, -m.z) * step(0.001, l.y);
 		e = m;
 		if (shine <= 0.0) e = vec4(0.0, 0.0, 10.0, 1.0);
 	} else {

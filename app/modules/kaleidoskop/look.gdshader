@@ -3,7 +3,9 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/common.gdshaderinc"
 // Mirrors folded in 3D. The pattern is a relief: each eye looks along its own ray until it
 // meets the surface, whose bright lines stand out as ridges metres in front of the dark.
-const float NEAR = 2.4, FAR = 4.8;
+uniform float near = 2.4;  // metres to the brightest ridges and to the dark; the hands draw them out or push them in
+uniform float deep = 4.8;
+uniform float bulge = 0.0;  // 1 drawn out, -1 pushed in
 uniform float outer = 0.0;  // how far the left hand has turned the mirrors, in radians
 uniform float inner = 0.0;  // and the right one
 uniform float narrow = 0.0;  // 1: more mirrors close in and cut it into a mosaic, -1: it opens up wide
@@ -24,7 +26,7 @@ vec2 fold(vec3 p) {
 	// Four more mirrors around it. At first they stand just outside, where they reflect nothing.
 	float m = 0.64 * exp2(-3.4 * max(narrow, 0.0));
 	q = abs(mod(q - m, 4.0 * m) - 2.0 * m) - m;
-	return q * (2.2 - 0.14 * a_calm) * exp2(narrow - 0.7 * pull);
+	return q * (2.2 - 0.14 * a_calm) * exp2(narrow - 0.35 * pull - 0.75 * bulge);
 }
 vec2 again(vec2 q, float fi) {
 	return (abs(rot(a_phase * 0.06 + fi * 0.9 + (fi < 0.5 ? outer * 0.5 + whirl : (fi < 1.5 ? inner * 0.6 - whirl * 1.3 : 0.0))) * q) - vec2(0.42 + 0.10 * sin(a_phase * 0.21 + fi), 0.28)) * 1.32;
@@ -42,7 +44,7 @@ float height(vec3 d) {
 	}
 	return min(h, 1.15) * (1.0 - 0.35 * max(narrow, 0.0));
 }
-float ground(vec3 d) { return mix(FAR, NEAR, smoothstep(0.02, 1.1, height(d))); }
+float ground(vec3 d) { return mix(deep, near, smoothstep(0.02, 1.1, height(d))); }
 void fragment() {
 	if (gone(WHERE)) discard;
 	vec3 eye = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - a_centre;
@@ -55,9 +57,9 @@ void fragment() {
 	if (a_quality > 1.5) {
 		float b = dot(eye, ray), c = dot(eye, eye);
 		// Even steps in 1/r: that is even steps across the pattern, so no thin ridge is jumped.
-		float before = 0.0, t = 0.0, steps = floor(40.0 * min(fineness(), 1.0));
+		float before = 0.0, t = 0.0, steps = floor(40.0 * (bulge > 0.0 ? 1.0 + 0.4 * bulge : 1.0 + 0.2 * bulge) * min(fineness(), 1.0));
 		for (float i = 0.0; i <= steps; i++) {
-			float shell = 1.0 / mix(1.0 / NEAR, 1.0 / FAR, i / steps);
+			float shell = 1.0 / mix(1.0 / near, 1.0 / deep, i / steps);
 			before = t;
 			t = -b + sqrt(max(b * b - c + shell * shell, 0.0));
 			vec3 p = eye + ray * t;
@@ -74,7 +76,7 @@ void fragment() {
 		vec3 p = eye + ray * z;
 		float r = length(p);
 		d = p / r;
-		far = (r - NEAR) / (FAR - NEAR);
+		far = (r - near) / (deep - near);
 		// Light from where the viewer stands and a little from above shapes the slopes.
 		vec3 u = normalize(cross(d, vec3(0.31, 0.9, 0.27))), v = cross(d, u);
 		const float TINY = 0.006;

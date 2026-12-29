@@ -1,7 +1,7 @@
 {
 	"id": "kaleidoskop",
 	"name": "Kaleidoskop",
-	"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, deine Hände werfen Lichtringe in alle Spiegel und verdrehen sie gegeneinander. Greifen zieht das Muster heran.",
+	"description": "Du stehst in einer Kugel aus Spiegeln. Die Musik zeichnet leuchtende Grate, deine Hände werfen Lichtringe in alle Spiegel und verdrehen sie gegeneinander. Mit der Faust ziehst du das Relief zu dir heraus oder drückst es tief in die Wand.",
 	"author": "kode7",
 	"license": "MIT",
 	"version": "1.2.0",

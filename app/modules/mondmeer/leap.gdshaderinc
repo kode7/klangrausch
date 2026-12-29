@@ -1,7 +1,7 @@
 // How a dolphin leaps. Its whole body follows the same arc, one point after the other.
 uniform vec4 fish[6];  // x and z of its nose, where it swims to, how high the water is there
 uniform vec4 leaps[6];  // seconds since it left the water, how long it flies, how high, a number of its own
-uniform float swims = 7.0;  // metres per second through the water
+uniform vec2 paces[6];  // metres per second along its way; 1 for one that leaps across the deck
 
 vec3 ahead(int i) { return vec3(sin(fish[i].z), 0.0, -cos(fish[i].z)); }
 

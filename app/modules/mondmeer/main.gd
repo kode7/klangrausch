@@ -7,10 +7,11 @@ extends Visual
 ## so does its reflection.
 ## Before a drop the sea lies down, and the wave below the glider gets higher and higher. It falls,
 ## and one plunges down into the trough, between walls of water; at the bottom the whole pod leaps.
-## The deck lies where the real floor is. It lights up under each step, and leaning steers. A grip
-## on the water pulls the wave up, and letting go is a plunge of one's own; a grip on the moon moves
-## it, and lifted higher it draws the water up with it. A pinch leaves glowing traces on the water
-## and calls a dolphin there.
+## The deck lies where the real floor is. It lights up under each step, and leaning steers. A fist
+## pulls the wave up, and letting go is a plunge of one's own. The moon cannot be taken, but it
+## leans a little towards raised hands, and higher up it draws the water with it. A pinch calls the
+## dolphins: one after the other leaps right over the listener's head, and it leaves glowing traces
+## on the water.
 ## The horizon stays level and the deck never moves away from under the feet: whoever has firm
 ## ground to look at does not get sick. It is the sea that sinks and rises.
 
@@ -22,7 +23,10 @@ const AHEAD := 8.0  # seconds from the horizon to the reef
 const NEAREST := 0.24  # seconds between two waves
 const TRACES := 14  # as in water.gdshaderinc
 const FISH := 6  # as in spray.gdshader
-const DROPS := 20
+const DROPS := 60  # the same
+const FAR := 4.8  # metres from the listener to where a dolphin that leaps over them leaves the water
+const ABOVE := 0.85  # metres its middle stays above the head
+const AGAIN := 1.1  # seconds between two of them while the fingers stay together
 const LENGTH := 2.2  # metres from nose to tail
 const PLUNGE := 3.4  # seconds
 const CLIMB := 11.0  # seconds before a drop in which the wave grows
@@ -52,6 +56,7 @@ class Dolphin:
 	var level := 0.0
 	var own := randf()
 	var number := 0
+	var pace := 0.0  # metres per second across the deck, 0 for one that swims along
 
 
 var _waves: Array[Wave] = []
@@ -65,11 +70,12 @@ var _coming := 99.0  # seconds to the next drop, as far as anyone knows
 var _plunged := 99.0  # seconds since the wave was let go
 var _lift := 0.0  # how high the hands have pulled it
 var _by_hand: Array[float] = [0.0, 0.0]
-var _holds: Array[String] = ["", ""]  # "moon", "water"
+var _holds: Array[bool] = [false, false]
 var _palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-var _pinched: Array[bool] = [false, false]
-var _moon_off := Vector2.ZERO  # where a hand has moved it: to the side and up
-var _moon_near := 0.0
+var _outward: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD]  # from the head to the hand when it closed
+var _pinched: Array[float] = [-1.0, -1.0]  # seconds since the last call, -1 with open fingers
+var _calls: Array[Vector2] = []  # dolphins that were called: seconds until they come, from which side
+var _moon_off := Vector2.ZERO  # where the hands have drawn it: to the side and up
 var _traces: Array[Vector4] = []  # x, z, age, strength
 var _next_trace := [0.0, 0.0]
 var _last := Audio.beat_count
@@ -288,7 +294,7 @@ func _breathe(dt: float) -> void:
 	# It goes out slowly and comes back at once, but softly enough not to be a flash.
 	var want := 1.0 - 0.6 * smoothstep(0.22, 0.8, _hush)
 	_lit = lerpf(_lit, want, 1.0 - exp(-dt / (0.22 if want > _lit else 0.5)))
-	var size := 1.0 + 1.5 * much * _hard * exp(-_fall / 9.0) * smoothstep(0.0, 0.1, _fall) - 0.25 * _hush + 1.6 * maxf(_moon_near, -0.3)
+	var size := 1.0 + 1.5 * much * _hard * exp(-_fall / 9.0) * smoothstep(0.0, 0.1, _fall) - 0.25 * _hush
 	_growing += ((size - _large) * 40.0 - _growing * 9.0) * dt
 	_large = clampf(_large + _growing * dt, 0.5, 3.0)
 	_phase += dt * 0.02
@@ -299,7 +305,7 @@ func _climb(dt: float) -> void:
 	var much := 0.4 if gentle else 1.0
 	_plunged += dt
 	var pulled := maxf(_by_hand[0], _by_hand[1])
-	if pulled < _lift - 2.0 and _holds[0] != "water" and _holds[1] != "water":  # let go
+	if pulled < _lift - 2.0 and not _holds[0] and not _holds[1]:  # let go
 		_plunged = 0.0
 		_lift = 0.0
 	_lift = lerpf(_lift, pulled, 1.0 - exp(-dt / 0.25))
@@ -337,20 +343,27 @@ func _rise(p: Vector2) -> float:
 func _leap(dt: float) -> void:
 	_alone += dt
 	for d in _dolphins:
+		if d.pace > 0.0 and d.age < d.air and d.age + dt >= d.air:
+			_mark(d.at)
 		d.age += dt
-		d.at = (d.at + Vector2(sin(d.way), -cos(d.way)) * 2.2 * dt).rotated(-_lean * 0.13 * (0.45 if gentle else 1.0) * dt)
+		var ahead_of := Vector2(sin(d.way), -cos(d.way))
+		if d.pace > 0.0:
+			d.at += ahead_of * d.pace * dt
+		else:
+			d.at = (d.at + ahead_of * 2.2 * dt).rotated(-_lean * 0.13 * (0.45 if gentle else 1.0) * dt)
 		d.level = Body.ground - HIGH + 0.45 * _tide - _ride + _rise(d.at + Vector2(-sin(d.way), cos(d.way))) - 0.1
-	_dolphins = _dolphins.filter(func(d: Dolphin) -> bool: return d.age < d.air + LENGTH / 5.0)
+	_dolphins = _dolphins.filter(func(d: Dolphin) -> bool: return d.age < d.air + (1.4 if d.pace > 0.0 else LENGTH / 5.0))  # its splash outlasts it
 	var bottom := _splashes.size() > 0 and _splashes[0].x == 0.0 and _plunged > 0.3 and _plunged < PLUNGE
 	if bottom:  # the whole pod
 		for i in FISH:
 			_jump(Vector2((3.3 + 1.5 * (i / 2)) * (1.0 if i % 2 else -1.0), -0.6 - 1.9 * (i / 2)), randf_range(2.2, 3.0), -0.10 * (i / 2))
+	_come(dt)
 	# The top of a leap falls on a beat, so it begins half its time before.
 	const AIR := 1.3
 	var period := maxf(Audio.clock.period, 0.25)
 	var beat := floori(Audio.clock.position + AIR * 0.5 / period)
 	if Audio.clock.confidence > 0.4 and Audio.sounding():
-		if beat != _beat_ahead and _hush < 0.35 and _plunged > PLUNGE * 0.7:
+		if beat != _beat_ahead and _hush < 0.35 and _plunged > PLUNGE * 0.7 and _calls.is_empty():
 			var bar := posmod(beat, 16)
 			if bar % 8 < 1 + int(_swell > 0.25) + int(_swell > 0.5 or _joy > 0.5):
 				if bar % 8 == 0:
@@ -364,17 +377,61 @@ func _leap(dt: float) -> void:
 	var leaps := PackedVector4Array()
 	fish.resize(FISH)
 	leaps.resize(FISH)
+	var paces := PackedVector2Array()
+	paces.resize(FISH)
 	for d in _dolphins:
+		paces[d.number] = Vector2(d.pace if d.pace > 0.0 else _speed + 2.2, float(d.pace > 0.0))
 		fish[d.number] = Vector4(d.at.x, d.at.y, d.way, d.level)
 		leaps[d.number] = Vector4(d.age, d.air, d.high, d.own)
 	for m: ShaderMaterial in [mats[3], mats[4]]:
 		m.set_shader_parameter("fish", fish)
 		m.set_shader_parameter("leaps", leaps)
-		m.set_shader_parameter("swims", _speed + 2.2)
+		m.set_shader_parameter("paces", paces)
 	mats[4].set_shader_parameter("throb", _throb)
 
 
-func _jump(at: Vector2, high: float, late := 0.0) -> void:
+## Those that were called leap over the listener: out of the water at the side they look to, right
+## above the head, and in again behind them. The wave carries the glider, so the water beside it is
+## as high as below it.
+func _come(dt: float) -> void:
+	for i in 2:
+		var on: bool = _there(i) and GpuSim.hands[i].grab > 0.5 and not _holds[i]
+		if not on:
+			_pinched[i] = -1.0
+			continue
+		if _pinched[i] < 0.0 or _pinched[i] > AGAIN:
+			var side := -1.0 if i == 0 else 1.0
+			_calls.append(Vector2(0.0, side))
+			if _pinched[i] < 0.0:  # a pinch calls two, from both sides
+				_calls.append(Vector2(0.62, -side))
+			_pinched[i] = 0.0
+		_pinched[i] += dt
+	for i in _calls.size():
+		_calls[i].x -= dt
+	while _calls.size() > 4:
+		_calls.pop_back()
+	if _calls.is_empty() or _calls[0].x > 0.0:
+		return
+	var head: Vector3 = Body.read("head.place") if Body.on("head.place") else Vector3.ZERO
+	var looks: Vector3 = Body.read("head.looks") if Body.on("head.looks") else Vector3.FORWARD
+	var face := atan2(looks.x, -looks.z) if Vector2(looks.x, looks.z).length() > 0.2 else 0.0
+	var from := face + _calls[0].y * randf_range(0.95, 1.25)
+	var high := HIGH - 0.45 * _tide + 0.1 + head.y - Body.ground + ABOVE + (0.5 if gentle else 0.0)
+	var d := _jump(Vector2(head.x, head.z) + Vector2(sin(from), -cos(from)) * FAR + Vector2(sin(face), -cos(face)) * 0.3, high)
+	if d == null:
+		return  # all of them are in the air; the call stands
+	_calls.pop_front()
+	d.way = from + PI
+	d.pace = 2.0 * FAR / d.air
+	_mark(d.at)
+
+
+func _mark(at: Vector2) -> void:
+	var on := _on_water(at)
+	_traces.append(Vector4(on.x, on.y, 0.0, 1.0))
+
+
+func _jump(at: Vector2, high: float, late := 0.0) -> Dolphin:
 	for number in FISH:
 		if not _dolphins.any(func(o: Dolphin) -> bool: return o.number == number):
 			var d := Dolphin.new()
@@ -386,7 +443,8 @@ func _jump(at: Vector2, high: float, late := 0.0) -> void:
 			d.age = late
 			_dolphins.append(d)
 			_alone = 0.0
-			return
+			return d
+	return null
 
 
 # --- The hands
@@ -403,46 +461,48 @@ func _moon_way() -> Vector3:
 	return Vector3(sin(_az) * cos(_el), sin(_el), -cos(_az) * cos(_el))
 
 
+## A fist takes the water, wherever it is. Only above the head there is none.
 func catch(hand: int) -> bool:
-	if not _there(hand):
+	if not _there(hand) or _way_of(hand).y > 0.6:
 		return false
-	var way := _way_of(hand)
-	if way.angle_to(_moon_way()) < 0.135 * _large + 0.20:
-		_holds[hand] = "moon"
-	elif way.y < -0.03:
-		_holds[hand] = "water"
-	else:
-		return false
+	_holds[hand] = true
 	_palms[hand] = GpuSim.hands[hand].from
+	var out: Vector3 = _palms[hand] - global_position - (Body.read("head.place") as Vector3)
+	out.y = 0.0
+	_outward[hand] = out.normalized() if out.length() > 0.1 else Vector3(_way_of(hand).x, 0, _way_of(hand).z).normalized()
 	return true
 
 
 func holding(hand: int) -> bool:
-	return _holds[hand] != ""
+	return _holds[hand]
 
 
 func _handle(dt: float) -> void:
-	var moved := false
 	for i in 2:
-		if _holds[i] == "":
+		if not _holds[i]:
 			_by_hand[i] = 0.0
 			continue
 		if not _there(i) or not host.grips[i]:
-			_holds[i] = ""
+			_holds[i] = false
 			host.plopped.emit(i)
 			continue
 		var by: Vector3 = (GpuSim.hands[i].from as Vector3) - _palms[i]
-		if _holds[i] == "water":  # up, or towards oneself
-			_by_hand[i] = clampf((by.y - by.dot(Vector3(_way_of(i).x, 0, _way_of(i).z)) * 0.7) * 16.0, 0.0, 9.0)
-		else:
-			moved = true
-			var way := _way_of(i)
-			var off := Vector2(wrapf(atan2(way.x, -way.z) - _az, -PI, PI), asin(clampf(way.y, -1.0, 1.0)) - _el)
-			_moon_off += off * (1.0 - exp(-dt / 0.10))
-			_moon_near = lerpf(_moon_near, clampf(-by.dot(way) * 3.5, -0.35, 1.4), 1.0 - exp(-dt / 0.15))
-	if not moved:  # it finds its way back
-		_moon_off *= exp(-dt / 7.0)
-		_moon_near *= exp(-dt / 4.0)
+		_by_hand[i] = clampf((by.y - by.dot(_outward[i]) * 0.7) * 16.0, 0.0, 9.0)  # up, or towards oneself
+
+
+## The moon leans towards raised hands, slowly and never far.
+func _draw_moon(dt: float) -> void:
+	var want := Vector2.ZERO
+	var many := 0.0
+	for side: String in ["left", "right"]:
+		var up: float = Body.read(side + ".raised")
+		var at: Vector3 = Body.read(side + ".at")
+		if up < 0.01 or Vector2(at.x, at.z).length() < 0.12:
+			continue
+		var beside := wrapf(atan2(at.x, -at.z) - _az + _moon_off.x, -PI, PI)
+		want += Vector2(clampf(beside, -1.0, 1.0) * 0.24 * smoothstep(2.4, 1.3, absf(beside)), clampf((at.y + 0.22) * 0.55, -0.06, 0.30)) * up
+		many += up
+	_moon_off = _moon_off.lerp(want / maxf(many, 1.0), 1.0 - exp(-dt / 1.4))
 
 
 ## What the score knows of the bass becomes waves. Without it the beat itself is followed.
@@ -533,6 +593,7 @@ func turned(delta: float) -> void:
 	_az = wrapf(_az + _moon_off.x, -PI, PI)
 	_el = clampf(_el + _moon_off.y, 0.04, 1.3)
 	_handle(dt)
+	_draw_moon(dt)
 	_tide = lerpf(_tide, smoothstep(0.21, 1.1, _el), 1.0 - exp(-dt / 2.0))
 	var moon := _moon_way()
 	for m in mats:
@@ -558,8 +619,6 @@ func _trace(dt: float, water: float) -> void:
 	for i in 2:
 		var l := host.lamps[i]
 		_next_trace[i] -= dt
-		if GpuSim.hands.size() > i and GpuSim.hands[i].grab <= 0.5:
-			_pinched[i] = false
 		if l.w > 0.12 and l.y < -0.06 and _next_trace[i] <= 0.0 and host.leading(self):
 			var far := water / l.y
 			for k in 40:  # the wave falls away from the glider
@@ -568,11 +627,6 @@ func _trace(dt: float, water: float) -> void:
 					break
 				far *= 1.06
 			var at := Vector2(l.x, l.z) * far
-			var pinched: bool = GpuSim.hands.size() > i and GpuSim.hands[i].grab > 0.5
-			if pinched and not _pinched[i] and at.length() > 2.6 and at.length() < 22.0:
-				var way := randf_range(-0.4, 0.4)
-				_jump(at + Vector2(-sin(way), cos(way)) * 0.6, randf_range(1.6, 2.4))
-			_pinched[i] = pinched
 			at = _on_water(at)
 			var same := _traces.any(func(t: Vector4) -> bool: return t.z < 0.6 and Vector2(t.x, t.y).distance_to(at) < 0.5)
 			if at.length() < 40.0 and not same:

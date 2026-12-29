@@ -16,6 +16,7 @@ uniform float soft = 0.0;  // 1: broad and faint instead of thin and bright
 uniform float taut = 0.0;  // neighbouring threads are drawn together into strands
 uniform vec4 pluck0 = vec4(0.0);  // where a hand draws them, and how far; it swings to the other side when it lets go
 uniform vec4 pluck1 = vec4(0.0);
+uniform float ground = -1.65;  // the floor one stands on, seen from the middle
 uniform vec2 nearer = vec2(1.0);  // and how much closer to the listener, for a fist that holds them
 varying vec2 q;  // along the thread, across it
 varying flat vec4 own;  // place in the figure, shift of its interruptions, strength, distance
@@ -171,12 +172,14 @@ void fragment() {
 	float loud = spec_calm(0.05 + 0.7 * abs(fract(own.x * 2.0) * 2.0 - 1.0));
 	float bead = bump((abs(q.x - 0.5) * 2.0 - ring) * 5.0) * (1.0 - ring);  // each beat runs from the middle to the pins
 	vec3 d = normalize(WHERE);
-	float power = own.z * whole * (0.50 + 0.55 * loud + 0.20 * bead) / (1.0 + own.w * own.w * 0.011);
+	// They end before the frame and the space above it, instead of cutting through them.
+	float free = max(smoothstep(2.3, 3.0, length(WHERE.xz)), smoothstep(0.3, 1.1, WHERE.y - ground));
+	float power = free * own.z * whole * (0.50 + 0.55 * loud + 0.20 * bead) / (1.0 + own.w * own.w * 0.011);
 	vec3 c = neon(hue + 0.30 * q.x + 0.10 * sin(own.x * TAU));
 	float bell = (1.0 - y * y) * (1.0 - y * y);
 	vec3 glow = mix(c * (core * 0.95 + halo * 0.30) + 0.14 * core, (c * 0.95 + 0.15) * bell * 0.38, soft) * power;
 	// By day a thread hides the sky behind it, or its colour would mix with that to white.
-	float cover = mix(core, bell * 0.32, soft) * min(own.z * whole, 1.0) * day(d), s = share_of(WHERE, 0.6 * core);
+	float cover = mix(core, bell * 0.32, soft) * min(own.z * whole * free, 1.0) * day(d), s = share_of(WHERE, 0.6 * core);
 	ALBEDO = display(glow) * s * s;
 	ALPHA = clamp(cover * s, 0.0, 1.0);
 }

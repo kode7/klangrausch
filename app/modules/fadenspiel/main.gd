@@ -3,8 +3,12 @@ extends Visual
 ## other, on black while the music is quiet and before a deep glowing sky when it is loud.
 ## Before a drop the threads are drawn into tight strands; it lets them go, so that they swing,
 ## and breaks the day. A fist takes hold of the threads it points at and pulls them close or pushes
-## them away, and they swing when it lets go. A pinch spins new ones out of the hand. One stands on
-## a round floor of glass, strung with threads of its own, on which every step leaves a ring.
+## them away, and they swing when it lets go. A pinch spins new ones out of the hand.
+## One stands on a frame like that of an embroidery: a hoop with pins, glass, and three pictures of
+## threads below it, one deeper than the other. From the pins a wreath of threads leans out to the
+## figures, twisted into a bowl, with as many petals as the figure has corners. Every step sends a
+## ring of light over the glass, past the hoop and out along these threads. Before a drop the
+## wreath is wrung tight.
 
 const FIGURES := 6
 const STAY := 9.0  # seconds a figure stands
@@ -13,6 +17,7 @@ const ANGLES := [120.0, 144.0, 108.0, 72.0, 90.0, 135.0]  # degrees, a new one e
 const NIGHT := 28.0  # neon on black, as long as the music stays as it is
 const DAY := 20.0  # before a coloured sky
 const SWEEP := 7.0  # seconds for the border to travel around the listener
+const HOOP := 2.2  # metres to the pins, as in frame.gdshaderinc
 const AHEAD := 14.0  # seconds before a drop from which on the night waits for it
 var _time := 0.0
 var _loud := Audio.energy
@@ -25,6 +30,7 @@ var _dawns := false  # and will, as soon as night has fallen
 var _axis := Vector3.FORWARD  # along which the border travels
 var _fallen := Audio.drop
 var _since := 99.0  # seconds since the last drop
+var _hard := 0.0  # how hard it was
 var _tied := 0.0  # seconds spent on the figures
 var _taut := 0.0  # how far the threads are drawn together into strands
 var _taut_speed := 0.0
@@ -55,21 +61,52 @@ func build() -> void:
 	mesh(ball(40.0), "threads_ground", -10)
 	mesh(once("ribbons", ribbons.bind(threads + threads / 8, 10)), "threads").get_surface_override_material(0) \
 		.set_shader_parameter("N", float(threads))
-	var glass := CylinderMesh.new()
-	glass.top_radius = 2.24
-	glass.bottom_radius = 2.20
-	glass.height = 0.07
-	glass.radial_segments = 96
-	glass.rings = 1
 	add_child(_drum)
-	var slab := mesh(glass, "drum")
-	slab.reparent(_drum, false)
-	slab.position.y = -0.035
-	mesh(once("strings", ribbons.bind(220, 1)), "strings", 1).reparent(_drum, false)
+	mesh(once("frame", _frame), "drum").reparent(_drum, false)
+	mesh(once("strings", ribbons.bind(440 + 288 + 24 + 72, 6)), "strings", 1).reparent(_drum, false)
+	mesh(once("pane", _pane), "glass", 2).reparent(_drum, false)
 	while _time < float(OS.get_environment("KR_THREADS")):  # for tests
 		_time += 0.1
 		_tie(0.1)
 		_pass_the_day(0.1)
+
+
+## The bowl under the glass and the hoop around it, turned from one outline. uv.x is 1 on the hoop.
+static func _frame() -> ArrayMesh:
+	var line: Array[Vector3] = [Vector3(0.0, -0.86, 0), Vector3(0.8, -0.84, 0), Vector3(1.4, -0.72, 0), Vector3(1.85, -0.46, 0), Vector3(2.1, -0.16, 0), Vector3(HOOP - 0.03, 0.0, 0)]
+	for i in 13:
+		var a := PI - TAU * i / 12.0
+		line.append(Vector3(HOOP + 0.02 + cos(a) * 0.058, sin(a) * 0.058, 1))
+	const PARTS := 120
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in line.size():
+		for k in PARTS + 1:
+			var way := Vector3(sin(TAU * k / PARTS), 0, cos(TAU * k / PARTS))
+			var out := cos(PI - TAU * (i - 6) / 12.0) if line[i].z > 0.5 else 0.0
+			var up := sin(PI - TAU * (i - 6) / 12.0) if line[i].z > 0.5 else 1.0
+			st.set_uv(Vector2(line[i].z, 0))
+			st.set_normal(way * out + Vector3.UP * up)
+			st.add_vertex(way * line[i].x + Vector3.UP * line[i].y)
+	for i in line.size() - 1:
+		if line[i].z != line[i + 1].z:
+			continue
+		for k in PARTS:
+			var a := i * (PARTS + 1) + k
+			for n: int in [a, a + 1, a + PARTS + 1, a + 1, a + PARTS + 2, a + PARTS + 1]:
+				st.add_index(n)
+	return st.commit()
+
+
+static func _pane() -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = HOOP
+	c.bottom_radius = HOOP
+	c.height = 0.002  # with none at all its normals would be undefined
+	c.cap_bottom = false
+	c.radial_segments = 96
+	c.rings = 0
+	return c
 
 
 ## Loud music brings the day and keeps it, quiet music the night. While nothing changes, the
@@ -81,6 +118,7 @@ func _pass_the_day(delta: float) -> void:
 	_since += delta
 	if Audio.drop > _fallen + 0.05:
 		_since = 0.0
+		_hard = Audio.drop
 		_dawns = true
 	_fallen = Audio.drop
 	_swept = minf(_swept + delta / SWEEP, 1.0)
@@ -177,6 +215,9 @@ func step(delta: float) -> void:
 	for mat in mats:
 		mat.set_shader_parameter("nearer", _near)
 		mat.set_shader_parameter("steps", Body.steps)
+		mat.set_shader_parameter("ground", Body.ground)
+		mat.set_shader_parameter("burst", _since)
+		mat.set_shader_parameter("burst_hard", _hard * (0.5 if gentle else 1.0))
 		for i in 2:
 			var to := host.lamps[i]
 			mat.set_shader_parameter("pluck%d" % i, Vector4(to.x, to.y, to.z, _plucks[i].x))

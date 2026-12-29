@@ -7,6 +7,7 @@ varying vec3 home;
 varying flat vec4 knot;
 varying flat float kind;
 varying float px;
+varying flat float run;
 
 void vertex() {
 	int i = int(VERTEX.z + 0.5);
@@ -17,7 +18,8 @@ void vertex() {
 	vec3 p = knot.xyz + pushed(home, step(kind, 0.5));
 	vec4 m = MODELVIEW_MATRIX * vec4(p, 1.0);
 	float size = (kind > 1.5 ? 0.075 : (kind > 0.5 ? 0.062 : 0.040)) * (1.0 + 0.5 * passing(home) + 1.1 * knot.w);
-	size = max(size, -m.z * 0.010);
+	run = min(running(spread[i], 0.35), 1.5);
+	size = max(min(size * (1.0 + 0.5 * run), -m.z * 0.16), -m.z * (0.010 + 0.016 * knot.w));
 	m.xy += spot * size;
 	px = 1.0 / max(size, 0.001);
 	VERTEX = m.xyz;
@@ -35,7 +37,8 @@ void fragment() {
 	vec3 c = own * (core * 1.6 + halo) * (0.35 + 0.9 * a_calm + 1.3 * passing(home)) * (1.0 - 0.6 * hush);
 	c += vec3(0.8) * core * (0.25 + 0.5 * a_calm) * (1.0 - 0.7 * hush);
 	c += spark * (ring * 1.5 + knot.w * (core + halo) * 1.6);
-	c *= exp(-far * 0.055) * smoothstep(0.22, 0.60, far);
+	c += mix(spark, vec3(1.0), 0.4) * (core * 2.0 + halo) * run;
+	c *= exp(-far * 0.055) * smoothstep(mix(0.22, 0.08, knot.w), mix(0.60, 0.25, knot.w), far);
 	c = attuned(c, 0.05);
 	ALBEDO = display(c * share_of(WHERE, glowing(c)));
 }

@@ -15,9 +15,9 @@ void vertex() {
 	vec4 l = leaps[i];
 	own = l.w;
 	mark = vec4(UV.x, UV.y, UV2.x, UV2.y);
-	float back = VERTEX.z, t = l.x - back * 0.88 / swims, x = t / max(l.y, 0.1);
+	float back = VERTEX.z, t = l.x - back * 0.88 / max(paces[i].x, 1.0), x = t / max(l.y, 0.1);
 	float flap = 0.075 * back * back * 0.25 * sin(l.x * 11.0 + own * 9.0 - back * 1.2);
-	float slope = 4.0 * l.z / max(l.y, 0.1) * (1.0 - 2.0 * x) / swims;
+	float slope = 4.0 * l.z / max(l.y, 0.1) * (1.0 - 2.0 * x) / max(paces[i].x, 1.0);
 	vec3 dir = ahead(i), along = normalize(dir + vec3(0.0, slope, 0.0)), side = normalize(cross(dir, vec3(0.0, 1.0, 0.0))), up = cross(side, along);
 	float roll = (own - 0.5) * 0.7;
 	vec3 s2 = side * cos(roll) + up * sin(roll), u2 = up * cos(roll) - side * sin(roll);
