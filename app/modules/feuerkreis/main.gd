@@ -1,16 +1,17 @@
 extends Visual
-## A circle of standing stones at night, and one stands in the middle of the fire. Around a floor of
-## black glass burns a ring, behind it six bowls of fire, one for each range of tones. Both hands burn too.
-## Hands apart and raised let the ring blaze up, hands together make it small and blue. A quick stroke
-## throws a flame, and where it lands the ring flares. A pinch feeds the flame in the hand until it is
-## a big one, and letting go flings it. A fist takes the fire out of the bowl it points at, pulls it
-## close and swings it around, and it flies home when let go. Every step sends small flames across the floor.
+## In the middle of the fire, on a floor of black glass. Around it burns a ring, farther out six
+## whirls of fire wander over the glass, one for each range of tones, and the horizon burns too.
+## Hands apart and raised let the ring blaze up, hands together make it small and blue. A pinch is
+## a jet of fire out of that hand: where it strikes the ring blazes up and goes on burning for a
+## while. A fist holds the fire: a tongue leaps from the ring to it and stays there. Lifted, the
+## wall rises with it, swung around it comes along, and let go two waves run away from there around the
+## circle. A fist that points at a whirl takes that one, pulls it close and swings it about, and it
+## goes back to its place when let go. Every step sends small flames across the floor.
 ## Before a drop all fire shrinks to blue roots. When it falls the ring shoots up and closes over the
 ## head, so that one stands inside a single large flame, and salts climb up in it and give it new colours.
 
-const BOWLS := 6
-const BALLS := 4
-const FAR := 5.4  # metres to the bowls, as in the shaders
+const WHIRLS := 6
+const FLARES := 6  # as in wall.gdshader
 const RING := 2.75
 const TILE := 1.0  # the cloud repeats after this
 const COLOURS: Array[Array] = [  # root, tip, body, heart: what salts do to a flame
@@ -27,16 +28,22 @@ var _flames := MultiMesh.new()
 var _root := Node3D.new()
 var _was: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _drift: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-var _wait: Array[float] = [0.0, 0.0]  # until this hand can throw again
-var _fed: Array[float] = [0.0, 0.0]  # how much light a pinch has put into the flame of the hand
-var _held: Array[int] = [-1, -1]  # the bowl whose fire this hand has
-var _reach: Array[float] = [4.0, 4.0]  # how far away it holds it
+var _wait := 0.0  # until a moving hand can fan the ring again
+var _jet: Array[float] = [0.0, 0.0]  # how far the fire of a pinching hand has got
+var _long: Array[float] = [0.0, 0.0]  # metres to what it strikes
+var _held: Array[int] = [-1, -1]  # the whirl this hand has
+var _tongue: Array[float] = [0.0, 0.0]  # how far the fire of the ring has come to a fist
+var _pulls: Array[bool] = [false, false]
+var _root_of: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where in the ring it comes from
+var _tense: Array[float] = [0.0, 0.0]  # how high the hand was when it closed
+var _reach: Array[float] = [4.0, 4.0]  # how far away it holds a whirl
 var _grasp: Array[float] = [0.0, 0.0]  # how far the hand was from the head when it closed
-var _loose: Array[Vector3] = []  # how far each fire has left its bowl
+var _loose: Array[Vector3] = []  # how far each whirl has left its place
 var _loose_v: Array[Vector3] = []
-var _balls: Array[Dictionary] = []
-var _flares: Array[Vector4] = []  # direction (x, z), strength, age
-var _high: Array[float] = []  # how high each bowl burns
+var _aimed: Array[float] = []  # 1 while a hand points at it
+var _roam := 0.0
+var _flares: Array[Dictionary] = []  # where the ring burns higher, see _flare()
+var _high: Array[float] = []  # how high each whirl burns
 var _high_v: Array[float] = []
 var _streams: Array[float] = []  # how far the cloud has moved in each flame
 var _stream := 0.0
@@ -67,7 +74,7 @@ func _init() -> void:
 
 
 func ahead() -> Dictionary:
-	return {"cloud_images": _cloud(), "stones": _stones()}
+	return {"cloud_images": _cloud()}
 
 
 func build() -> void:
@@ -86,12 +93,8 @@ func build() -> void:
 		t.create(images[0].get_format(), images[0].get_width(), images[0].get_height(), images.size(), false, images)
 		return t)
 	mesh(ball(60.0), "night", -10)
-	var stones: Mesh = once("stones", _stones)
-	mesh(stones, "stone")
-	mesh(stones, "stone")
-	mats[2].set_shader_parameter("side", -1.0)
 	var flat := PlaneMesh.new()
-	flat.size = Vector2.ONE * 26.0
+	flat.size = Vector2.ONE * 110.0
 	mesh(flat, "floor", 1).reparent(_root, false)
 	add_child(_root)
 	var tube := CylinderMesh.new()
@@ -109,7 +112,7 @@ func build() -> void:
 	_flames.transform_format = MultiMesh.TRANSFORM_3D
 	_flames.use_custom_data = true
 	_flames.mesh = once("box", _box)
-	_flames.instance_count = (BOWLS + 2 + BALLS) * 2
+	_flames.instance_count = (WHIRLS + 6) * 2
 	_flames.custom_aabb = AABB(Vector3.ONE * -50.0, Vector3.ONE * 100.0)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = _flames
@@ -119,12 +122,13 @@ func build() -> void:
 	_root.add_child(mi)
 	for m in mats:
 		m.set_shader_parameter("cloud", cloud)
-	for i in BOWLS:
+	for i in WHIRLS:
 		_high.append(0.8)
 		_high_v.append(0.0)
 		_loose.append(Vector3.ZERO)
 		_loose_v.append(Vector3.ZERO)
-	for i in BOWLS + 2 + BALLS:
+		_aimed.append(0.0)
+	for i in WHIRLS + 6:
 		_streams.append(fposmod(i * 0.37 + chance, TILE))
 	link(["hands.apart", "left.y", "right.y"], _blaze).only("hands.raised").smooth(0.45).back().to("might")
 	for i in 2:
@@ -159,63 +163,6 @@ static func _box() -> Mesh:
 	return s.commit()
 
 
-## Twelve rough stones and six bowls on their feet, all in one.
-static func _stones() -> ArrayMesh:
-	var s := SurfaceTool.new()
-	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for i in 12:
-		var a := (i + 0.5) * TAU / 12.0
-		var out := Vector3(sin(a), 0, -cos(a))
-		var along := Vector3(cos(a), 0, sin(a))
-		var tall := rng.randf_range(3.4, 5.6)
-		var wide := rng.randf_range(0.62, 0.92)
-		var deep := rng.randf_range(0.35, 0.5)
-		var lean := rng.randf_range(-0.05, 0.05)
-		var rows: Array[PackedVector3Array] = []
-		for y in 7:
-			var h := y / 6.0
-			var row := PackedVector3Array()
-			var slim := 1.0 - 0.30 * h * h - (0.35 if y == 6 else 0.0)
-			for c: Vector2 in [Vector2(-1, -0.55), Vector2(-0.6, -1), Vector2(0.6, -1), Vector2(1, -0.55), Vector2(1, 0.6), Vector2(0.55, 1), Vector2(-0.55, 1), Vector2(-1, 0.6)]:
-				var v := c * Vector2(wide, deep) * slim * rng.randf_range(0.9, 1.1)
-				row.append(out * (7.6 + v.y) + along * (v.x + lean * h * tall) + Vector3(0, h * tall + (rng.randf_range(-0.12, 0.12) if y > 0 else 0.0), 0))
-			rows.append(row)
-		s.set_color(Color(i / 12.0, 0, 0))
-		_skin(s, rows)
-	for i in BOWLS:
-		var a := i * TAU / BOWLS
-		var out := Vector3(sin(a), 0, -cos(a)) * FAR
-		var rows: Array[PackedVector3Array] = []
-		for q: Vector2 in [Vector2(0.34, 0.0), Vector2(0.16, 0.16), Vector2(0.13, 0.62), Vector2(0.24, 0.78), Vector2(0.56, 0.98), Vector2(0.60, 1.10), Vector2(0.50, 1.10), Vector2(0.10, 0.94)]:
-			var row := PackedVector3Array()
-			for k in 12:
-				row.append(out + Vector3(cos(k * TAU / 12.0) * q.x, q.y, sin(k * TAU / 12.0) * q.x))
-			rows.append(row)
-		s.set_color(Color(i / 12.0, 1, 0))
-		_skin(s, rows)
-	s.generate_normals()
-	return s.commit()
-
-
-static func _skin(s: SurfaceTool, rows: Array[PackedVector3Array]) -> void:
-	s.set_smooth_group(-1)
-	for y in rows.size() - 1:
-		var n := rows[y].size()
-		for k in n:
-			var a := rows[y][k]
-			var b := rows[y][(k + 1) % n]
-			var c := rows[y + 1][(k + 1) % n]
-			var d := rows[y + 1][k]
-			for v: Vector3 in [a, b, c, a, c, d]:
-				s.add_vertex(v)
-	var last := rows[-1]
-	for k in range(1, last.size() - 1):
-		for v: Vector3 in [last[0], last[k], last[k + 1]]:
-			s.add_vertex(v)
-
-
 # --- The hands
 
 func _here(p: Vector3) -> Vector3:
@@ -229,86 +176,154 @@ func turned(_delta: float) -> void:
 	_root.transform = Transform3D(Basis(Vector3.UP, _turn), Vector3(0, Body.ground, 0))
 
 
-static func _bowl(i: int) -> Vector3:
-	var a := i * TAU / BOWLS
-	return Vector3(sin(a) * FAR, 1.35, -cos(a) * FAR)
+## The foot of a whirl. They wander, none ever comes near by itself.
+func _place(i: int) -> Vector3:
+	var a := (i + 0.5) * TAU / WHIRLS + 0.22 * sin(_roam * 0.7 + i * 2.1) + _roam * 0.12
+	var r := 6.4 + 0.9 * sin(_roam * 0.9 + i * 1.7)
+	return Vector3(sin(a) * r, 0.0, -cos(a) * r)
+
+
+func _there(hand: int) -> bool:
+	return GpuSim.hands.size() > hand and GpuSim.hands[hand].on > 0.0 and host.leading(self)
 
 
 func _way(hand: int) -> Vector3:
 	return ((GpuSim.hands[hand].to as Vector3) - (GpuSim.hands[hand].from as Vector3)).normalized().rotated(Vector3.UP, -_turn)
 
 
-## The bowl a hand points at, or its fire if that is on its way.
-func catch(hand: int) -> bool:
-	if GpuSim.hands.size() <= hand or GpuSim.hands[hand].on == 0.0 or not host.leading(self):
-		return false
+## The whirl a hand points at, or -1.
+func _pointed(hand: int) -> int:
 	var from := _here(GpuSim.hands[hand].from)
-	var best := 0.42  # radians
-	for i in BOWLS:
+	var way := _way(hand)
+	var best := 0.32  # radians
+	var which := -1
+	for i in WHIRLS:
 		if i in _held:
 			continue
-		var to := _bowl(i) + _loose[i] + Vector3(0, 0.35, 0) - from
-		var off := _way(hand).angle_to(to)
+		var foot := _place(i) + _loose[i] - from
+		var to := foot + Vector3(0, clampf(way.y * foot.length() - foot.y, 0.8, 0.8 * _high[i] * 1.6), 0)  # anywhere along it
+		var off := way.angle_to(to)
 		if off < best:
 			best = off
-			_held[hand] = i
-			_reach[hand] = clampf(to.length(), 0.6, 7.0)
-			_grasp[hand] = (GpuSim.hands[hand].from as Vector3).distance_to(global_position)
-	return _held[hand] >= 0
+			which = i
+	return which
+
+
+## A fist always gets fire: the whirl it points at, or else a tongue out of the ring.
+func catch(hand: int) -> bool:
+	if not _there(hand):
+		return false
+	_grasp[hand] = (GpuSim.hands[hand].from as Vector3).distance_to(global_position)
+	var which := _pointed(hand) if _way(hand).y > -0.12 else -1
+	if which >= 0:
+		_held[hand] = which
+		_reach[hand] = clampf((_place(which) + _loose[which] - _here(GpuSim.hands[hand].from)).length(), 0.6, 8.0)
+		return true
+	_pulls[hand] = true
+	_tense[hand] = _here(GpuSim.hands[hand].from).y
+	_root_of[hand] = _on_ring(hand)
+	_hold_flare(hand, _root_of[hand], 0.8)
+	return true
 
 
 func holding(hand: int) -> bool:
-	return _held[hand] >= 0
+	return _held[hand] >= 0 or _pulls[hand]
 
 
-## A held fire hangs on the hand as on a rubber band; let go, it flies back into its bowl.
-func _swing_fire(dt: float) -> void:
+## Where in the ring a hand points, or where it is when it points at the floor or the sky.
+func _on_ring(hand: int) -> Vector3:
+	var at := _here(GpuSim.hands[hand].from)
+	var way := _way(hand)
+	var flat := Vector3(way.x, 0, way.z)
+	if flat.length() < 0.45:
+		flat = Vector3(at.x, 0, at.z)
+	if flat.length() < 0.05:
+		flat = Vector3.FORWARD
+	return flat.normalized() * RING
+
+
+## A held whirl hangs on the hand as on a rubber band; let go, it goes back to its place.
+func _swing_whirls(dt: float) -> void:
 	var goals: Array[Vector3] = []
-	for i in BOWLS:
+	for i in WHIRLS:
 		goals.append(Vector3.INF)
+	var seen := [_pointed(0) if _there(0) and _palms[0] > 0.5 else -1, _pointed(1) if _there(1) and _palms[1] > 0.5 else -1]
 	for h in 2:
 		var n := _held[h]
 		if n < 0:
 			continue
-		if GpuSim.hands[h].on == 0.0 or not host.grips[h] or not host.leading(self):
+		if not _there(h) or not host.grips[h]:
 			_held[h] = -1
 			host.plopped.emit(h)
-			var home := _bowl(n)
-			_flare(Vector2(home.x, home.z).normalized(), clampf(_loose[n].length() * 0.7, 0.3, 1.8))
+			var home := _place(n)
+			_flare(Vector2(home.x, home.z), clampf(_loose[n].length() * 0.7, 0.3, 1.8))
 			continue
 		var pulled := _grasp[h] - (GpuSim.hands[h].from as Vector3).distance_to(global_position)
-		var far := clampf(_reach[h] * exp(-pulled * 5.0), 0.9, 7.0)
+		var far := clampf(_reach[h] * exp(-pulled * 5.0), 1.5, 9.0)
 		var at := _here(GpuSim.hands[h].from) + _way(h) * far
-		at.y = maxf(at.y - 0.35, 0.15)
-		goals[n] = at - _bowl(n)
-	for i in BOWLS:
+		at.y = maxf(at.y - 1.0, 0.0)
+		goals[n] = at - _place(n)
+	for i in WHIRLS:
 		var there := goals[i].is_finite()
-		_loose_v[i] = (_loose_v[i] + ((goals[i] if there else Vector3.ZERO) - _loose[i]) * (60.0 if there else 22.0) * dt) * exp(-dt * (9.0 if there else 3.4))
+		_loose_v[i] = (_loose_v[i] + ((goals[i] if there else Vector3.ZERO) - _loose[i]) * (60.0 if there else 14.0) * dt) * exp(-dt * (9.0 if there else 3.4))
 		_loose[i] += _loose_v[i] * dt
+		_aimed[i] = lerpf(_aimed[i], 1.0 if i in _held else (0.6 if i in seen else 0.0), 1.0 - exp(-dt / 0.2))
 
 
-func _feed_hands(dt: float) -> void:
+## The fist and the tongue of fire that has come to it.
+func _pull_ring(dt: float) -> void:
 	for h in 2:
-		var pinches: bool = GpuSim.hands.size() > h and GpuSim.hands[h].on > 0.0 and GpuSim.hands[h].grab > 0.5 and host.leading(self) and _held[h] < 0
-		if pinches:
-			_fed[h] = minf(_fed[h] + dt / 2.5, 1.0)
-		elif _fed[h] > 0.35 and _was[h] != Vector3.ZERO:
-			_throw(h, _way(h) + _drift[h] * 0.35, 1.0 + 1.6 * _fed[h])
-			_fed[h] = 0.0
-		else:
-			_fed[h] = maxf(_fed[h] - dt * 1.5, 0.0)
+		if _pulls[h] and not (_there(h) and host.grips[h]):
+			_pulls[h] = false
+			host.plopped.emit(h)
+			var f := _flare_of(h)
+			if not f.is_empty():
+				f.hand = -1
+				for way: float in [-1.0, 1.0]:  # the waves
+					_flare(Vector2(_root_of[h].x, _root_of[h].z), clampf(f.hard * 0.8, 0.8, 2.6), way * 1.7)
+		_tongue[h] = lerpf(_tongue[h], 1.0 if _pulls[h] else 0.0, 1.0 - exp(-dt / (0.10 if _pulls[h] else 0.22)))
+		if not _pulls[h]:
+			continue
+		var goal := _on_ring(h)
+		var a := atan2(_root_of[h].x, -_root_of[h].z)
+		a += wrapf(atan2(goal.x, -goal.z) - a, -PI, PI) * (1.0 - exp(-dt / 0.30))
+		_root_of[h] = Vector3(sin(a), 0, -cos(a)) * RING
+		_hold_flare(h, _root_of[h], clampf(0.9 + (_here(GpuSim.hands[h].from).y - _tense[h]) * 5.5, 0.15, 5.2))
 
 
-func _throw(hand: int, way: Vector3, big: float) -> void:
-	_wait[hand] = 0.45
-	_balls.push_front({"at": _was[hand], "v": (way.normalized() + Vector3.UP * 0.12).normalized() * 5.5, "age": 0.0, "big": big})
-	if _balls.size() > BALLS:
-		_balls.pop_back()
+## A pinch throws fire where the hand points, for as long as it lasts.
+func _blow(dt: float) -> void:
+	for h in 2:
+		var pinches: bool = _there(h) and GpuSim.hands[h].grab > 0.5 and not holding(h)
+		_jet[h] = lerpf(_jet[h], 1.0 if pinches else 0.0, 1.0 - exp(-dt / (0.09 if pinches else 0.16)))
+		if not pinches:
+			if not _pulls[h]:
+				var old := _flare_of(h)
+				if not old.is_empty():
+					old.hand = -1
+			continue
+		var at := _was[h]
+		var way := _way(h)
+		# Out to the ring, or down to the glass.
+		var flat := Vector2(way.x, way.z)
+		var here := Vector2(at.x, at.z)
+		var far := 3.4
+		if flat.length() > 0.05:
+			var along := here.dot(flat) / flat.length()
+			far = (sqrt(maxf(along * along - here.length_squared() + RING * RING, 0.01)) - along) / flat.length()
+		if way.y < -0.02:
+			far = minf(far, at.y / -way.y)
+		far = clampf(far, 0.4, 3.6)
+		_long[h] = lerpf(_long[h] if _jet[h] > 0.3 else far, far, 1.0 - exp(-dt / 0.08))
+		var hit := at + way * far
+		if hit.y < 3.0:
+			var f := _hold_flare(h, Vector3(hit.x, 0, hit.z), 0.0)
+			f.hard = minf(maxf(f.hard, 1.0) + dt * 1.3, 3.0)
 
 
 func _follow_hands(dt: float) -> void:
+	_wait = maxf(_wait - dt, 0.0)
 	for i in 2:
-		_wait[i] = maxf(_wait[i] - dt, 0.0)
 		if GpuSim.hands.size() <= i or GpuSim.hands[i].on == 0.0:
 			_drift[i] = Vector3.ZERO
 			continue
@@ -317,28 +332,50 @@ func _follow_hands(dt: float) -> void:
 		var v := ((at - _was[i]) / maxf(dt, 0.004)).limit_length(5.0) if _was[i] != Vector3.ZERO else Vector3.ZERO
 		_was[i] = at
 		_drift[i] = _drift[i].lerp(v, 1.0 - exp(-dt * 9.0))
-		var away := Vector3(at.x, at.y - 1.3, at.z)
-		if _speeds[i] > 1.9 and _wait[i] == 0.0 and _palms[i] > 0.5 and _drift[i].dot(away) > 0.0 and host.leading(self):
-			_throw(i, _drift[i].normalized() + away.normalized() * 0.6, 1.0 + 1.6 * _fed[i])
-			_fed[i] = 0.0
+		if _speeds[i] > 1.7 and _wait == 0.0 and _palms[i] > 0.5 and host.leading(self) and not holding(i):
+			_wait = 0.4
+			_flare(Vector2(at.x, at.z), 0.9)
 
 
-func _fly(dt: float) -> void:
-	for b in _balls:
-		b.age += dt
-		b.v += Vector3(0, -1.2, 0) * dt
-		b.at += b.v * dt
-	for b: Dictionary in _balls.duplicate():
-		var flat := Vector2(b.at.x, b.at.z)
-		if flat.length() > RING or b.at.y < 0.1 or b.age > 2.0:
-			_balls.erase(b)
-			_flare(flat.normalized(), 1.4 + 0.4 * b.big)
-
-
-func _flare(way: Vector2, hard: float) -> void:
-	_flares.push_front(Vector4(way.x, way.y, hard, 0.0))
-	if _flares.size() > 5:
+## The ring burns `hard` metres higher there for a while. `run`: and that wanders around, in radians per second.
+func _flare(way: Vector2, hard: float, run := 0.0) -> Dictionary:
+	var f := {"a": atan2(way.x, -way.y), "hard": hard, "run": run, "age": 0.0, "g": 0.0, "hand": -1}
+	_flares.push_front(f)
+	if _flares.size() > 12:
 		_flares.pop_back()
+	return f
+
+
+func _flare_of(hand: int) -> Dictionary:
+	for f in _flares:
+		if f.hand == hand:
+			return f
+	return {}
+
+
+## The one that belongs to this hand goes there; when that is too far off it stays behind and a new one begins.
+func _hold_flare(hand: int, at: Vector3, hard: float) -> Dictionary:
+	var a := atan2(at.x, -at.z)
+	var f := _flare_of(hand)
+	if not f.is_empty() and absf(wrapf(a - f.a, -PI, PI)) > 0.7:
+		f.hand = -1
+		f = {}
+	if f.is_empty():
+		f = _flare(Vector2(at.x, at.z), maxf(hard, 0.8))
+		f.hand = hand
+	f.a += wrapf(a - f.a, -PI, PI) * 0.16
+	if hard > 0.0:
+		f.hard = hard
+	return f
+
+
+func _burn_on(dt: float) -> void:
+	for f in _flares:
+		f.age += dt
+		f.a += f.run * dt
+		var grows: bool = f.hand >= 0 or f.age < 0.25
+		f.g = lerpf(f.g, 1.0 if grows else 0.0, 1.0 - exp(-dt / (0.13 if grows else (0.75 if f.run != 0.0 else 1.9))))
+	_flares = _flares.filter(func(f: Dictionary) -> bool: return f.hand >= 0 or f.age < 0.25 or f.g > 0.03)
 
 
 # --- The music
@@ -388,52 +425,48 @@ func step(delta: float) -> void:
 	var burn := (0.05 + 0.32 * full + 0.10 * _joy + 0.16 * _gust) * might * (1.0 - 0.96 * _hush) + 0.25 * _inside
 	_power_v = (_power_v + (burn - _power) * 26.0 * dt) * exp(-dt * 6.5)
 	_power = clampf(_power + _power_v * dt, 0.0, 1.3)
-	for i in BOWLS:
+	for i in WHIRLS:
 		var band := Audio.bands[[2, 7, 14, 40, 26, 11][i]] as float
-		var want := (1.05 + 1.9 * clampf(band, 0.0, 1.2) + 0.8 * _gust * (1.0 if i % 2 == 0 else 0.5)) * lerpf(1.0, might, 0.35) * (1.0 - 0.8 * _hush) + 0.9 * _inside
+		var want := (1.5 + 2.4 * clampf(band, 0.0, 1.2) + 0.8 * _gust * (1.0 if i % 2 == 0 else 0.5)) * lerpf(1.0, might, 0.35) * (1.0 - 0.8 * _hush) + 0.9 * _inside + 1.1 * _aimed[i]
 		_high_v[i] = (_high_v[i] + (want - _high[i]) * 34.0 * dt) * exp(-dt * 6.0)
-		_high[i] = clampf(_high[i] + _high_v[i] * dt, 0.15, 4.2)
+		_high[i] = clampf(_high[i] + _high_v[i] * dt, 0.15, 5.2)
 	for i in _streams.size():
-		_streams[i] = fposmod(_streams[i] + dt * (pace * 1.25 if i < BOWLS else 0.55 + 0.5 * _gust), 20.0)
-	for i in range(_flares.size() - 1, -1, -1):
-		_flares[i].w += dt
-		if _flares[i].w > 3.0:
-			_flares.remove_at(i)
+		_streams[i] = fposmod(_streams[i] + dt * (pace * 1.1 if i < WHIRLS else (0.55 + 0.5 * _gust if i < WHIRLS + 2 else (1.9 if i < WHIRLS + 4 else 0.9))), 20.0)
+	_roam += dt * (0.05 + 0.05 * Audio.energy) * much
 	# What a step sends out reaches the ring a second later.
 	if not Body.steps.is_empty():
 		var s: Vector4 = Body.steps[0]
 		if s.w > 0.0 and s.z > 1.0 and _step_seen <= 1.0:
-			_flare(Vector2(s.x, s.y).rotated(_turn).normalized(), 0.6 * s.w)
+			_flare(Vector2(s.x, s.y).rotated(_turn), 0.6 * s.w)
 		_step_seen = s.z
 	_follow_hands(dt)
-	_feed_hands(dt)
-	_swing_fire(dt)
-	_fly(dt)
+	_blow(dt)
+	_pull_ring(dt)
+	_swing_whirls(dt)
+	_burn_on(dt)
 	_burn()
 	_paint()
 
 
-## Sets up all single flames and their mirror images.
+## Sets up all single flames and their mirror images: the whirls, the hands, their jets, the tongues.
 func _burn() -> void:
 	var n := 0
-	var all: Array[Array] = []  # root, axis with its length, width, light
-	for i in BOWLS:
-		# Out of its bowl a fire is a ball with a tail that trails behind.
-		var out := smoothstep(0.1, 1.2, _loose[i].length())
-		var axis := (Vector3(0, _high[i] * lerpf(1.35, 0.75, out), 0) - _loose_v[i] * 0.10 * out).limit_length(4.5)
-		all.append([_bowl(i) + _loose[i] - Vector3(0, 0.37, 0), axis, (0.70 + 0.12 * _high[i]) * lerpf(1.0, 0.75, out), 1.0])
+	var all: Array[Array] = []  # root, axis with its length, width, light, 2 for a whirl and 4 for a rope
+	for i in WHIRLS:
+		var axis := (Vector3(0, _high[i] * 2.1, 0) - _loose_v[i] * 0.16).limit_length(9.5)
+		all.append([_place(i) + _loose[i], axis, 0.66 + 0.13 * _high[i], 1.5 + 0.35 * _aimed[i], 2.0])
 	for i in 2:
-		var there: bool = GpuSim.hands.size() > i and GpuSim.hands[i].on > 0.0
-		var size := _palms[i] * (0.55 + 0.55 * might + 0.25 * _gust + 0.12 * _drift[i].length() + 1.5 * _fed[i]) * (1.0 - 0.5 * _hush)
-		var axis := (Vector3.UP - _drift[i] * 0.55).normalized() * 0.62 * size
-		all.append([_was[i] - axis * 0.10, axis, (0.17 + 0.10 * _fed[i]) * sqrt(maxf(size, 0.0)), 0.85 * _palms[i] if there else 0.0])
-	for i in BALLS:
-		if i < _balls.size():
-			var b := _balls[i]
-			var axis: Vector3 = (-(b.v as Vector3) * 0.16 + Vector3.UP * 0.25) * (0.6 + 0.4 * b.big)
-			all.append([b.at - axis * 0.15, axis, 0.24 * b.big, 0.9 * smoothstep(0.0, 0.08, b.age)])
-		else:
-			all.append([Vector3.ZERO, Vector3.UP, 0.1, 0.0])
+		var there := 1.0 if GpuSim.hands.size() > i and GpuSim.hands[i].on > 0.0 else 0.0
+		var size := _palms[i] * (0.40 + 0.35 * might + 0.2 * _gust + 0.9 * _tongue[i] + 0.3 * _jet[i]) * (1.0 - 0.5 * _hush)
+		var axis := (Vector3.UP - _drift[i] * 0.55).normalized() * 0.55 * size
+		all.append([_was[i] - axis * 0.10, axis, 0.16 * sqrt(maxf(size, 0.0)), 0.85 * _palms[i] * there, 0.0])
+	for i in 2:
+		var way := _way(i) if GpuSim.hands.size() > i and GpuSim.hands[i].on > 0.0 else Vector3.UP
+		all.append([_was[i], way * maxf(_long[i] * 1.12 * _jet[i], 0.05), 0.10 + 0.24 * _jet[i], 1.5 * smoothstep(0.05, 0.5, _jet[i]), 0.0])
+	for i in 2:
+		var root := _root_of[i] + Vector3(0, 0.12, 0)
+		var pulled := _grasp[i] - (GpuSim.hands[i].from as Vector3).distance_to(global_position) if _pulls[i] else 0.0
+		all.append([root, (_was[i] - root) * 1.22 * maxf(_tongue[i], 0.02), 0.24 + 0.30 * clampf(pulled, 0.0, 0.5), 1.1 * smoothstep(0.05, 0.6, _tongue[i]), 4.0])
 	for i in all.size():
 		var up: Vector3 = all[i][1]
 		if up.length() < 0.02:
@@ -444,7 +477,7 @@ func _burn() -> void:
 		for flip: float in [1.0, -1.0]:
 			var m := Basis.from_scale(Vector3(1, flip, 1))
 			_flames.set_instance_transform(n, Transform3D(m * frame.basis, m * frame.origin))
-			_flames.set_instance_custom_data(n, Color(i * 0.137, _streams[i], all[i][3], 0.0 if flip > 0.0 else 1.0))
+			_flames.set_instance_custom_data(n, Color(i * 0.137, _streams[i], all[i][3], (0.0 if flip > 0.0 else 1.0) + all[i][4]))
 			n += 1
 
 
@@ -459,14 +492,16 @@ func _paint() -> void:
 	for s in Body.steps:
 		var at := Vector2(s.x, s.y).rotated(_turn)
 		steps.append(Vector4(at.x, at.y, s.z, s.w))
+	_flares.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.g * a.hard > b.g * b.hard)
 	var flares := PackedVector4Array()
-	for i in 5:
-		if i < _flares.size():
-			var f := _flares[i]
-			flares.append(Vector4(f.x, f.y, f.z * smoothstep(0.0, 0.25, f.w) * exp(-f.w * 1.7), 7.0))
-		else:
-			flares.append(Vector4(0, -1, 0, 7.0))
+	for i in FLARES:
+		var f: Dictionary = _flares[i] if i < _flares.size() else {}
+		flares.append(Vector4(0, -1, 0, 7.0) if f.is_empty() else Vector4(sin(f.a), -cos(f.a), f.g * f.hard, 7.0))
+	var whirls := PackedVector4Array()
+	for i in WHIRLS:
+		var at := _place(i) + _loose[i]
+		whirls.append(Vector4(at.x, at.y, at.z, _high[i]))
 	for m in mats:
 		for p: Array in [["salt", salt], ["fresh", fresh], ["risen", _risen if _next_look != _look else -9.0], ["ground", Body.ground], ["power", _power], ["hush", _hush],
-				["inside", _inside], ["turn", _turn], ["stream", _stream], ["steps", steps], ["flares", flares], ["bowls", PackedFloat32Array(_high)], ["lift", _lift], ["jolt", _jolt]]:
+				["inside", _inside], ["turn", _turn], ["stream", _stream], ["steps", steps], ["flares", flares], ["whirls", whirls], ["lift", _lift], ["jolt", _jolt]]:
 			m.set_shader_parameter(p[0], p[1])

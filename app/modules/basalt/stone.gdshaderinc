@@ -20,6 +20,7 @@ uniform float turn = 0.0;
 uniform vec4 steps[6];  // x, z, seconds ago, strength
 uniform float joy = 0.0;
 uniform float throb = 9.0;
+uniform float ride = 0.0;  // metres the dance floor has been pulled up; the hall sinks by as much
 
 // 0 straight ahead, 1 behind
 float around(vec2 c) { return abs(atan(c.x, -c.y)) / 3.14159; }
@@ -56,16 +57,31 @@ float hushed(vec2 c, float side) {
 	return min(q, 1.0);
 }
 
-// Its neighbours come along a little.
+// How much a column belongs to the bunch a hand pulls at: 1 for the one it holds, less and less around it.
+float bunch(vec2 c, vec4 l, float wider) {
+	float d = length(c - l.xy);
+	return d < 0.03 ? 1.0 : 0.94 * bump(d / ((1.15 + 0.085 * length(l.xy)) * wider));
+}
+
+// What hands have pulled out. The stone on the other side gives way, so that the gap between
+// floor and roof stays about the same.
 float tugged(vec2 c, float side) {
-	float h = 0.0;
+	float h = 0.0, way = 0.0, taken = 0.0;
 	for (int i = 0; i < DRAWN; i++) {
 		vec4 l = drawn[i];
-		if (l.z == 0.0 || l.w * side <= 0.0) continue;
-		float d = length(c - l.xy);
-		h += l.z * (d < 0.03 ? 1.0 : 0.26 * bump(d / (0.55 + 0.045 * length(c))));
+		if (l.z == 0.0) continue;
+		if (l.w * side > 0.0) {
+			float k = bunch(c, l, 1.0);
+			h += l.z * k * (0.86 + 0.14 * hash2(c * 5.1));
+			taken = max(taken, k * min(abs(l.z), 1.0));
+		} else way += 0.92 * l.z * bunch(c, l, 1.25);
 	}
-	return h;
+	return h + way * (1.0 - taken);  // unless another hand pulls right there
+}
+
+// The dance floor pulled up with its neighbours: a hill of columns, and the roof above makes room.
+float lifted(float r, float side) {
+	return ride * (side > 0.0 ? bump(max(r - 2.0, 0.0) / 1.7) : bump(max(r - 1.5, 0.0) / 4.5));
 }
 
 float floor_at(vec2 c) {
@@ -88,7 +104,7 @@ float floor_at(vec2 c) {
 	h = mix(h, -1.5 + 0.12 * own, q);
 	h += tugged(c, 1.0);
 	h += trodden(c) * 0.55 * smoothstep(5.5, 2.4, r) * (0.5 + own);
-	return FLOOR + h * out_there + walls * (1.0 - 0.55 * q) * (9.5 + 3.5 * (own - 0.5) + 3.0 * noise2(c * 0.21));
+	return FLOOR + h * out_there + lifted(r, 1.0) * (1.0 + 0.10 * (own - 0.5) * out_there) + walls * (1.0 - 0.55 * q) * (9.5 + 3.5 * (own - 0.5) + 3.0 * noise2(c * 0.21));
 }
 
 // The roof hangs like broken pipes. After a drop it opens from the middle, one after the other.
@@ -97,7 +113,7 @@ float roof_at(vec2 c) {
 	float h = 7.2 - 2.1 * own * own - 2.4 * noise2(c * 0.26 + 3.0) + 0.02 * r * r * (1.0 - mouth(c));
 	float q = hushed(c, -1.0);
 	h -= (0.35 * jump(c, r, own) + 0.8 * still) * (1.0 - q);
-	h += 2.6 * q + tugged(c, -1.0);
+	h += 2.6 * q + tugged(c, -1.0) + lifted(r, -1.0);
 	float away = clamp(wide_open * 2.1 - r * 0.085 - 0.5 * own, 0.0, 1.0);
 	return h + away * away * 26.0;
 }

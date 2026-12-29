@@ -1,18 +1,20 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 #include "fire.gdshaderinc"
-// Embers that rise out of the ring and the bowls and wind upwards.
+// Embers that rise out of the ring and the whirls and wind upwards.
 uniform float lift = 0.0;  // how far they have risen
 uniform float jolt = 0.0;  // hi-hats shake them
 uniform float turn = 0.0;
+uniform vec4 whirls[6];
 varying vec3 at;
 varying vec2 uv;
 varying flat vec2 life;
 void vertex() {
 	float n = VERTEX.z, a = hash1(n + 0.5) * TAU, t = fract(lift * (0.5 + 0.9 * hash1(n + 3.1)) + hash1(n + 1.7)), y = t * t * 2.0 + t * 7.0;
-	bool bowl = hash1(n + 7.7) > 0.6;
-	float b = floor(hash1(n + 5.3) * 6.0) * TAU / 6.0, r = bowl ? 0.35 * hash1(n + 9.1) : 2.4 + 0.8 * hash1(n + 9.1);
-	vec3 root = bowl ? vec3(sin(b) * 5.4, 1.4, -cos(b) * 5.4) : vec3(0.0, 0.1, 0.0);
+	bool far = hash1(n + 7.7) > 0.5;
+	vec4 one = whirls[int(hash1(n + 5.3) * 5.99)];
+	float r = far ? 0.35 * hash1(n + 9.1) : 2.4 + 0.8 * hash1(n + 9.1);
+	vec3 root = far ? one.xyz + vec3(0.0, 0.1 + one.w * hash1(n + 6.6), 0.0) : vec3(0.0, 0.1, 0.0);
 	float wind = a + (0.5 + hash1(n + 2.2)) * t * 2.4;
 	vec3 p = root + vec3(sin(wind) * r, y, cos(wind) * r) + (vec3(noise3(vec3(n, t * 7.0, 0.0)), 0.5, noise3(vec3(0.0, t * 7.0, n))) - 0.5) * 1.3 * t;
 	p += jolt * 0.10 * vec3(sin(n * 3.0), cos(n * 5.0), sin(n * 7.0));

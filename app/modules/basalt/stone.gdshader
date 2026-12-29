@@ -109,12 +109,19 @@ void fragment() {
 	float edge = top ? smoothstep(0.80, 1.0, kind.g) : exp(-abs(down) * 2.5) * (0.35 + 0.65 * smoothstep(0.12, 0.0, min(kind.a, 1.0 - kind.a)));
 	for (int i = 0; i < DRAWN; i++) {
 		vec4 k = drawn[i];
-		if (k.w * side > 0.0 && length(mine - k.xy) < 0.03) c += mix(hot, vec3(1.0, 0.86, 0.62), 0.4) * min(abs(k.z) * 2.0, 1.0) * (edge * 0.8 + (top ? 0.06 : 0.16 * exp(-max(above, 0.0) * 0.9)));
+		if (k.w * side <= 0.0 || k.z == 0.0) continue;
+		float with_it = bunch(mine, k, 1.0) * min(abs(k.z) * 1.5, 1.0);
+		c += mix(hot, vec3(1.0, 0.86, 0.62), 0.4 * with_it) * with_it * (edge * 0.75 + (top ? 0.04 : 0.15 * exp(-max(above, 0.0) * 0.9)));
 	}
 	for (int i = 0; i < 2; i++) {
 		vec4 k = aims[i];
-		if (k.w * side > 0.0 && length(mine - k.xy) < 0.03) c += mix(cold, vec3(1.0), 0.35) * edge * k.z;
+		if (k.w * side <= 0.0) continue;
+		bool under_feet = k.w > 1.5;
+		float with_it = under_feet ? step(length(mine), 2.1) * smoothstep(0.6, 1.9, length(mine)) : bunch(mine, k, 1.0);
+		c += mix(cold, vec3(1.0), 0.35 * with_it) * edge * k.z * (with_it > 0.99 ? 1.0 : 0.55 * with_it);
 	}
+	// The pillar one stands on glows down its flanks while it is up.
+	if (side > 0.0) c += hot * min(ride, 1.0) * bump(max(length(mine) - 2.0, 0.0) / 1.7) * smoothstep(1.7, 2.2, length(mine)) * (top ? 0.30 * smoothstep(0.85, 1.0, kind.g) : 0.20 * exp(-down * 1.6));
 	c += rock * lit_by_hand(normalize(there - a_centre), 14.0) * mix(cold, vec3(1.0), 0.4) * 0.40;
 	// Spray hangs in the mouth.
 	vec3 air = outside(normalize(vec3(v.x, 0.02, v.z)));

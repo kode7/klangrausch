@@ -6,7 +6,7 @@ render_mode unshaded, blend_add, cull_front, depth_draw_never, shadows_disabled;
 uniform int most = 26;
 uniform float side = 1.0;  // -1 for the mirror image
 uniform float stream = 0.0;
-uniform vec4 flares[5];  // direction (x, z), metres higher, how wide
+uniform vec4 flares[6];  // direction (x, z), metres higher, how wide
 uniform float turn = 0.0;
 const float RING = 2.75;
 varying vec3 at;
@@ -40,7 +40,7 @@ void fragment() {
 		float r = length(p.xz) + 1e-4;
 		vec2 way = p.xz / r;
 		float up = 0.0;
-		for (int k = 0; k < 5; k++) {
+		for (int k = 0; k < 6; k++) {
 			vec2 v = way - flares[k].xy;
 			up += flares[k].z * exp(-dot(v, v) * flares[k].w);
 		}

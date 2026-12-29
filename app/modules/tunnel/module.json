@@ -1,7 +1,7 @@
 {
 	"id": "tunnel",
 	"name": "Tunnel",
-	"description": "Flug durch eine Röhre, in deren Wände sich die letzten Sekunden der Musik eingraben. Sie bestimmt auch das Tempo. Lehn dich zur Seite, und du fliegst in die Kurve. Greif in die Wände und zieh dich voran. Vor einem Drop zieht sie sich dunkel zusammen, dann reißt sie weit auf, und neue Farben laufen hindurch.",
+	"description": "Du stehst auf einem Floß aus dunklem Glas und fliegst von Halle zu Halle: durch Blüten, einen eckigen Tempel und ein Labyrinth aus Leuchtlinien. Beim Drop reißt der Tunnel auf, in einen Käfig aus Rippen oder eine Kathedrale. Lehn dich zur Seite, und du fliegst in die Kurve. Mach eine Faust, und du ziehst dich an den Wänden voran. Kneif, und Blüten aus Licht gehen in der Wand auf.",
 	"author": "kode7",
 	"license": "MIT",
 	"version": "1.3.0",

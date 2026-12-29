@@ -112,40 +112,69 @@ float shell(vec3 p, out float kind) {
 	kind = core < d ? 1.0 : 0.0;
 	return min(core, d);
 }
-// 1 ground, 2 crystal, 3 shell of the heart, 4 its core
-float scene(vec3 p, out vec4 info, out float what) {
+// 1 ground, 2 crystal, 3 shell of the heart, 4 its core. `near`: this ray passes the heart at all.
+float scene(vec3 p, bool near, out vec4 info, out float what) {
 	float d = radius - length(vec2(p.x, p.y + down - radius));
 	what = 1.0;
 	float k;
 	float c = grow > 0.0 && tall > 0.01 ? crystals(p, info) : 1e3;
 	if (c < d) { d = c; what = 2.0; }
-	if (heart.x < 26.0 && heart.w < 0.98) {
+	if (near) {
 		float s = shell(p, k);
 		if (s < d) { d = s; what = 3.0 + k; }
 	}
 	return d;
 }
+bool passes_heart(vec3 o, vec3 rd) {
+	if (heart.x > 26.0 || heart.w > 0.98) return false;
+	vec3 v = middle() - o;
+	float b = max(dot(v, rd), 0.0), size = heart.y * 1.13;
+	return dot(v, v) - b * b < size * size;
+}
+// In the hall nothing stands around the listener: the first metres are one single step, up to where
+// the tallest crystal could begin or the heart.
+float first_step(vec3 o, vec3 rd, bool near) {
+	if (closed < 0.999) return 0.0;
+	float free = radius - 0.42 * radius * tall * tower.z - 0.3;
+	vec2 q = vec2(o.x, o.y + down - radius);
+	float c = dot(q, q) - free * free;
+	if (free <= 0.0 || c >= 0.0) return 0.0;
+	float a = max(dot(rd.xy, rd.xy), 1e-6), b = dot(q, rd.xy), t = (sqrt(b * b - a * c) - b) / a;
+	if (near) {
+		vec3 v = middle() - o;
+		t = min(t, max(length(v) - heart.y * 1.13, 0.0));
+	}
+	return t;
+}
 float march(vec3 o, vec3 rd, float t, float reach, int steps, out vec4 info, out float what) {
+	bool near = passes_heart(o, rd);
+	float pace = mix(0.86, near ? 0.90 : 0.97, step(0.999, closed));  // rolled up, the ground is no slope any more
+	t = max(t, first_step(o, rd, near));
 	for (int i = 0; i < steps; i++) {
-		vec3 p = o + rd * t;
-		float d = scene(p, info, what);
-		if (d < 0.0009 * t + 0.0004) return t;
-		t += d * 0.86;
 		if (t > reach) break;
+		vec3 p = o + rd * t;
+		float d = scene(p, near, info, what);
+		if (d < 0.0009 * t + 0.0004) return t;
+		t += d * pace;
 	}
 	what = 0.0;
 	return reach;
 }
-vec3 slope(vec3 p, float e) {
+// Only of what was hit, and the bare wall needs no asking at all.
+float skin_of(vec3 p, float what) {
 	vec4 i;
 	float w;
+	return what > 2.5 ? shell(p, w) : crystals(p, i);
+}
+vec3 slope(vec3 p, float what, float e) {
+	if (what < 1.5) return normalize(vec3(-p.x, radius - down - p.y, 0.0));
 	vec2 k = vec2(e, -e);
-	return normalize(k.xyy * scene(p + k.xyy, i, w) + k.yyx * scene(p + k.yyx, i, w) + k.yxy * scene(p + k.yxy, i, w) + k.xxx * scene(p + k.xxx, i, w));
+	return normalize(k.xyy * skin_of(p + k.xyy, what) + k.yyx * skin_of(p + k.yyx, what) + k.yxy * skin_of(p + k.yxy, what) + k.xxx * skin_of(p + k.xxx, what));
 }
 // Light in the air: the spark, its tail, and the lit heart.
 vec3 air(vec3 o, vec3 rd, float t) {
 	vec3 c = vec3(0.0);
-	for (int i = 0; i < 12; i++) {
+	if (trail[0].w + trail[11].w > 0.001) for (int i = 0; i < 12; i++) {
 		vec3 v = trail[i].xyz - o;
 		float b = clamp(dot(v, rd), 0.0, t);
 		float d2 = dot(v - rd * b, v - rd * b);
@@ -218,19 +247,21 @@ void fragment() {
 	vec3 c = air(eye, rd, t), haze = mix(cool, warm, 0.35 + 0.3 * closed) * (0.16 + 0.10 * a_calm) * ground * mix(exp(-abs(rd.y + 0.02) * 5.0), 0.8, closed);
 	float fog = exp(-t * t * mix(0.0045, 0.0030, closed));
 	if (what > 0.5) {
-		vec3 p = eye + rd * t, n = what < 1.5 && closed < 0.5 ? water(p) : slope(p, 0.0015 * t + 0.001);
+		vec3 p = eye + rd * t, n = what < 1.5 && closed < 0.5 ? water(p) : slope(p, what, 0.0015 * t + 0.001);
 		vec3 s = surface(eye, rd, t, info, what, n);
-		float mirror = what < 1.5 ? mix(0.22 + 0.70 * pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 4.0), 0.04, closed) : 0.0;
+		float mirror = what < 1.5 ? mix(0.22 + 0.70 * pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 4.0), 0.0, closed) : 0.0;
 		if (rays && what > 1.5 && what < 3.5) mirror = 0.10 + 0.6 * pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 3.0);
-		if (mirror > 0.03 && fog > 0.08) {
+		// What would hardly be seen is not asked for: far away, or looked at straight.
+		mirror *= smoothstep(0.045, 0.085, mirror * fog);
+		if (mirror > 0.01) {
 			// The mirror image: with ray tracing everything, without only the lights.
 			vec3 r = reflect(rd, n), o = p + n * 0.02;
 			float far = reach, kind = 0.0;
 			vec4 i2;
 			bool full = rays || (what < 1.5 && grow > 0.0);
-			if (full) far = march(o, r, 0.03, rays ? 14.0 : 9.0, int((rays ? 40.0 : 20.0) * fineness()), i2, kind);
+			if (full) far = march(o, r, 0.03, rays ? 12.0 : 9.0, int((rays ? 26.0 : 20.0) * fineness()), i2, kind);
 			vec3 m = air(o, r, far);
-			if (kind > 0.5) m += surface(o, r, far, i2, kind, slope(o + r * far, 0.003 * far + 0.002)) * exp(-far * far * 0.006);
+			if (kind > 0.5) m += surface(o, r, far, i2, kind, slope(o + r * far, kind, 0.003 * far + 0.002)) * exp(-far * far * 0.006);
 			s += m * mirror * (what < 1.5 ? ground : 0.9);
 		}
 		c += s * fog;
