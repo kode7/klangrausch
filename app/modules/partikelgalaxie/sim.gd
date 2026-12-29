@@ -8,6 +8,7 @@ const GM_B := 0.06
 const V_A := 0.55
 const SOFT := 0.05
 const PATTERN := 0.24  # spiral wave speed, rad/s
+const AHEAD := 0.75  # metres from a fist to the middle of the stars it gathers
 
 var _b_pos := Vector3(3.3, 0.55, 0.4)
 var _b_vel := Vector3(0.02, 0.10, 0.33)
@@ -18,6 +19,9 @@ var _shocks := [9.0, 9.0, 9.0, 9.0]
 var _powers := [0.0, 0.0, 0.0, 0.0]
 var fills := 1.0  # the more of the view it fills, the weaker its waves and the slower its light, or it would flash
 var groove := 0.0  # how far the arms have unwound for a dancer
+var fists: Array[bool] = [false, false]
+var _wells: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]  # what draws the stars before each fist: place, strength
+var _gathered := 0.0
 var _turn := [0, 0]
 var _last := [0.0, 0.0]
 var _fallen := 0.0
@@ -25,7 +29,7 @@ var _fallen := 0.0
 
 func _init() -> void:
 	draw_shader = "galaxy_stars"
-	params_size = 16 * 33
+	params_size = 16 * 39
 	render_scale = 0.9
 	brightness = 3.4
 	transform = Transform3D(Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.BACK, 0.16), Vector3(0, -0.75, -3.3))
@@ -80,5 +84,42 @@ func _pack(dt: float) -> PackedByteArray:
 		f.append_array([_shocks[i] * 2.4, _powers[i] * 0.85 * pow(fills, -2.5) * exp(-_shocks[i] * 1.5), i / 2, 0])
 	f.append_array(Audio.bands)
 	# Hands that dance only stroke the stars, or there would soon be no arms left.
-	f.append_array(_pack_hands(lerpf(1.8, 0.4, groove), lerpf(0.9, 0.2, groove), 1.6))
+	var strokes := _pack_hands(lerpf(1.8, 0.4, groove), lerpf(0.9, 0.2, groove), 1.6)
+	for i in 2:
+		strokes[i * 16 + 11] *= 1.0 - _wells[i].w  # a fist does not blow away what it holds
+	f.append_array(strokes)
+	f.append_array(_pack_wells(dt, step))
 	return f.to_byte_array()
+
+
+## Each fist draws the stars to a place a little before it. `step` is how much time passes for them.
+func _pack_wells(dt: float, step: float) -> PackedFloat32Array:
+	var inv := global_transform.affine_inverse()
+	var drifts := [Vector3.ZERO, Vector3.ZERO]
+	var axes := [Vector3.UP, Vector3.UP]
+	for i in mini(hands.size(), 2):
+		var h := hands[i]
+		var on: bool = fists[i] and h.on > 0.0
+		var well := _wells[i]
+		if h.on > 0.0 or well.w > 0.0:
+			var ahead := ((h.to as Vector3) - (h.from as Vector3)).normalized()
+			var at := inv * ((h.from as Vector3) + ahead * AHEAD)
+			var was := Vector3(well.x, well.y, well.z)
+			if on or well.w < 0.01:
+				# As fast as it really goes, or the stars would trail behind the hand.
+				drifts[i] = Vector3.ZERO if well.w < 0.01 else ((at - was) / maxf(step, 0.0005)).limit_length(9.0)
+				well = Vector4(at.x, at.y, at.z, well.w)
+			# The disc lies across the way the fist points, tilted, so that one sees that it turns.
+			axes[i] = (inv.basis * (ahead + Vector3.UP * 0.9)).normalized() * (1.0 if i == 0 else -1.0)
+		well.w = move_toward(lerpf(well.w, float(on), 1.0 - exp(-dt / (0.18 if on else 0.10))), float(on), dt * 0.05)
+		_wells[i] = well
+	var most := maxf(_wells[0].w, _wells[1].w)
+	_gathered = lerpf(_gathered, most, 1.0 - exp(-dt / (0.3 if most > _gathered else 3.0)))  # let go, they stay close for a while
+	_mat.set_shader_parameter("gathered", _gathered)
+	var f := PackedFloat32Array()
+	for w in _wells:
+		f.append_array([w.x, w.y, w.z, w.w])
+	for part: Array in [drifts, axes]:
+		for v: Vector3 in part:
+			f.append_array([v.x, v.y, v.z, _gathered])
+	return f

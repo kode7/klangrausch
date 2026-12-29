@@ -10,10 +10,14 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 sh[4];  // shock radius, strength, 1 if it comes from the companion
 	vec4 band[16];
 	vec4 hand[8];
+	vec4 well[2];   // before each fist: place, how strongly it draws
+	vec4 drift[2];  // how fast it moves, in the time of the stars; first: how much has been gathered of late
+	vec4 axis[2];   // around which they circle it
 } u;
 #include "res://compute/hands.glslinc"
 layout(set = 0, binding = 1, rgba32f) uniform image2D pos;  // xyz, seconds left
 layout(set = 0, binding = 2, rgba32f) uniform image2D vel;  // xyz, luminosity
+const float MINE = 0.30;  // share of the stars that follow a fist
 const float GMA = 0.12, GMB = 0.06, VA2 = 0.3025, VB2 = 0.09, TAU = 6.2831853;
 
 uint s;
@@ -118,21 +122,55 @@ void main() {
 			g += vec3(er.x, 1.4 * sin(psi * 1.5 + float(i)), er.y) * w * 0.55;
 		}
 		v.xyz = swept(p.xyz, v.xyz + g * dt, dt);
+		// A fist is a mass of its own: three stars in ten follow it, streaming in from metres away, and
+		// settle into orbits around it, a small galaxy with two arms. Let go, they fly on, and the galaxies catch them again.
+		float taken = 0.0, arm = 0.0;
+		for (int n = 0; n < 2; n++) {
+			// With two fists each star knows to which it belongs, or all would meet in the middle.
+			if (u.well[n].w < 0.01 || fix(id, 14u) > MINE || (u.well[1 - n].w > 0.3 && int(id >> 3) % 2 != n)) continue;
+			vec3 d = p.xyz - u.well[n].xyz;
+			float near = u.well[n].w * exp(-dot(d, d) * 0.15);
+			if (near < 0.02) continue;
+			vec3 axis = normalize(u.axis[n].xyz + (vec3(fix(id, 10u), fix(id, 11u), fix(id, 12u)) - 0.5) * 0.45);
+			float up = dot(d, axis), ring = 0.10 + 0.90 * pow(fix(id, 9u), 1.4) + 0.08 * u.b.x;
+			vec3 out_to = d - axis * up;
+			float off = max(length(out_to), 0.03);
+			out_to /= off;
+			float round = 0.75 / sqrt(off + 0.12);
+			// What flies round is carried outwards, or a wide hole gapes around the hand; a small one stays.
+			float in_by = min(0.6 * round * round / (6.0 * (off + 0.04)), 1.0);
+			vec3 want = u.drift[n].xyz + cross(axis, out_to) * round + out_to * (clamp((ring - off) * 3.5, -1.9, 1.2) - in_by) - axis * clamp(up * 3.5, -1.9, 1.9);
+			v.xyz = mix(v.xyz, want, 1.0 - exp(-dt * 6.0 * near));
+			float inside = near * smoothstep(1.9, 0.7, off);
+			if (inside > taken) {
+				vec3 e = normalize(cross(u.axis[n].xyz, vec3(0.31, 0.2, 0.93)));
+				float a = atan(dot(d, cross(u.axis[n].xyz, e)), dot(d, e));
+				taken = inside;
+				arm = (0.5 + 0.5 * cos(2.0 * a + 5.0 * log(off + 0.05) - 1.3 * u.c.x / 0.24)) * mix(0.35, 1.0, smoothstep(0.05, 0.7, off));
+			}
+		}
 		p.xyz += v.xyz * dt;
 
-		// Young stars and gas light up on the crest of the wave; dust sits on its inner edge.
-		float c1 = cos(u.c.x), s1 = sin(u.c.x);
-		vec3 co = vec3(p.x * c1 + p.z * s1, p.y, p.z * c1 - p.x * s1);
-		float cloud = n3(co * 5.0) * 0.6 + n3(co * 13.0) * 0.4;
-		float crest = mix(0.35, pow(0.5 + 0.5 * cos(psi), 3.0) * 1.6, disc);
-		float dust = disc * smoothstep(0.35, 0.95, cos(psi + 0.95)) * smoothstep(0.38, 0.62, cloud);
-		float lum = kind < 0.5 ? 0.30 : (kind < 0.72 ? 0.15 + 2.2 * crest * smoothstep(0.35, 0.7, cloud) : 3.4 * crest * pow(smoothstep(0.42, 0.78, cloud), 2.0) + 0.05);
-		if (bulge) lum = 0.55 + 0.9 * u.b.x;
-		else lum *= (1.0 - 0.85 * dust) * (0.45 + 1.7 * band(clamp(r / 3.2, 0.0, 0.99)));
-		lum += hit * (bulge ? 0.3 : 1.0) * u.c.y;
-		// Star density climbs steeply inwards; without this the core burns out to white.
-		float near_core = min(length(p.xyz), length(p.xyz - u.bp.xyz) * 1.6);
-		lum *= mix(0.035, 1.0, smoothstep(0.05, 1.5, near_core));
+		// Those around a fist come close and lie thick, so each gives little light.
+		float held = min(taken * 1.6, 1.0);
+		float lum = (0.05 + 0.36 * arm * arm * arm) * (0.6 + 0.8 * band(fix(id, 9u) * 0.9));
+		if (held < 1.0) {
+			// Young stars and gas light up on the crest of the wave; dust sits on its inner edge.
+			float c1 = cos(u.c.x), s1 = sin(u.c.x);
+			vec3 co = vec3(p.x * c1 + p.z * s1, p.y, p.z * c1 - p.x * s1);
+			float cloud = n3(co * 5.0) * 0.6 + n3(co * 13.0) * 0.4;
+			float crest = mix(0.35, pow(0.5 + 0.5 * cos(psi), 3.0) * 1.6, disc);
+			float dust = disc * smoothstep(0.35, 0.95, cos(psi + 0.95)) * smoothstep(0.38, 0.62, cloud);
+			float free = kind < 0.5 ? 0.30 : (kind < 0.72 ? 0.15 + 2.2 * crest * smoothstep(0.35, 0.7, cloud) : 3.4 * crest * pow(smoothstep(0.42, 0.78, cloud), 2.0) + 0.05);
+			if (bulge) free = 0.55 + 0.9 * u.b.x;
+			else free *= (1.0 - 0.85 * dust) * (0.45 + 1.7 * band(clamp(r / 3.2, 0.0, 0.99)));
+			free += hit * (bulge ? 0.3 : 1.0) * u.c.y;
+			if (u.drift[0].w > 0.01 && fix(id, 14u) < MINE) free *= 1.0 - 0.75 * u.drift[0].w;  // just let go, they still lie thick
+			// Star density climbs steeply inwards; without this the core burns out to white.
+			float near_core = min(length(p.xyz), length(p.xyz - u.bp.xyz) * 1.6);
+			free *= mix(0.035, 1.0, smoothstep(0.05, 1.5, near_core));
+			lum = mix(free, lum, held);
+		}
 		v.w = mix(v.w, lum, 1.0 - exp(-u.a.x * 3.0 * u.c.z));
 	}
 	imageStore(pos, at, p);

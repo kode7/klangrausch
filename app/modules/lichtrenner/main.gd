@@ -7,8 +7,9 @@ extends Visual
 ## drop sends a ring of light through the streets, where the houses rise, and lifts the sun.
 ## With a gentle ride nobody is turned who has not asked for it: it goes straight on towards the sun.
 ## Whoever goes along with the beat lays warm light over the city, wave after wave.
-## Whoever takes hold with both hands has the handlebars and rides alone, wherever they like: turning
-## or tilting the bars steers, pushing them forward goes faster. The others ride on by themselves.
+## Whoever takes hold with both hands has the handlebars and rides as fast as all the others, who then
+## race along. Nobody steers on the grid: turned or tilted bars only say where to, and at the next
+## line of the grid the cycle turns by a right angle. See _ride() for how that stays bearable.
 ## Now and then the houses end, and the streets run on through hills made of triangles.
 
 const BLOCK := 36.0
@@ -26,8 +27,11 @@ const STRAYS := 3  # these go their own ways
 const LEAD := 27.0  # metres to the first of the rivals, at most
 const REACH := 90.0  # length of a wall of light
 const SOON := 24.0  # seconds before a drop from which on the route leads towards the sun
-const TURN := 1.25  # radians per second with the bars turned all the way
-const LANE := 4.0  # metres from the middle of a street, farther than that nobody gets
+const RACE := 7.0  # metres per second by which those are faster who go their own ways
+const LANE := 3.0  # metres from the middle of a street to the last line on which one can ride and turn
+const WISH := Vector2(0.17, 0.34)  # radians: the bars are straight again, the bars are turned
+const CORNER := 0.18  # seconds in which the view turns by a right angle
+const GRACE := 0.4  # seconds for which the cameras may lose a fist
 const WAYS: Array[Vector2] = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 const COLOURS: Array[Color] = [Color(0.05, 0.75, 1.0), Color(1.0, 0.33, 0.03), Color(1.0, 0.06, 0.38), Color(0.95, 0.75, 0.10),
 	Color(0.35, 0.15, 1.0), Color(0.10, 1.0, 0.55), Color(1.0, 0.33, 0.03)]
@@ -45,6 +49,9 @@ class Rider:
 	var lean := 0.0  # into the corner, to the right
 	var cycle: Node3D
 	var mirror: Node3D
+	var size := 1.0  # of its turns
+	var slip := Vector2.ZERO  # what was missing to its place when they became tighter
+	var chosen := false  # where to at the next crossing, in the race
 	var alone := 0.0  # metres since it has lost the listener; 0 while it rides on their route
 	var lead := 0.0  # how much farther ahead than usual it is on that route
 
@@ -105,10 +112,22 @@ var _lift := 0.0
 var _joy := 0.0  # follows the groove of the listener over seconds
 var _bars := false  # the listener steers
 var _bars_at := 0.0  # how far ahead of the head the hands were when they took hold
-var _steer := 0.0  # -1 left, 1 right
+var _lost := 0.0  # seconds since both fists were seen
 var _gas := 0.0
+var _race := 0.0  # 0 to 1: how far they have caught up with the others' speed
 var _spot := Spot.new(Vector2.ZERO, Vector2(0, -1))  # where they are then
-var _touched := false  # riding along a wall
+var _way := 0  # along which street
+var _corner := Vector2.ZERO  # the crossing it is about
+var _wish := 0  # where to at the next line: -1 left, 1 right
+var _straightened := true  # the bars were straight since the last wish
+var _turns := false  # the corner has begun: the view turns already
+var _looks := 0  # the way the view turns to
+var _askew := 0.0  # radians it was away from that when it began
+var _turned := 1.0  # how much of that is done
+var _takes := CORNER
+var _rear := 99.0  # metres since the last corner
+var _near := 0.0  # 1 when a corner is about to come
+var _view := Vector2(0, -1)
 var _home := 1.0  # 0 to 1: how far they have come back to the route
 var _off := Vector2.ZERO  # what was missing to it, in place and in direction
 var _twist := 0.0
@@ -453,15 +472,21 @@ func steer(side: int) -> bool:
 		_me.legs.resize(first)
 		_me.legs.append(Vector3i(crossing.x, crossing.y, way))
 		_plan(_me, 6)
-	if not (_choices[0].wanted and _choices[0].crossing == Vector2(crossing) and _choices[0].out == way):
-		_choices.reverse()
-		_choices[1].wanted = false
-		_choices[0].crossing = crossing
-		_choices[0].into = leg.z
-		_choices[0].out = way
-		_choices[0].wanted = true
-		_choices[0].light = 0.0
+	_light_way(Vector2(crossing), leg.z, way)
 	return true
+
+
+## The road round this corner lights up; the one chosen before goes dark.
+func _light_way(crossing: Vector2, into: int, out: int) -> void:
+	if _choices[0].wanted and _choices[0].crossing == crossing and _choices[0].out == out:
+		return
+	_choices.reverse()
+	_choices[1].wanted = false
+	_choices[0].crossing = crossing
+	_choices[0].into = into
+	_choices[0].out = out
+	_choices[0].wanted = true
+	_choices[0].light = 0.0
 
 
 func _stray(r: Rider) -> void:
@@ -525,17 +550,19 @@ static func _bend(crossing: Vector2, into: int, out: int, q: float, size: float)
 
 
 ## In a bend all of them slow down as far as it takes to never turn faster than this.
-func _pace(bend: float) -> float:
-	var turning := _speed / RADIUS * bend / deg_to_rad(30.0 if gentle else 60.0)
-	return _speed * pow(1.0 + turning * turning * turning * turning, -0.25)
+func _pace(bend: float, speed := _speed) -> float:
+	var turning := speed / RADIUS * bend / deg_to_rad(30.0 if gentle else 60.0)
+	return speed * pow(1.0 + turning * turning * turning * turning, -0.25)
 
 
 func _follow(r: Rider, pose: Spot) -> void:
 	var right := Vector2(-pose.way.y, pose.way.x)
 	# Whoever rides on the inner side comes to the middle in a bend, or a house would be in the way.
 	var place := pose.at + right * r.side * (1.0 - 0.4 * maxf(pose.bend * signf(r.side), 0.0))
-	var at := place - pose.way * 1.25  # the wall starts at the rear wheel
+	var at := place - pose.way * (minf(_rear, 1.25) if r == _me and _bars else 1.25)  # the wall starts at the rear wheel
 	var bend := clampf(r.facing.angle_to(pose.way) / maxf(_delta, 0.004), -2.0, 2.0)
+	if r == _me and _bars:
+		bend = _wish * 1.2  # it leans to where it will turn
 	r.lean = lerpf(r.lean, bend * 0.4, 1.0 - exp(-_delta * (lerpf(5.0, 2.0, _joy) if r == _me else 5.0)))
 	r.facing = pose.way
 	if r.trail.size() < 2:
@@ -594,11 +621,13 @@ func _process(delta: float) -> void:
 	# An even pace. Louder music only makes it a little faster over several seconds.
 	var wish := 9.0 + 3.0 * Audio.energy if gentle else 12.0 + 7.0 * Audio.energy
 	_speed = Audio.sane(lerpf(_speed, wish, 1.0 - exp(-dt * 0.25)), 14.0, "speed")
-	_take_bars()
-	var pace := _pace(absf(_pose(_me.legs, _me.before, _me.along).bend))
+	_take_bars(dt)
+	_race = move_toward(_race, float(_bars), dt / 1.2)
+	var fast := _speed + RACE * _race * (0.4 if gentle else 1.0)
+	var pace := _pace(absf(_pose(_me.legs, _me.before, _me.along).bend), fast)
 	var pose: Spot
 	if _bars:
-		pose = _ride(dt)
+		pose = _ride(dt, fast)
 	else:
 		_me.along += pace * dt
 		if _me.along >= _length(_me.legs, _me.before, 0):
@@ -608,20 +637,33 @@ func _process(delta: float) -> void:
 			_home = minf(_home + dt / 1.8, 1.0)
 			var left := 1.0 - smoothstep(0.0, 1.0, _home)
 			pose = Spot.new(pose.at + _off * left, pose.way.rotated(_twist * left), pose.bend)
+	if not _bars:
+		_view = pose.way
+		_spot = pose
 	_follow(_me, pose)
 	for i in _others.size():
 		var r := _others[i]
 		if i < RIVALS and r.alone > 0.0:
 			r.alone += dt * _speed
-			r.along += dt * _speed * 1.1
-			while r.along >= _length(r.legs, r.before, 0):
-				r.along -= _length(r.legs, r.before, 0)
+			# Without a trail when the bars are taken in the very first moment, or it was just sent ahead.
+			var far := 0.0 if r.trail.is_empty() or _me.trail.is_empty() else r.trail[-1].distance_to(_me.trail[-1])
+			# As fast as the listener. Only who has lost them and is out of sight hurries.
+			r.along += dt * lerpf(_speed * 1.1, fast, _race) * (1.0 + 0.05 * sin(_time * 0.4 + i * 2.1) + 0.6 * _race * smoothstep(45.0, 80.0, far))
+			if _bars and not r.chosen and _length(r.legs, r.before, 0, r.size) - r.along < 8.0:
+				_chase(r, i)
+			while r.along >= _length(r.legs, r.before, 0, r.size):
+				r.along -= _length(r.legs, r.before, 0, r.size)
 				r.before = r.legs[0].z
 				r.legs.remove_at(0)
+				r.chosen = false
 				_plan(r, 6)
-			_follow(r, _pose(r.legs, r.before, r.along))
+			r.slip *= exp(-dt / 0.25)
+			var there := _pose(r.legs, r.before, r.along, r.size)
+			there.at += r.slip
+			_follow(r, there)
 			if not _bars and _home >= 1.0 and r.trail[-1].distance_to(pose.at) > 75.0:
 				r.alone = 0.0  # out of sight: it waits far ahead on the route
+				r.size = 1.0
 				r.lead = 70.0
 				r.trail = PackedVector2Array()
 		elif i < RIVALS:
@@ -629,7 +671,7 @@ func _process(delta: float) -> void:
 			var lead := 7.5 + 8.0 * i + 3.0 * sin(_time * 0.31 + i * 2.1) + r.lead
 			_follow(r, _pose(_me.legs, _me.before, _me.along + lead))
 		else:
-			r.along += dt * (_speed + 7.0)
+			r.along += dt * lerpf(_speed + RACE, fast, _race)
 			if r.along >= _length(r.legs, r.before, 0, SHARP):
 				r.along -= _length(r.legs, r.before, 0, SHARP)
 				r.before = r.legs[0].z
@@ -639,7 +681,7 @@ func _process(delta: float) -> void:
 					_stray(r)
 			_follow(r, _pose(r.legs, r.before, r.along, SHARP))
 	# The world turns and slides, the rider stays.
-	var yaw := atan2(-pose.way.x, -pose.way.y)
+	var yaw := atan2(-_view.x, -_view.y)
 	_world.basis = Basis(Vector3.UP, -yaw)
 	_world.position = -(_world.basis * Vector3(pose.at.x, 0, pose.at.y))
 	_me.cycle.basis = Basis(Vector3.BACK, -_me.lean * lerpf(0.4, 0.75, _joy))
@@ -659,8 +701,8 @@ func _process(delta: float) -> void:
 	# The edge of the view closes a little before the turning begins.
 	var tight := maxf(absf(pose.bend), absf(_pose(_me.legs, _me.before, _me.along + pace * 0.6).bend)) if gentle else 0.0
 	if _bars:
-		tight = absf(_steer) * (1.0 if gentle else 0.45)
-	_narrow = lerpf(_narrow, tight, 1.0 - exp(-dt / 0.3))
+		tight = _near * (1.0 if gentle else 0.85)
+	_narrow = lerpf(_narrow, tight, 1.0 - exp(-dt / (0.07 if tight > _narrow and _bars else 0.3)))
 	for m in mats:
 		m.set_shader_parameter("sun", Vector2(sun.x, sun.z).normalized())
 		m.set_shader_parameter("ring", ring)
@@ -696,71 +738,150 @@ func holding(_hand: int) -> bool:
 	return _bars
 
 
-func _take_bars() -> void:
+func _take_bars(dt: float) -> void:
 	var both: bool = GpuSim.hands.size() > 1 and GpuSim.hands[0].on > 0.0 and GpuSim.hands[1].on > 0.0 and host.grips[0] and host.grips[1] and host.leading(self)
+	_lost = 0.0 if both else _lost + dt
 	if both and not _bars:
 		if maxf(Body.read("left.raised"), Body.read("right.raised")) < 0.2:
 			return  # hands in the lap open the menu
-		var now := _pose(_me.legs, _me.before, _me.along)
-		var left := 1.0 - smoothstep(0.0, 1.0, _home)
-		_spot = Spot.new(now.at + _off * left, now.way.rotated(_twist * left))
+		_bars = true
+		_spot = Spot.new(_spot.at, _view)
+		_way = WAYS.find(_axis(_view))
+		_looks = _way
+		_askew = WAYS[_way].angle_to(_view)
+		_turned = 0.0
+		_takes = maxf(absf(_askew) / deg_to_rad(20.0 if gentle else 40.0), 0.1)
+		_wish = 0
+		_straightened = false
+		_turns = false
+		_rear = 99.0
+		_near = 0.0
+		_bars_at = _reach_ahead()
+		_gas = 0.0
 		for i in RIVALS:
 			if _others[i].alone == 0.0:
-				_others[i].alone = 0.01
-				_others[i].legs = _me.legs.duplicate()
-				_others[i].before = _me.before
-				_others[i].along = _me.along + 7.5 + 8.0 * i + 3.0 * sin(_time * 0.31 + i * 2.1) + _others[i].lead
-		_bars_at = _reach_ahead()
-		_steer = 0.0
-		_gas = 0.0
+				_part(_others[i], _me.along + 7.5 + 8.0 * i + 3.0 * sin(_time * 0.31 + i * 2.1) + _others[i].lead)
 		for c in _choices:
 			c.wanted = false
-	elif _bars and not both:
+	elif _bars and _lost > GRACE and _turned >= 1.0 and not _turns:
+		_bars = false
 		_find_route()
+		for c in _choices:
+			c.wanted = false
 		host.plopped.emit(0)
 		host.plopped.emit(1)
-	_bars = both
+
+
+static func _axis(way: Vector2) -> Vector2:
+	return Vector2(signf(way.x), 0) if absf(way.x) > absf(way.y) else Vector2(0, signf(way.y))
+
+
+## A rival leaves the common route. From now on it turns as sharply as everybody in the race.
+func _part(r: Rider, along: float) -> void:
+	r.alone = 0.01
+	r.legs = _me.legs.duplicate()
+	r.before = _me.before
+	while along >= _length(r.legs, r.before, 0) and r.legs.size() > 3:
+		along -= _length(r.legs, r.before, 0)
+		r.before = r.legs[0].z
+		r.legs.remove_at(0)
+	var here := _pose(r.legs, r.before, along)
+	r.size = SHARP
+	# The same place on the street, counted anew.
+	var gone := clampf((here.at / BLOCK - Vector2(r.legs[0].x, r.legs[0].y)).dot(WAYS[r.legs[0].z]) * BLOCK, 0.0, BLOCK)
+	r.along = clampf(_length(r.legs, r.before, 0, SHARP) - (BLOCK - gone), 0.0, _length(r.legs, r.before, 0, SHARP) - 0.01)
+	r.slip = here.at - _pose(r.legs, r.before, r.along, SHARP).at
+
+
+## In the race the others do not simply vanish: shortly before every crossing they take the way that
+## leads to where the listener will be, each to another place.
+func _chase(r: Rider, i: int) -> void:
+	r.chosen = true
+	r.legs.resize(1)
+	var way := WAYS[_way]
+	var goal := _spot.at / BLOCK + way * (0.8 + 0.5 * i)
+	if _wish != 0:
+		goal = _corner / BLOCK + WAYS[posmod(_way + _wish, 4)] * (0.8 + 0.5 * i)
+	var leg := r.legs[0]
+	var from := Vector2(leg.x, leg.y) + WAYS[leg.z]
+	var best := 0
+	var least := INF
+	for turn: int in [0, 1, -1]:
+		var far := (from + WAYS[posmod(leg.z + turn, 4)]).distance_to(goal)
+		if far < least - 0.01:
+			least = far
+			best = turn
+	r.legs.append(Vector3i(int(from.x), int(from.y), posmod(leg.z + best, 4)))
+	_plan(r, 6)
 
 
 func _reach_ahead() -> float:
 	return -0.5 * ((GpuSim.hands[0].from as Vector3).z + (GpuSim.hands[1].from as Vector3).z)
 
 
-## The bars are the line from the left hand to the right one.
-func _ride(dt: float) -> Spot:
-	var bar := (GpuSim.hands[1].from as Vector3) - (GpuSim.hands[0].from as Vector3)
-	var turned_by := atan2(bar.z, maxf(bar.x, 0.05)) + atan2(-bar.y, maxf(bar.x, 0.05)) if bar.length() > 0.08 else 0.0
-	var want := signf(turned_by) * smoothstep(0.06, 0.65, absf(turned_by))
-	_steer = lerpf(_steer, want, 1.0 - exp(-dt / 0.13))
-	_gas = lerpf(_gas, clampf((_reach_ahead() - _bars_at) * 5.0, -0.7, 1.0), 1.0 - exp(-dt / 0.3))
-	var speed := _speed * (1.0 + (0.6 if _gas > 0.0 else 0.8) * _gas)
-	speed *= 1.0 - 0.35 * absf(_steer)
-	var way := _spot.way.rotated(_steer * TURN * (0.6 if gentle else 1.0) * dt)
-	# Hands that hold still ride along the street, not slowly into a house.
-	var street := way
-	if absf(way.x) > absf(way.y):
-		street = Vector2(signf(way.x), 0)
-	else:
-		street = Vector2(0, signf(way.y))
-	way = way.rotated(way.angle_to(street) * (1.0 - smoothstep(0.0, 0.25, absf(_steer))) * (1.0 - exp(-dt * 1.4)))
-	var at := _spot.at + way * speed * dt
-	var beside := at - (at / BLOCK).round() * BLOCK
-	var hit := false
-	if absf(beside.x) > LANE and absf(beside.y) > LANE:  # there is a house
-		hit = true
-		var along_z := absf(beside.x) < absf(beside.y)
-		if along_z:
-			at.x -= signf(beside.x) * (absf(beside.x) - LANE)
-			street = Vector2(0, signf(way.y) if way.y != 0.0 else 1.0)
-		else:
-			at.y -= signf(beside.y) * (absf(beside.y) - LANE)
-			street = Vector2(signf(way.x) if way.x != 0.0 else 1.0, 0)
-		way = way.rotated(way.angle_to(street) * (1.0 - exp(-dt * 5.0)))
-	if hit and not _touched:
+## The bars are the line from the left hand to the right one. Turned once, they ask for one corner:
+## the road there lights up, and at the next line across it the cycle turns by a right angle.
+##
+## A view that turns by itself is what makes people sick, the longer the worse. So it is over before
+## the eyes can feel carried along: a fifth of a second, begun a little before the corner, so that the
+## road never slides by sideways. Shortly before that the edge of the view closes, where the eyes are
+## most sensitive to motion, and the cycle stands still beneath the listener all the time. With a
+## gentle ride there is no turning at all, only another view from one picture to the next.
+func _ride(dt: float, fast: float) -> Spot:
+	if _lost == 0.0:
+		var bar := (GpuSim.hands[1].from as Vector3) - (GpuSim.hands[0].from as Vector3)
+		var by := atan2(bar.z, maxf(bar.x, 0.05)) + atan2(-bar.y, maxf(bar.x, 0.05)) if bar.length() > 0.08 else 0.0
+		if absf(by) < WISH.x:
+			_straightened = true
+		elif absf(by) > WISH.y and _straightened and not _turns:
+			_straightened = false
+			_wish = int(signf(by))
+			host.plopped.emit(0 if _wish < 0 else 1)
+		_gas = lerpf(_gas, clampf((_reach_ahead() - _bars_at) * 5.0, -0.8, 1.0), 1.0 - exp(-dt / 0.3))
+	var speed := fast * (1.0 + (0.35 if _gas > 0.0 else 0.6) * _gas)
+	var way := WAYS[_way]
+	var at := _spot.at
+	# The next line to turn on: the middle of a crossing, or for late wishes one behind it.
+	var gone := at.dot(way)
+	var line := roundf(gone / BLOCK) * BLOCK
+	if gone > line + LANE:
+		line += BLOCK
+	var crossing := (at / BLOCK).round()
+	crossing = Vector2(roundf(line / BLOCK) * way.x, crossing.y) if way.x != 0.0 else Vector2(crossing.x, roundf(line / BLOCK) * way.y)
+	if gone > line:
+		line += LANE
+	var left := line - gone
+	_corner = crossing * BLOCK
+	if _wish != 0 and not _turns:
+		_light_way(crossing, _way, posmod(_way + _wish, 4))
+		if left < speed * CORNER * 0.5:
+			_turns = true
+			_looks = posmod(_way + _wish, 4)
+			_askew = WAYS[_looks].angle_to(_view)
+			_turned = 0.0
+			_takes = 0.001 if gentle else CORNER
+	_near = float(_wish != 0 and left < speed * 0.4 or _turned < 1.0 and absf(_askew) > 0.8)
+	var ahead := speed * dt
+	_rear += ahead
+	if _turns and ahead >= left:
+		at += way * left
+		ahead -= left
+		_way = _looks
+		way = WAYS[_way]
+		_rear = ahead
+		_turns = false
+		_wish = 0
+		_choices[0].wanted = false
 		host.plopped.emit(0)
 		host.plopped.emit(1)
-	_touched = hit
-	_spot = Spot.new(at, way.normalized(), _steer)
+	at += way * ahead
+	# Whoever took hold in the middle of a bend is not in a lane yet.
+	var across := Vector2(-way.y, way.x)
+	var beside := (at - (at / BLOCK).round() * BLOCK).dot(across)
+	at -= across * signf(beside) * minf(maxf(absf(beside) - LANE, 0.0), dt * 3.0)
+	_turned = minf(_turned + dt / _takes, 1.0)
+	_view = WAYS[_looks].rotated(_askew * (1.0 - smoothstep(0.0, 1.0, _turned)))
+	_spot = Spot.new(at, way)
 	var step := Vector2i((at / BLOCK).round())
 	if absf(at.x) < BLOCK * 0.6:  # not to and fro
 		step.x = 0
@@ -795,7 +916,7 @@ func _find_route() -> void:
 	_me.along = (gone - floorf(gone)) * BLOCK
 	var now := _pose(_me.legs, _me.before, _me.along)
 	_off = at - now.at
-	_twist = now.way.angle_to(_spot.way)
+	_twist = now.way.angle_to(_view)
 	_home = 0.0
 	_aimed = INF
 
@@ -814,7 +935,7 @@ func _shift(step: Vector2i) -> void:
 	_origin += step
 	for c in _choices:
 		c.crossing -= Vector2(step)
-		c.wanted = c.wanted and c.crossing != Vector2.ZERO  # there we are
+		c.wanted = c.wanted and (_bars or c.crossing != Vector2.ZERO)  # there we are
 	for r: Rider in [_me] + _others:
 		for i in r.legs.size():
 			r.legs[i] -= Vector3i(step.x, step.y, 0)

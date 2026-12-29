@@ -56,7 +56,7 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 | Eine Griff-Taste kurz drücken | Nächstes Visual |
 | Griff-Taste halten | **Greifen**: festhalten, worauf die Hand zeigt, heranziehen, wegschieben, loslassen. Eine Qualle, eine Säule, ein Mond, ein Feuer, die Fäden; mit beiden Händen der Lenker im Lichtrenner. Der Raum, in dem man steht, dreht sich dabei nie |
 | Die Hände bewegen, ohne zu drücken | Ein schwächeres Handlicht: Fäden, Quallen und Muster folgen der Hand |
-| Trigger halten | **Energie geben**: Teilchen, Licht, neue Fäden, eine Metaball-Kugel, eine größere Flamme; im Mondmeer springt ein Delfin |
+| Trigger halten | **Energie geben**: Teilchen, Licht, neue Fäden, eine Metaball-Kugel, eine größere Flamme; im Mondmeer springen zwei Delfine über dich hinweg |
 | Stick hoch/runter | Scrollen |
 | A / X | Play / Pause |
 | Auf Supernova oder Galaxie zeigen, schwenken | Wind, Partikel wegwischen |
@@ -84,7 +84,9 @@ Welche Geste was tut, lässt sich unter *Einstellungen → Handgesten* ändern o
 
 Was man greift, hängt wie an einem Gummiband: Es kommt in Schwung, holt nach, schwingt etwas über und legt den halben Weg der Hand zurück. Losgelassen läuft es von selbst aus.
 
-Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen.
+Den Strange Attractor halten zwei erhobene Hände zwischen sich: auseinander wird er größer, zusammen kleiner, das geht auch mit Controllern. Im Tunnel fliegt in die Kurve, wer sich zur Seite lehnt, duckt oder streckt. Mit der Faust zieht man sich an seinen Wänden voran. Im Kaleidoskop verdrehen erhobene Hände die Spiegel gegeneinander: links die großen Formen, rechts die feinen. Die Faust zieht das Relief heran oder drückt es weg.
+
+Im Lichtrenner nehmen zwei Fäuste den Lenker. Dann fährt man so schnell wie die anderen und biegt nur im rechten Winkel ab: kurz drehen oder neigen, an der nächsten Kreuzung geht es herum. In Trance formen die Finger das Muster vor der Hand: gestreckt weite Arme, gespreizt eine Blüte, als Faust ein Strudel. Controller melden kein Spreizen, dort fehlt die Blüte. In der Partikelgalaxie zieht eine Faust die Sterne an wie eine eigene Masse.
 
 Wer im Takt mitgeht, mit dem Kopf oder den Händen, verändert manche Visuals: In der Partikelgalaxie öffnen sich die Arme, die Quallen tanzen mit, die Supernova bekommt mehr Farben. Das wächst über Sekunden und klingt ebenso langsam wieder ab. Still sitzen kostet nichts.
 
@@ -254,7 +256,7 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 - `app/scripts/audio.gd`: Quelle zu 64 Bändern, Wellenform, Beat, Shader-Werte
 - `app/scripts/figure.gd`: der eigene Körper aus Kopf und Händen
 - `app/scripts/visuals.gd`: zeigt die Visuals, blendet zwischen ihnen und gibt die Hände weiter. Die 21 Visuals selbst liegen in `app/modules` (OpenGL-Fassung: 18)
-- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung, mit „Ruhige Fahrt“ nur geradeaus
+- `app/modules/lichtrenner`: "Lichtrenner", Fahrt durch die Neonstadt, weite Kurven an etwa jeder dritten Kreuzung, mit „Ruhige Fahrt“ nur geradeaus, mit eigenem Lenker rechtwinklig
 - `app/modules/fadenspiel`: "Fadenspiel", sechs Figuren aus geraden Fäden, die in lauter Musik vor einem Neonhimmel leuchten und nachschwingen, wenn man sie loslässt
 - `app/modules/funkenflug`: "Funkenflug", eine Geschichte in fünf Kapiteln nach Art der 64K-Demos, deren Herz bis zum Drop brennt
 - `app/modules/lichtrenner/arena_rays.gdshaderinc`: Raytracing im Lichtrenner (im Shader gerechnet, ohne die RT-Kerne der Karte); in den Metaballs steht es in deren Shader
@@ -263,12 +265,12 @@ Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie v
 - `app/modules/chladni-figuren`: "Chladni-Figuren", die Tonhöhe wählt das Muster, oder die Höhe einer Hand, die zugreift
 - Sieben Visuals sind um den Platz herum gebaut, an dem man steht und tanzt, und der Boden antwortet dort auf Schritte:
   - `app/modules/mondmeer`: "Mondmeer", Flug auf einem Gleiter übers nächtliche Meer
-  - `app/modules/basalt`: "Basalt", eine Halle aus sechseckigen Säulen
-  - `app/modules/lichtnetz`: "Lichtnetz", ein Netz aus Licht, dessen Knoten man greifen und ziehen kann
+  - `app/modules/basalt`: "Basalt", eine Halle aus sechseckigen Säulen, die man in Trauben hochzieht, auch die unter den eigenen Füßen
+  - `app/modules/lichtnetz`: "Lichtnetz", ein Netz aus Licht, dessen Knoten man in die Hand holt und durch dessen Fäden man Licht schickt
   - `app/modules/drei-monde`: "Drei Monde", ein Eisplanet, auf dem Schneeflocken und Kristalle mit der Musik wachsen
   - `app/modules/urwelle`: "Urwelle", ein Schwarm aus einem einzigen, tausendfach gefalteten Kristall, von dem Lichtkugeln durch einen hindurchlaufen
   - `app/modules/fensterrose`: "Fensterrose", eine runde Halle mit Rosenfenstern aus Neonlinien, die man zu sich heranziehen kann
-  - `app/modules/feuerkreis`: "Feuerkreis", ein Steinkreis, in dem man mitten im Feuer steht und beide Hände brennen
+  - `app/modules/feuerkreis`: "Feuerkreis", ein Ring aus Feuer auf schwarzem Glas, aus dem man Flammen zieht und den man mit einem Feuerstrahl anfacht
 
 ## Lizenz
 

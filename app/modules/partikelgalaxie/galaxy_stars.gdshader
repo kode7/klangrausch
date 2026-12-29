@@ -5,6 +5,7 @@ uniform sampler2D pos_tex : filter_nearest, repeat_disable;
 uniform sampler2D look_tex : filter_nearest, repeat_disable;
 uniform float gain = 1.0;
 uniform float groove = 0.0;
+uniform float gathered = 0.0;  // a fist has drawn stars near
 instance uniform int chunk = 0;
 varying flat vec3 tint;
 varying flat float hard;
@@ -39,9 +40,9 @@ void vertex() {
 	}
 	float px = grain * unit / max(d, 0.1);
 	// Stars close by are big and would cost most of the frame: fewer of them, each brighter.
-	float kept = kind < 0.985 ? clamp(d * d * 0.42, 0.10, 1.0) : 1.0;
+	float kept = kind < 0.985 ? clamp(d * d * mix(0.42, 0.075, gathered), mix(0.10, 0.02, gathered), 1.0) : 1.0;
 	if (fix(uid, 5u) > kept) px = 0.0;
-	float dot_px = clamp(px * 2.6, 3.2, 12.0);
+	float dot_px = clamp(px * 2.6, 3.2, mix(12.0, 7.0, gathered));
 	float flux = min(px * px / (dot_px * dot_px) / kept, 0.45);
 	if (kind >= 0.985) { dot_px = 2.6; flux = 0.022 / max(gain, 0.05); }
 	// One star in a few thousand is a giant that twinkles with the treble.

@@ -22,6 +22,11 @@ func go() -> void:
 	audio = root.get_node("Audio")
 	audio.set_process(false)
 	Ride = load("res://modules/lichtrenner/main.gd")
+	if OS.get_environment("PART") == "bars":
+		for gentle: bool in [false, true]:
+			bars(gentle)
+		quit(bad)
+		return
 	for gentle: bool in [false, true]:
 		ride(gentle, 120.0)
 	calm()
@@ -228,3 +233,87 @@ func drop() -> void:
 	expect("die Stadt duckt sich, die Sonne sinkt und steigt mit dem Drop", ducks > 0.5 and rises > 0.08, "%.2f und %.2f" % [ducks, rises])
 	expect("eine gewählte Straße gilt trotzdem", kept == seen, "%d von %d" % [kept, seen])
 	expect("niemand wird dafür schneller gedreht", most <= 60.5, "%.1f Grad/s" % most)
+
+
+## Both fists hold the bars for a minute and a half and turn them now and then, for longer than one
+## crossing: as fast as the others, right angles only, one corner for each time, never into a house.
+func bars(gentle: bool) -> void:
+	seed(11)
+	audio.energy = 0.5
+	# Classes of the app are loaded here, for to name them would load them before the app is there.
+	var sim: GDScript = load("res://scripts/gpu_sim.gd")
+	var body: GDScript = load("res://scripts/body.gd")
+	var host: Node3D = load("res://scripts/visuals.gd").new()
+	var r := ready_ride(gentle)
+	r.host = host
+	host._now = r
+	host.grips.assign([true, true])
+	body.forced = {"left.raised": 1.0, "right.raised": 1.0}
+	var hold := func(turned_by: float) -> void:
+		var across := Vector3(0.2, 0, 0).rotated(Vector3.UP, -turned_by)
+		var one := {"dir": Vector3.FORWARD, "on": 1.0, "grab": 1.0, "push": 0.0}
+		sim.hands.assign([one.merged({"from": Vector3(0, -0.3, -0.4) - across}), one.merged({"from": Vector3(0, -0.3, -0.4) + across})])
+	hold.call(0.0)
+	for n in 270:
+		r._process(DT)
+	var asked := 0
+	var corners := 0
+	var side := 0
+	var last := 0
+	var askew := 0.0  # radians off the grid, as it rides
+	var room := INF
+	var way: Vector2 = r._spot.way
+	var place: Vector2 = r._spot.at + Vector2(r._origin) * Ride.BLOCK
+	var ridden := 0.0
+	var others := 0.0
+	var theirs := {}
+	var view: float = r._world.basis.get_euler().y
+	var turning := 0  # pictures in a row in which the view turns
+	var longest := 0
+	const SECONDS := 90
+	for n in SECONDS * 90:
+		var t := fmod(n * DT, 9.0)  # turned for five seconds: at this pace that is two or three crossings
+		var to := (1 if int(n * DT / 9.0) % 3 else -1) if t > 1.0 and t < 6.0 else 0
+		asked += int(to != 0 and to != side)
+		side = to
+		if to != 0:
+			last = to
+		hold.call(to * 0.6)
+		r._process(DT)
+		var at: Vector2 = r._spot.at + Vector2(r._origin) * Ride.BLOCK
+		ridden += at.distance_to(place)
+		place = at
+		for i: int in Ride.RIVALS:
+			var o: Object = r._others[i]
+			var there: Vector2 = o.trail[-1] + Vector2(r._origin) * Ride.BLOCK
+			if theirs.has(i):
+				others += there.distance_to(theirs[i]) / Ride.RIVALS
+			theirs[i] = there
+		if r._spot.way.dot(way) < 0.5:
+			corners += int(way.angle_to(r._spot.way) * last > 0.0)  # to the side the bars were turned to
+		way = r._spot.way
+		askew = maxf(askew, minf(absf(way.x), absf(way.y)))
+		room = minf(room, next_house(r, r._spot.at))
+		var now: float = r._world.basis.get_euler().y
+		turning = turning + 1 if absf(wrapf(now - view, -PI, PI)) > 1e-4 else 0
+		longest = maxi(longest, turning)
+		view = now
+	var kind := "ruhig, " if gentle else ""
+	expect(kind + "am Lenker so schnell wie die anderen", ridden / others > 0.9 and ridden / others < 1.1, "%.1f und %.1f m/s" % [ridden / SECONDS, others / SECONDS])
+	expect(kind + "nur rechte Winkel", askew < 0.001, "%.4f daneben" % askew)
+	expect(kind + "eine Ecke zur gewünschten Seite, wie lange man den Lenker auch gedreht hält", corners == asked and asked >= 9, "%d Ecken, %d mal gedreht" % [corners, asked])
+	expect(kind + "nie durch ein Haus", room > 0.5, "%.2f m" % room)
+	expect(kind + ("die Sicht springt, statt zu schwenken" if gentle else "die Sicht schwenkt höchstens eine Fünftelsekunde"), longest <= (1 if gentle else 18), "%d Bilder" % longest)
+	# The cameras lose a fist for a moment, then for good.
+	host.grips[0] = false
+	for n in 18:
+		r._process(DT)
+	var kept: bool = r._bars
+	for n in 90:
+		r._process(DT)
+	expect(kind + "eine kurz verlorene Faust behält den Lenker, losgelassen fährt es von selbst weiter", kept and not r._bars)
+	body.forced = {}
+	sim.hands.clear()
+	host._now = null
+	r.free()
+	host.free()

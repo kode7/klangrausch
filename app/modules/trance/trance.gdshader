@@ -16,8 +16,9 @@ uniform float shells = 14.0;
 uniform float full = 1.0;  // 0 quiet: thin bands in the dark, 1 loud
 uniform float dance = 0.0;  // the listener moves along with the beat
 uniform float turns = 1.0;  // which way the spirals wind
-uniform float well = 0.0;  // what streams out of the eyes
 uniform vec4 eyes[2];  // where the hands open the pattern, and how far
+uniform vec4 signs[2];  // the shape of the fingers there: a fist, spread; what has streamed out, size of the eye
+uniform vec2 shaped = vec2(0.0);  // what fists and spread fingers do to all of it
 const float KU = 8.0829;  // with 7 around the axis this makes regular hexagons
 varying vec3 at;
 varying flat vec3 eye;
@@ -48,8 +49,8 @@ void fragment() {
 	vec3 sum = vec3(0.0);
 	float open = 1.0;
 	vec2 near = vec2(dot(rd - eyes[0].xyz, rd - eyes[0].xyz), dot(rd - eyes[1].xyz, rd - eyes[1].xyz));
-	vec2 wind = exp(-near * 2.0) * vec2(eyes[0].w, eyes[1].w);  // around the eyes
-	vec2 core = smoothstep(0.42, 0.04, near) * vec2(eyes[0].w, eyes[1].w);  // and in them
+	vec2 wind = max(exp(-near * 2.0) - 0.025, 0.0) * vec2(eyes[0].w, eyes[1].w);  // around the eyes, not behind one's back
+	vec2 core = vec2(smoothstep(0.42 * signs[0].w, 0.04, near.x) * eyes[0].w, smoothstep(0.42 * signs[1].w, 0.04, near.y) * eyes[1].w);  // and in them
 	core /= max(core.x + core.y, 1.0);
 	float own = core.x + core.y;
 	float swell = breath + 0.6 * own;
@@ -61,13 +62,23 @@ void fragment() {
 		float mine = 0.0;
 		vec3 calm = p;
 		for (int h = 0; h < 2; h++) {
-			if (wind[h] < 0.004) continue;
-			vec3 to = eyes[h].xyz, l = fronted(calm, to);
-			float side = float(h) * 2.0 - 1.0, by = side * wind[h] * (1.3 + 0.4 * k);
+			if (wind[h] <= 0.0) continue;
+			vec3 to = eyes[h].xyz;
+			// Outstretched, the hand winds the pattern around itself. A fist winds it up tight, spread
+			// fingers let it out straight.
+			float side = float(h) * 2.0 - 1.0, by = side * wind[h] * (1.3 + 0.4 * k) * (1.0 + 1.1 * signs[h].x - 1.0 * signs[h].y);
 			p = p * cos(by) + cross(to, p) * sin(by) + to * dot(to, p) * (1.0 - cos(by));
-			float hole = length(l.xy), iris = smoothstep(0.02, 0.16, hole);
-			float ring = well - log(max(hole, 1e-4) / (1.0 + max(-l.z, 0.0))) + k * 0.6;
-			mine += core[h] * mix(-0.8, 0.15 + cos(4.5 * ring + 3.0 * (atan(l.y, side * l.x) + 1.3 * wind[h])), iris);
+			if (core[h] < 0.002) continue;
+			vec3 l = fronted(calm, to);
+			float hole = length(l.xy), iris = smoothstep(0.02, 0.16, hole), around = side * atan(l.y, side * l.x);
+			float ring = signs[h].z - log(max(hole, 1e-4) / (1.0 + max(-l.z, 0.0))) + k * 0.6;
+			// The hand's own pattern: spiral arms, for a fist a whirl of rings that runs into it, for spread
+			// fingers a flower of small hexagons.
+			float flat_hand = max(1.0 - signs[h].x - signs[h].y, 0.0);
+			float own_wave = flat_hand * (0.15 + cos(4.5 * ring + 3.0 * (around + side * 1.3 + 1.3 * wind[h])));
+			if (signs[h].x > 0.01) own_wave += signs[h].x * (0.10 + cos(8.0 * ring + around));
+			if (signs[h].y > 0.01) own_wave += signs[h].y * ((cos(6.928 * ring) + 2.0 * cos(3.464 * ring) * cos(6.0 * around)) * 0.62 + 0.05);
+			mine += core[h] * mix(mix(-0.8, 1.0, signs[h].y), own_wave, iris);
 		}
 		float rim = length(p.xy);
 		float clear = smoothstep(0.03, 0.22, rim);  // the pattern gets endlessly small at the poles
@@ -76,6 +87,9 @@ void fragment() {
 		q.x *= smoothstep(0.0, 0.02, rim);
 		q.y += k * 0.55 * sin(clock * 0.07) + 0.10 * sin(q.x * 2.0 + clock * 0.11);
 		q.x += 0.09 * sin(3.0 * q.y + clock * 0.13) + 0.05 * sin(5.0 * q.y - clock * 0.09);
+		// Fists wind all of it up, spread fingers make it blossom.
+		q.y += shaped.x * 0.42 * q.x;
+		if (shaped.y > 0.002) q.x += shaped.y * 0.16 * cos(6.0 * q.y + 0.6 * k);
 		q.x += drift + k * deep;
 		float s = waves(q) * clear * (1.0 - own) + mine;
 		// Smaller copies of the honeycomb live inside the large shapes, as in a fractal.
