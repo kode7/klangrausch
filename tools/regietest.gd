@@ -232,6 +232,23 @@ func _soft() -> void:
 	quit(mini(bad, 1))
 
 
+## Somebody goes on twice, quickly, and the second visual is not ready yet: getting it ready waits for
+## the end of the blend, so the blend must not wait for it.
+func _hasty() -> void:
+	await _open("metaballs", 60)
+	var v: Node3D = m.visuals
+	v.show_visual(v.ids.find("kaleidoskop"))
+	while not v.blending():
+		await process_frame
+	v._fit.erase("oszilloskop-baender")
+	v.show_visual(v.ids.find("oszilloskop-baender"))
+	var began := Time.get_ticks_msec()
+	while (v.index != v.ids.find("oszilloskop-baender") or v.blending()) and Time.get_ticks_msec() - began < 20000:
+		await process_frame
+	expect("Zweimal schnell weiter, das zweite noch nicht vorbereitet: %.1f s" % [(Time.get_ticks_msec() - began) * 0.001], v.names[v.index] == v.names[v.ids.find("oszilloskop-baender")] and not v.blending())
+	quit(mini(bad, 1))
+
+
 ## Leaving takes its time once, not twice.
 func _quit() -> void:
 	await _open("metaballs", 60)

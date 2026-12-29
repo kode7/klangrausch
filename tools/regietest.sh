@@ -17,5 +17,5 @@ twice() {
   t0=$(date +%s); touch "$T/ende"; wait
   [ $(($(date +%s) - t0)) -lt 3 ] && grep -q "BEENDET durch: Startskript" "$T/eins" && echo "REGIETEST ok: Das Startskript beendet sofort" || echo "REGIETEST FEHLER: Das Startskript beendet nicht sofort"
 }
-for part in tour drop peaks soft quit; do run $part & jobs+=($!); done; twice & jobs+=($!)
+for part in tour drop peaks soft hasty quit; do run $part & jobs+=($!); done; twice & jobs+=($!)
 wait "${jobs[@]}"; kill $SERVER; wait $SERVER 2>/dev/null; rm -rf "$T"

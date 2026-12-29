@@ -308,6 +308,7 @@ func _process(delta: float) -> void:
 		return
 	if _next == index and not _anew:
 		_next = -1
+	var begins := false
 	if _next >= 0 and ids[_next] not in _fit:
 		if _late != _next and _now:
 			delayed.emit(names[_next])
@@ -318,7 +319,9 @@ func _process(delta: float) -> void:
 		_late = -1
 		_begin(_next)
 		_next = -1
-	elif blending():
+		begins = true
+	# Also while the next one is not ready yet: getting it ready waits for the end of the blend.
+	if blending() and not begins:
 		worst_ms = maxf(worst_ms, delta * 1000.0)
 		if _lands > 0.0 and _next < 0:
 			# By the music, not by the frames. Should it stop or jump, the blend still comes to an end.
