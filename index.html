@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Klangrausch: Musik-Visuals in VR</title>
-<meta name="description" content="Kostenlose Musik-Visuals für SteamVR, in der Tradition von MilkDrop. Mit Internetradio und Audius, gesteuert mit bloßen Händen.">
+<meta name="description" content="Kostenlose Musik-Visuals für VR und Bildschirm, in der Tradition von MilkDrop. Für Windows, Linux, macOS und Quest 3.">
 <meta property="og:title" content="Klangrausch: Musik-Visuals in VR">
-<meta property="og:description" content="Kostenlos für SteamVR. Mit Internetradio und Audius, gesteuert mit bloßen Händen.">
+<meta property="og:description" content="Kostenlos für Windows, Linux, macOS und Quest 3. In VR gesteuert mit bloßen Händen.">
 <meta property="og:image" content="https://kode7.github.io/klangrausch/vorschau.jpg">
 <meta property="og:url" content="https://kode7.github.io/klangrausch/">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,7 +21,7 @@
 	<img src="icon.png" alt="" width="40" height="40">
 	<b>Klangrausch</b>
 	<nav>
-		<a href="#installieren">Installieren</a>
+		<a href="#installieren">Herunterladen</a>
 		<a href="#steuern">Steuern</a>
 		<a href="module.html">Module</a>
 		<a href="https://github.com/kode7/klangrausch">GitHub</a>
@@ -29,26 +29,56 @@
 </header>
 <div class="hero">
 	<h1>Klangrausch</h1>
-	<p>Musik-Visuals in VR, in der Tradition von MilkDrop. Vierzehn Räume bewegen sich zur Musik, und du greifst mit bloßen Händen hinein.</p>
-	<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.2.0/Klangrausch-Setup.exe">Für Windows herunterladen</a>
-	<p class="small">Vorabversion 0.2.0, kostenlos und Open Source. Du brauchst SteamVR und eine VR-Brille.</p>
+	<p>Musik-Visuals in VR, in der Tradition von MilkDrop. Einundzwanzig Räume bewegen sich zur Musik, und du greifst mit bloßen Händen hinein.</p>
+	<a class="get" href="#installieren">Herunterladen</a>
+	<p class="small">Vorabversion 0.3.0 für Windows, Linux, macOS und Quest 3, kostenlos und Open Source. Ohne Brille läuft es als Player im Fenster.</p>
 	<p class="warn"><strong>Warnung:</strong> Klangrausch zeigt pulsierendes Licht im ganzen Blickfeld. Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.</p>
 </div>
 <main>
 	<section>
-		<h2>Vierzehn Visuals sind dabei</h2>
+		<h2>Einundzwanzig Visuals sind dabei</h2>
 		<ul id="shelf"></ul>
 		<p><a href="module.html">Alle Module mit Einzelheiten</a></p>
 	</section>
 
 	<section id="installieren">
-		<h2>In drei Schritten in die Brille</h2>
+		<h2>Herunterladen</h2>
+		<div class="loads">
+			<article>
+				<h3>Windows</h3>
+				<p>Für SteamVR und fürs Fenster, alles dabei.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/Klangrausch-Setup.exe">Installer</a>
+				<p>Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“. Ohne Installation geht es mit der <a href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-windows.zip">ZIP-Datei</a>.</p>
+			</article>
+			<article>
+				<h3>Linux</h3>
+				<p>Für SteamVR und fürs Fenster, auch auf SteamOS.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-linux.tar.gz">Archiv</a>
+				<p>Entpacken und einmal <code>./einrichten.sh</code> ausführen, danach steht Klangrausch im Startmenü. Radio und Audius brauchen <code>ffmpeg</code> aus der Paketverwaltung.</p>
+			</article>
+			<article>
+				<h3>macOS</h3>
+				<p>Fürs Fenster und für 3D-Brillen. VR gibt es am Mac nicht.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-mac.zip">ZIP-Datei</a>
+				<p>macOS hält die App zuerst auf: einmal öffnen, die Meldung schließen, dann unter „Datenschutz &amp; Sicherheit“ auf „Dennoch öffnen“. Radio und Audius brauchen <code>brew install ffmpeg</code>.</p>
+			</article>
+			<article>
+				<h3>Quest 3 ohne PC</h3>
+				<p>Ein Versuch: 18 Visuals in einfacherer Grafik, nur mit eigener Musik.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-quest.apk">APK</a>
+				<p>Braucht den Entwicklermodus und SideQuest oder <code>adb install</code>. Danach liegt Klangrausch unter „Unbekannte Quellen“, deine MP3-Dateien kommen in den Ordner <code>Music</code>.</p>
+			</article>
+		</div>
+		<p>Ältere Fassungen und Prüfsummen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>.</p>
+	</section>
+
+	<section>
+		<h2>Vom PC in die Brille</h2>
 		<ol class="steps">
-			<li><b>Installer öffnen</b> Lade <a href="https://github.com/kode7/klangrausch/releases/download/v0.2.0/Klangrausch-Setup.exe">Klangrausch-Setup.exe</a> und öffne die Datei. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+			<li><b>Klangrausch installieren</b> Unter Windows oder Linux, auf dem Rechner mit SteamVR.</li>
 			<li><b>Brille verbinden</b> Verbinde sie mit SteamVR. Bei einer Quest 3 geht das ohne Kabel mit der kostenlosen App Steam Link.</li>
 			<li><b>In der Brille starten</b> Öffne die SteamVR-Bibliothek und wähle Klangrausch.</li>
 		</ol>
-		<p>Lieber ohne Installation? Die ZIP-Datei und ältere Fassungen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>. Für SteamOS und für die Quest ohne PC gibt es noch kein fertiges Paket, die <a href="https://github.com/kode7/klangrausch#readme">Anleitung zum Selbstbauen</a> steht auf GitHub.</p>
 	</section>
 
 	<section id="steuern" class="split">
@@ -60,6 +90,7 @@
 				<dt>Auswählen</dt><dd>zeigen, dann Daumen und Zeigefinger zusammen</dd>
 				<dt>Raum ziehen</dt><dd>Faust machen und ziehen</dd>
 				<dt>Nächstes Visual</dt><dd>zweimal klatschen</dd>
+				<dt>Voriges Visual</dt><dd>Daumen und kleinen Finger eine halbe Sekunde halten</dd>
 			</dl>
 			<p>Controller funktionieren auch. Du kannst sitzen oder stehen.</p>
 		</div>
@@ -70,20 +101,26 @@
 		<div>
 			<h2>Musik ist schon drin</h2>
 			<dl>
-				<dt>Radio</dt><dd>zwölf Sender</dd>
+				<dt>Radio</dt><dd>sechzehn Sender</dd>
 				<dt>Audius</dt><dd>Charts nach Genre, Suche und ganze Titel, ohne Anmeldung</dd>
+				<dt>Eigene Musik</dt><dd>am Bildschirm: Dateien oder Ordner ins Fenster ziehen</dd>
 			</dl>
 		</div>
 	</section>
 
 	<section>
+		<h2>Auch ohne VR-Brille</h2>
+		<p>Am Bildschirm ist Klangrausch ein Player mit bewegtem Bild, und die Maus ist deine Hand: Ziehen greift, die rechte Taste macht Licht, ein Doppelklick füllt den Bildschirm. Für 3D-Brillen wie die von XREAL zeigt die Taste B jedem Auge ein eigenes Bild (Full SBS).</p>
+	</section>
+
+	<section>
 		<h2>Bau dein eigenes Visual</h2>
-		<p>Jedes Visual ist ein Modul mit eigenen Regeln: was es zeichnet, wie es auf den Takt hört und was deine Hände bewirken. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md">Anleitung für Module</a> bringt eine Vorlage mit. Module direkt in der Brille nachzuladen kommt später.</p>
+		<p>Jedes Visual ist ein Modul mit eigenen Regeln: was es zeichnet, wie es auf den Takt hört und was deine Hände bewirken. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md">Anleitung für Module</a> bringt eine Vorlage mit. Neue holst du dir in der App unter „Visuals“ im Katalog, auch mit der Brille auf dem Kopf.</p>
 	</section>
 </main>
 <footer>
 	<p><a href="https://github.com/kode7/klangrausch">Quelltext auf GitHub</a>, MIT-Lizenz. Fehler bitte als <a href="https://github.com/kode7/klangrausch/issues">Issue</a> melden.</p>
-	<p>Intro-Musik: „Starting Over“ aus dem <a href="https://opengameart.org/content/free-rhythm-game-music-pack-1">Free Rhythm Game Music Pack</a> (CC0). Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder Audius.</p>
+	<p>Intro-Musik: „junglone“ von <a href="https://opengameart.org/content/junglone">cinameng</a> (CC0). Kein Bezug zu MilkDrop, Winamp, Meta, Valve oder Audius.</p>
 	<p>Diese Seite setzt keine Cookies und misst nichts. Sie liegt bei GitHub Pages, dort fällt beim Aufruf deine IP-Adresse an.</p>
 </footer>
 </body>
