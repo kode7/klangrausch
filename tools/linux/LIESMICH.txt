@@ -42,7 +42,9 @@ bestätigen. Es ist ein Programm, nimm es nur von Leuten, denen du vertraust.
 Selbst bauen: im Katalog "Eigene Module", dann "Neues Modul".
 
 NEUE FASSUNG
-Einfach über die alte entpacken. Einstellungen, Playlists und eigene Module
-bleiben.
+Klangrausch fragt beim Start von selbst, ob es sich erneuern darf, lädt die neue
+Fassung und startet neu. Ausschalten: Einstellungen, Nach Updates fragen.
+Von Hand geht es auch: einfach über die alte entpacken. Einstellungen, Playlists
+und eigene Module bleiben.
 
 Quelltext und Lizenz: https://github.com/kode7/klangrausch

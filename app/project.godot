@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Klangrausch"
-config/version="0.3.0"
+config/version="0.3.1"
 config/icon="res://icon.png"
 run/flush_stdout_on_print=true
 run/flush_stdout_on_print.release=true

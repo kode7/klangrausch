@@ -219,6 +219,11 @@ Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild
 
 Beim Start geht es weiter, wo man aufgehört hat: gleicher Sender, Titel oder eigene Datei, gleiche Lautstärke, Sets ab 20 Minuten an derselben Stelle. Beim Beenden blenden Bild und Ton aus, noch ein Druck beendet sofort. Läuft Klangrausch schon, sagt ein zweites es und beendet sich.
 
+Beim Start sieht Klangrausch auf seiner Webseite nach, ob es eine neue Fassung gibt, und fragt dann: „Jetzt einspielen“ oder „Später“. Es lädt das Paket von GitHub, prüft Unterschrift und Prüfsumme, startet die neue Fassung einmal unsichtbar zur Probe und tauscht erst dann. Geht etwas schief, läuft die alte weiter. „Später“ gilt drei Tage. Unter *Einstellungen → Version* geht es jederzeit, *Nach Updates fragen* schaltet die Frage ab. Auf der Quest übernimmt das Einspielen der Installer der Brille. Fassungen bis 0.3.0 können das noch nicht, dort muss die neue einmal von Hand geladen werden.
+
+- `app/scripts/updater.gd`: sieht nach, lädt, prüft und tauscht, `update_notice.gd`: die Frage. Was in der neuen Fassung neu ist, steht in `NEUES.md`
+- `python3 tools/updatetest.py <Paket>` spielt mit einem fertigen Paket den ganzen Weg durch, mit acht untauglichen Angeboten davor. Bei GitHub läuft das für Windows, Linux und Mac. `tools/updatertest.sh` prüft in einer Sekunde, dass ein abgebrochener Tausch die alte Fassung heil lässt
+
 Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite

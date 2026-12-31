@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KEY="${KR_KEY:-$HOME/.config/klangrausch/unterschrift.pem}"; SITE=https://kode7.github.io/klangrausch
-[ -z "$(git status --porcelain app/modules web)" ] || { echo "app/modules oder web hat Änderungen, die noch nicht gesichert sind"; exit 1; }
+[ -z "$(git status --porcelain app/modules web NEUES.md)" ] || { echo "app/modules, web oder NEUES.md hat Änderungen, die noch nicht gesichert sind"; exit 1; }
 [ -f "$KEY" ] || { echo "Der Schlüssel fehlt: $KEY"; exit 1; }
 [ "$(openssl rsa -in "$KEY" -pubout 2>/dev/null)" = "$(sed -n '/^const KEY/,/END PUBLIC KEY/p' app/scripts/modules.gd | sed 's/^const KEY := """//')" ] \
   || { echo "Der Schlüssel passt nicht zu dem in app/scripts/modules.gd"; exit 1; }
@@ -23,6 +23,10 @@ same = [" ".join(k) for k in new if old.get(k, new[k]) != new[k]]
 sys.exit("Geändert, aber mit alter Version: " + ", ".join(same) if same else 0)
 P
 tools/sign.sh "$T/site/catalog.json" "$KEY" > "$T/site/catalog.signed"
+# What the apps out there ask for at every start, see app/scripts/updater.gd.
+gh release view "v$V" --repo kode7/klangrausch --json assets,isDraft > "$T/release.json"
+python3 tools/update_note.py "$V" "$T/release.json" > "$T/update.json" || exit 1
+tools/sign.sh "$T/update.json" "$KEY" > "$T/site/update.signed"
 [ "${1:-}" = probe ] && { ls -l "$T/site" | awk '{print $5, $9}'; echo "Nur geprobt, nichts veröffentlicht"; exit 0; }
 cp app/fonts/*.txt "$T/site/"; touch "$T/site/.nojekyll"
 export GIT_INDEX_FILE="$T/index"

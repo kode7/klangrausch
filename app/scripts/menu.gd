@@ -17,6 +17,8 @@ signal offset_moved(by: float)
 signal level_set(i: int)
 signal traced_set(on: bool)
 signal headset_pressed  # in the window: go on in there
+signal update_pressed  # look for a newer version, or put it in place
+signal seeks_set(on: bool)
 signal twin_asked(on: bool, depth: int)  # there too: a picture for each eye
 signal quit_pressed
 signal gesture_changed(action: String)
@@ -85,6 +87,8 @@ var gestures: Gestures
 var standing := true  # see _centre in main.gd
 var figure := Figure.HANDS  # how much of the listener's own body is to be seen
 var knock := 1  # see Pulse.NAMES
+var updater: Updater
+var seeks := true  # whether it looks for updates at the start
 var body := 416.0  # height of the tables; in the window as much as there is
 var twin := false  # a picture for each eye
 var depth := 2  # see SideBySide.DEPTHS
@@ -945,8 +949,8 @@ class LoopMap:
 			look.write(k, Vector2(0, y + n * 24.0), lines[n], 20, ink, font, k.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-## In the window one below the other. In the headset tiles, two side by side: a hand that points
-## needs more room than a mouse.
+## In the window one below the other. In the headset tiles, two or three side by side: a hand that points
+## needs more room than a mouse, and all of them have to fit on one page.
 func _settings() -> Control:
 	var col := UI.column(0 if flat else 8)
 	if flat:
@@ -962,8 +966,10 @@ func _settings() -> Control:
 		null, func() -> void: gentle_set.emit(not Visual.gentle))
 	var bright := _setting("Licht", func() -> String: return ["Voll", "Gedämpft", "Dunkel"][light], null, func() -> void: dimmed.emit((light + 1) % 3))
 	_keys = _fold(UI.inset(_help(KEYS if flat else BY_HAND), 0, 10))
-	var steer := _setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "was Hände und Controller tun", _keys)
-	var stop := _setting("Klangrausch beenden", func() -> String: return "Zum Bestätigen nochmal drücken" if quit_asked else "",
+	var steer := _setting("Steuerung", func() -> String: return "Maus und Tasten" if flat else "Hände und Controller", _keys)
+	var newer := _setting("Version", func() -> String: return updater.says() if updater else "", null, update_pressed.emit)
+	var seek := _setting("Nach Updates fragen", func() -> String: return "Beim Start" if seeks else "Aus", null, func() -> void: seeks_set.emit(not seeks))
+	var stop := _setting("Klangrausch beenden", func() -> String: return "Nochmal drücken" if quit_asked else "",
 		null, quit_pressed.emit, true)
 	if flat:
 		for part: Control in [match_it, beat, finer, mirrors, on, soft, bright, steer, _keys]:
@@ -972,6 +978,10 @@ func _settings() -> Control:
 			null, func() -> void: twin_asked.emit(not twin or depth + 1 < SideBySide.DEPTHS.size(), depth + 1 if twin and depth + 1 < SideBySide.DEPTHS.size() else 1)))
 		if Handover.possible():
 			col.add_child(_setting("In die VR-Brille", func() -> String: return "startet neu, die Musik geht dort weiter", null, headset_pressed.emit))
+		var update := UI.row(8)
+		for part: Control in [newer, seek]:
+			update.add_child(part)
+		col.add_child(update)
 		col.add_child(stop)
 		return Roll.new(col, LEAF - 52.0, _folds)
 	var stance := _setting("Haltung", func() -> String: return "Stehen – im Raum bewegen" if standing else "Sitzen – das Bild bleibt bei dir",
@@ -990,7 +1000,7 @@ func _settings() -> Control:
 		pair.add_child(_setting(a[1], func() -> String: return Gestures.NAMES[gestures.uses[a[0]]], null, gesture_changed.emit.bind(a[0])))
 	var by_hand := _fold(UI.inset(deeds, 0, 6))
 	var gestic := _setting("Handgesten", func() -> String: return "für bloße Hände", by_hand)
-	for part: Variant in [[body, stance], [finer, mirrors], [on, beating], [soft, bright], [match_it, gestic], beat, by_hand, [steer, stop], _keys]:
+	for part: Variant in [[body, stance], [finer, mirrors], [on, beating, seek], [soft, bright], [match_it, gestic], beat, by_hand, [steer, newer, stop], _keys]:
 		if part is Array:
 			var line := UI.row(8)
 			for k: Control in part:

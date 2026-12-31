@@ -50,6 +50,11 @@ jobs:
           if ($LASTEXITCODE) { throw "no installer" }
           Compress-Archive out\Klangrausch "up\$((Get-Item in\*.zip).Name)"
           Get-ChildItem up | Format-Table Name, Length
+      - name: Update itself, from this very package
+        shell: bash
+        env:
+          PYTHONUTF8: 1
+        run: python tools/updatetest.py up/klangrausch-*-windows.zip
       - name: Fetch SteamVR
         run: |
           Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip

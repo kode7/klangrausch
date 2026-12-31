@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch and set up
         run: |
           gh release download "$TAG" --repo "$REPO" --pattern "*-linux.tar.gz"
@@ -36,6 +37,8 @@ jobs:
           timeout -s TERM 90 xvfb-run -s "-screen 0 1280x720x24" Klangrausch/fenster.sh --audio-driver Dummy > window.log 2>&1 || true
           cat window.log
           grep -q "Vulkan" window.log; ! grep -E "SCRIPT ERROR|SHADER ERROR|crash" window.log
+      - name: Update itself, from this very package
+        run: python3 tools/updatetest.py ./*-linux.tar.gz
       - name: And away again
         run: |
           Klangrausch/einrichten.sh --weg
@@ -48,6 +51,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch and check the signature
         run: |
           gh release download "$TAG" --repo "$REPO" --pattern "*-mac.zip"
@@ -55,6 +59,8 @@ jobs:
           codesign --verify --deep --strict --verbose=2 Klangrausch/Klangrausch.app
           # For Intel, Homebrew compiles it and all it needs, which takes far too long.
           [ "$(uname -m)" != arm64 ] || [ -x /opt/homebrew/bin/ffmpeg ] || brew install -q ffmpeg
+      - name: Update itself, from this very package
+        run: python3 tools/updatetest.py ./*-mac.zip
       - name: Start, and radio where there is ffmpeg
         run: |
           Klangrausch/Klangrausch.app/Contents/MacOS/Klangrausch --headless --xr-mode off --audio-driver Dummy -- --test-radio > radio.log 2>&1 &

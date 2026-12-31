@@ -3,7 +3,7 @@ extends Node
 
 
 func _ready() -> void:
-	if OnWindows.restarted():
+	if Updater.said_hello() or OnWindows.restarted():
 		get_tree().quit()
 		return
 	if not OS.get_cmdline_user_args().is_empty():

@@ -41,6 +41,8 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_menu.call_deferred()
 	elif "--flash" in asked:
 		_film_flashes.call_deferred()
+	elif "--test-update" in asked:
+		_test_update.call_deferred()
 	elif "--measure" in asked:
 		add_child(Measure.new(self))
 	elif "--shots" in asked:
@@ -70,6 +72,39 @@ func _test_quit() -> void:
 	await get_tree().create_timer(2.5).timeout
 	print("QUITTEST FEHLER: läuft noch")
 	get_tree().quit(1)
+
+
+## The whole way of an update, with a packed app and what tools/updatetest.py serves. Ends in the new version.
+func _test_update() -> void:
+	var tell := func(what: String, good: bool) -> void: print("UPDATETEST %s: %s" % ["ok" if good else "FEHLER", what])
+	while not visuals.begun():
+		await get_tree().process_frame
+	var shop := updater.near
+	for bad: String in ["fremd", "alt", "ohne", "katalog"]:
+		updater.near = shop + bad + "/"
+		tell.call("Kein Angebot: " + bad, not await updater.look() and updater.stage == Updater.NOTHING)
+	for bad: Array in [["gekuerzt", "nicht richtig angekommen"], ["fehlt", "nicht richtig angekommen"], ["startet-nicht", "läuft auf diesem Gerät nicht"], ["luegt", "läuft auf diesem Gerät nicht"]]:
+		updater.near = shop + bad[0] + "/"
+		var found: bool = await updater.look()
+		var put: bool = found and await updater.fetch()
+		tell.call("%s: %s" % [bad[0], updater.trouble], found and not put and bad[1] in updater.trouble and updater.stage == Updater.FAILED)
+		updater.stage = Updater.NOTHING
+	updater.near = shop + "gut/"
+	tell.call("Angebot: " + updater.version, await updater.look())
+	_offer_update()
+	await get_tree().create_timer(0.5).timeout
+	tell.call("Es fragt, und nichts lädt vorher", _notice is UpdateNotice and updater.stage == Updater.THERE)
+	(_notice as UpdateNotice)._yes.pressed.emit()
+	var seen := []
+	while _notice:
+		if updater.stage not in seen:
+			seen.append(updater.stage)
+		if updater.stage == Updater.FAILED:
+			tell.call(updater.trouble, false)
+			get_tree().quit(1)
+			return
+		await get_tree().process_frame
+	tell.call("Geladen, geprüft, bereit: %s" % [seen], updater.stage == Updater.READY)
 
 
 ## Pictures from the middle of a blend, and the longest frame on the way there.
@@ -1355,7 +1390,7 @@ func _test_clicks() -> void:
 	var tile := func(text: String) -> Node:
 		return keys.call().filter(func(k: Node) -> bool: return k.get_meta("text", "") == text)[0]
 	var sizes: Array = keys.call().map(func(k: Node) -> float: return (k as Control).size.y * Panel3D.METRES * 0.6 / 1.7)
-	expect.call("%d Felder, für die Hand mindestens %.0f mm hoch" % [sizes.size(), sizes.min() * 1000.0], sizes.size() == 12 and sizes.min() > 0.035)
+	expect.call("%d Felder, für die Hand mindestens %.0f mm hoch" % [sizes.size(), sizes.min() * 1000.0], sizes.size() == 14 and sizes.min() > 0.035)
 	await click.call(menu.leaf, middle.call(tile.call("Bild an Musik angleichen")))
 	await wait.call()
 	var offset := Audio.offset

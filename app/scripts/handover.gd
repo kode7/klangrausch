@@ -12,17 +12,18 @@ static func possible() -> bool:
 
 ## Starts the other one. True: quit now.
 static func leave(what: Dictionary) -> bool:
-	var note := FileAccess.open(NOTE, FileAccess.WRITE)
-	if note == null:
+	if not write(what):
 		return false
-	note.store_string(JSON.stringify(what))
-	note.close()
 	var args := ["--xr-mode", OS.get_environment("KR_BRILLE") if OS.has_environment("KR_BRILLE") else "on",
 		"--rendering-method", RenderingServer.get_current_rendering_method()]
 	if OS.has_feature("editor"):
 		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
 	OnlyOne.let_go()
 	return OS.create_process(OS.get_executable_path(), args) > 0
+
+
+static func write(what: Dictionary) -> bool:
+	return Safe.write(NOTE, JSON.stringify(what))
 
 
 ## What was left here, once: the next start is an ordinary one again.

@@ -58,10 +58,13 @@ var _hold_armed := false
 var _unseen: Array[float] = [9.0, 9.0]  # seconds since that hand was last tracked
 var _quit_asked := 0
 var _curtain: Curtain  # while it falls
-var _notice: Notice  # before the very first picture
+var _notice: Notice  # a question that has to be answered first
+var updater := Updater.new()
+var _renews := false  # the new version takes over once the curtain is down
 var desk: Desk  # in the window
 var mouse: MouseHand  # there too
 const LIGHT: Array[float] = [1.0, 0.65, 0.4]  # for eyes that everything is too bright for
+const DAYS_LATER := 3.0  # until the same update is offered again
 const NO_HEADSET := "Keine VR-Brille gefunden. Verbinde sie mit SteamVR und versuch es noch einmal"
 
 var _air := Environment.new()
@@ -102,6 +105,7 @@ func _ready() -> void:
 		else:
 			_credit.say(Licence.lines(info)))
 	add_child(jukebox)
+	add_child(updater)
 	if _cfg.load(CONFIG) != OK:
 		_cfg.set_value("musik", "genre", "Trance")  # for somebody new rather this than the charts
 	jukebox.read(_cfg, str(_cfg.get_value("musik", "genre", "")))
@@ -191,8 +195,10 @@ func _ready() -> void:
 	var shots := OS.get_cmdline_user_args()
 	get_tree().auto_accept_quit = not shots.is_empty()  # see _notification
 	var brought := Handover.take() if shots.is_empty() else {}
+	var renewed := str(brought.get("neu", ""))  # after an update everything goes on as at any other start
+	brought.erase("neu")
 	# A player is opened several times a day, so in the window it comes only once.
-	var opening := shots.is_empty() and brought.is_empty() and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
+	var opening := shots.is_empty() and brought.is_empty() and renewed == "" and Intro.wanted(desk != null and _cfg.get_value("fenster", "intro", false) == true)
 	if brought.get("titel") is Array and Audius.available():
 		audius.browse_kept(brought.titel)
 	elif shots.is_empty() and Audius.available():
@@ -200,6 +206,8 @@ func _ready() -> void:
 		last.look_up()
 	if shots.is_empty():
 		OnWindows.register()
+		_look_for_update()
+		_tidy_up()
 	var warned: bool = opening and not _cfg.get_value("hinweis", "gelesen", false)
 	if warned:
 		await _forewarn()
@@ -226,7 +234,9 @@ func _ready() -> void:
 		while not visuals.begun() and not (desk and desk.away):  # until then it would stutter
 			await get_tree().process_frame
 		jukebox.begin()
-		if desk and OS.get_name() == "Windows" and not "--fenster" in OS.get_cmdline_args():
+		if renewed != "":
+			_tell_renewed(renewed)
+		elif desk and OS.get_name() == "Windows" and not "--fenster" in OS.get_cmdline_args():
 			desk.tell(NO_HEADSET)
 		if xr:
 			_put_menu_away()
@@ -389,15 +399,26 @@ func _last_visual() -> void:
 	visuals.show_visual(i if i >= 0 and not tour.gone.call(i) else tour.first())
 
 
-func _forewarn(worn := xr != null) -> void:
+## Puts up a question and waits for the answer. Meanwhile nothing else can be pressed.
+func _put(question: Notice) -> bool:
 	_put_menu_away()
 	if desk:
 		desk.asks = true
-	_notice = Notice.new(worn)
+	_notice = question
 	_notice.touched.connect(menu.touched.emit)
 	(twin.stage if twin else ui_root).add_child(_notice)
-	var calm: bool = await _notice.answered
+	var yes: bool = await _notice.answered
 	await get_tree().process_frame  # until the pointer is done with it
+	_notice.queue_free()
+	_notice = null
+	if desk:
+		desk.asks = false
+	pointer.put_away()
+	return yes
+
+
+func _forewarn(worn := xr != null) -> void:
+	var calm := await _put(Notice.new(worn))
 	menu.gentle_set.emit(calm)
 	if calm:
 		menu.dimmed.emit(1)
@@ -409,11 +430,66 @@ func _forewarn(worn := xr != null) -> void:
 				jukebox.ask()
 	_keep("hinweis", "gelesen", true)
 	_log_event("Hinweis gelesen, ruhige Fahrt: %s" % calm)
-	_notice.queue_free()
-	_notice = null
+
+
+# --- A new version, see updater.gd
+
+## At every start, in the background. The question comes before the opening if the answer is quick, see
+## _open(), otherwise once the first pictures are there.
+func _look_for_update() -> void:
+	if _cfg.get_value("update", "suchen", true) != true or not await updater.look():
+		return
+	_log_event("Klangrausch %s ist da" % updater.version)
+	while _intro or _notice or visuals.resting or not visuals.begun() or _taken_off() or (desk and desk.away) or (xr and not _placed):
+		await get_tree().process_frame
+	if _update_waits():
+		_offer_update()
+
+
+## Whoever said "later" is left alone for some days, or until there is yet another one.
+func _update_waits() -> bool:
+	var later: Variant = _cfg.get_value("update", "spaeter", [])
+	return updater.stage == Updater.THERE and not (later is Array and later.size() == 2 and str(later[0]) == updater.version
+		and Time.get_unix_time_from_system() - float(later[1]) < DAYS_LATER * 86400.0)
+
+
+func _offer_update() -> void:
+	if _notice or _intro and _intro.visible or _curtain:
+		return
+	var had := desk != null and desk.visible
+	if updater.stage == Updater.FAILED:
+		updater.stage = Updater.THERE
+	if xr:
+		_place_ui()
+	if await _put(UpdateNotice.new(xr != null, updater)):
+		_renews = true
+		_quit("Update auf " + updater.version)
+		return
+	_keep("update", "spaeter", [updater.version, Time.get_unix_time_from_system()])
+	if had:
+		desk.visible = true
+
+
+## From the settings.
+func _ask_for_update() -> void:
+	if updater.stage != Updater.NOTHING or await updater.look():
+		_offer_update()
+
+
+func _tell_renewed(version: String) -> void:
+	var said := "Klangrausch %s ist eingespielt" % version if version == Updater.here() else "Das Update auf %s hat nicht geklappt, die bisherige Fassung läuft weiter" % version
+	_log_event("%s, läuft aus %s" % [said, OS.get_executable_path()])
 	if desk:
-		desk.asks = false
-	pointer.put_away()
+		desk.tell(said)
+	else:
+		_credit.say([said])
+
+
+## What an update has replaced goes only once this one surely runs: until then the old one still lies beside it.
+func _tidy_up() -> void:
+	await get_tree().create_timer(20.0).timeout
+	if updater.stage in [Updater.NOTHING, Updater.THERE]:
+		Updater.clear()
 
 
 ## The opening, once everything is loaded and the headset is on somebody's head. SteamVR
@@ -432,6 +508,10 @@ func _open(there := false) -> void:
 		if xr and not (_placed and _watched()) and (Time.get_ticks_msec() < patience or _taken_off()):
 			since = Time.get_ticks_msec()
 		await get_tree().process_frame
+	if _update_waits():
+		await _offer_update()
+		if _renews:
+			return
 	_log_event("Intro beginnt")
 	_intro.handover.connect(_first_visual)
 	_intro.over.connect(func() -> void:
@@ -597,6 +677,12 @@ func _wire_menu() -> void:
 	menu.hide_pressed.connect(_toggle_menu)
 	menu.quit_pressed.connect(_ask_quit)
 	menu.headset_pressed.connect(_change_over)
+	menu.updater = updater
+	menu.seeks = _cfg.get_value("update", "suchen", true) == true
+	menu.update_pressed.connect(_ask_for_update)
+	menu.seeks_set.connect(func(on: bool) -> void:
+		menu.seeks = on
+		_keep("update", "suchen", on))
 	menu.visual_picked.connect(_show_now)
 	menu.line_laid.connect(_lay_line)
 	menu.playlists = playlists
@@ -956,10 +1042,19 @@ func _quit(why: String, at_once := false) -> void:
 		get_tree().quit()
 		return
 	_curtain = Curtain.new()
-	_curtain.down.connect(get_tree().quit)
+	_curtain.down.connect(_end)
 	camera.add_child(_curtain)
 	if desk:
 		desk.leave(Curtain.SECONDS * 0.4)
+
+
+## What takes over comes last: anything loaded after it would come out of files that are no longer the same.
+func _end() -> void:
+	if _renews:
+		updater.take_over()
+		Handover.write({"neu": updater.version})
+		Updater.start(xr != null)
+	get_tree().quit()
 
 
 func _log_event(text: String) -> void:
@@ -1004,6 +1099,8 @@ func _process(delta: float) -> void:
 		if xr and _notice.lost(camera.global_transform, gestures.bare[0] or gestures.bare[1], delta):
 			_place_ui()
 		_pointers()
+		if visuals.begun():
+			_reach_in(delta)
 		quality.follow(delta)
 		return
 	if _intro:
@@ -1234,7 +1331,7 @@ func _reach_in(delta: float) -> void:
 		head = _puppet.head if not _puppet.head.is_empty() else head
 	for i in 2:
 		var h := _reach[i]
-		var live := _live(i) and not ui_open
+		var live := _live(i) and not ui_open and _notice == null
 		var from := hands[i].global_position
 		var to := from - hands[i].global_basis.z.normalized() * 4.5
 		var grab := 1.0 if _trigger(i) else (0.0 if gestures.bare[i] else hands[i].get_float("trigger"))
@@ -1268,7 +1365,7 @@ func _reach_in(delta: float) -> void:
 		# it does not flicker with a hand that swings to and fro.
 		h.stir = 0.0 if taken or not live else maxf(h.stir - delta * 0.6, smoothstep(0.25, 1.4, (h.v_from as Vector3).length() + 0.15 * (h.v_to as Vector3).length()))
 		visuals.shine(i, to - visuals.global_position, maxf(h.grab, visuals.hand_light() * h.stir), delta)
-	if ui_open or (xr != null and _taken_off()):
+	if ui_open or _notice or (xr != null and _taken_off()):
 		head = {}
 	Body.feed(head, body, visuals.global_position, delta)
 	Body.groove = _groove.follow(head, body, Audio.clock.position, Audio.clock.period, Audio.clock.confidence, delta)
