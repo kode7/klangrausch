@@ -1,20 +1,54 @@
-# Eigene Module bauen
+# Eigene Module bauen und einspielen
 
-Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Klangrausch findet es beim Start von selbst.
+Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Zum Bauen genügt Klangrausch selbst und ein Texteditor, unter Windows, Linux und macOS.
 Diese Anleitung gilt für Schnittstelle 4 (`"api": 4`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung, Schnittstelle 4 `room`.
 
-Ein Modul ist Programmcode und darf alles, was die App darf. Nimm deshalb nur Module von Leuten, denen du vertraust.
+## Ein Modul einspielen
+
+1. Klangrausch im Fenster öffnen.
+2. Die ZIP-Datei oder den Ordner des Moduls hineinziehen. Oder *Visuals → Katalog → Eigene Module → ZIP öffnen*.
+3. Auf „Einspielen“ klicken. Das Modul läuft sofort und steht danach auch in der Brille auf der Linie.
+
+**Ein Modul ist ein Programm und darf alles, was die App darf**, auch Dateien lesen und ins Netz gehen. Nimm es nur von Leuten, denen du vertraust. Die App nennt vorher Autor und Lizenz und sagt, wenn der Code nach Dateien oder dem Netz greift. Das ist nur ein Hinweis, denn Code kann verbergen, was er tut. Ob ein Modul zu stark blitzt, prüft beim Einspielen niemand.
+
+„Entfernen“ legt es in den Papierkorb. Heißt es wie ein mitgeliefertes, läuft es an dessen Stelle, bis du es entfernst.
+
+Module aus dem Katalog der [Webseite](https://kode7.github.io/klangrausch/module.html) brauchen das alles nicht: *Visuals → Katalog → Ansehen* holt sie, auch mit der Brille auf dem Kopf. Sie sind gelesen, geprüft und unterschrieben.
 
 ## Schnellstart
 
-Einmalig `tools/setup.sh`, danach auf dem Mac:
+1. *Visuals → Katalog → Eigene Module → Neues Modul*. Das Modul läuft sofort, und sein Ordner geht auf.
+2. Öffne `look.gdshader` oder `main.gd` in einem Texteditor, ändere etwas und speichere. Eine Sekunde später packt die App das Modul neu und zeigt es.
+3. Geht etwas schief, steht auf der Seite „Eigene Module“, wo: `main.gd, Zeile 18: …`. So lange läuft die Fassung davor weiter.
+
+| Taste | Wirkung |
+| --- | --- |
+| Ansehen | zeigt es sofort |
+| Bild machen | nimmt das Vorschaubild auf, so wie es gerade aussieht |
+| Weitergeben | packt eine ZIP-Datei für andere und zeigt sie im Ordner. Vorher muss dein Name bei `author` stehen und ein Bild da sein |
+| Entfernen | in den Papierkorb, nach einem zweiten Klick |
+
+„Ordner zeigen“ öffnet den Ordner, in dem alle liegen. Was dort hineinkopiert wird, läuft ohne Rückfrage:
+
+| System | Ordner |
+| --- | --- |
+| Windows | `%APPDATA%\Godot\app_userdata\Klangrausch\eigene-module` |
+| Linux, SteamOS | `~/.local/share/godot/app_userdata/Klangrausch/eigene-module` |
+| macOS | `~/Library/Application Support/Godot/app_userdata/Klangrausch/eigene-module` |
+
+- **Stürzt Klangrausch ab**, während dein Modul läuft, ruht es beim nächsten Start. Es läuft wieder, sobald du etwas änderst oder „Nochmal“ drückst.
+- **Fehler beim Laufen** nennt die fertige App nicht: Ein Zugriff hinter das Ende einer Liste liefert still `null`, ein Aufruf auf `null` beendet sie. Prüfe deshalb, was fehlen kann. Was `print()` ausgibt, steht in `logs/godot.log`, neben dem Ordner `eigene-module`.
+
+### Mit dem Quelltext, auf dem Mac
+
+Wer mehr will, holt sich das [Repo](https://github.com/kode7/klangrausch). Dort meldet Godot auch Fehler beim Laufen, und ein Test sucht nach Blitzen. Einmalig `tools/setup.sh`, danach:
 
 ```
 tools/modul.sh neu mein-modul "Mein Modul"
 tools/modul.sh test mein-modul
 ```
 
-`neu` legt `app/modules/mein-modul` aus einer Vorlage an, die schon läuft. `test` prüft das Modul als fertiges Paket und legt Bilder nach `shots/mein-modul/`:
+`neu` legt `app/modules/mein-modul` aus derselben Vorlage an. `test` prüft das Modul als fertiges Paket und legt Bilder nach `shots/mein-modul/`:
 
 | Bild | Was es zeigt |
 | --- | --- |
@@ -25,15 +59,15 @@ tools/modul.sh test mein-modul
 
 Am Ende steht `ALLES OK` oder was zu beheben ist. Die Meldungen der App liegen als `.log` daneben. Fehlt das Vorschaubild, entsteht es dabei. `tools/modul.sh bild mein-modul 8` macht es neu, acht Sekunden nach dem Start des Visuals.
 
-## So kommt es in die App
+Die Skripte laufen nur auf dem Mac. Unter Windows und Linux lässt sich `app` mit [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) öffnen und starten, der Ordner deines Moduls gehört dann nach `app/modules`.
 
-- **Am Mac:** Der Ordner in `app/modules` genügt. Beim nächsten Start steht das Modul auf der Linie ganz hinten.
-- **Auf dem Gaming-PC:** `tools/modul.sh pc mein-modul` legt es dort ab, ohne die App neu zu bauen. Es erscheint beim nächsten Start.
+## Wohin damit
+
+- **An Freunde:** „Weitergeben“ in der App. Sie ziehen die ZIP-Datei in ihr Fenster.
+- **In den Katalog für alle:** Schick es als [Pull Request](https://github.com/kode7/klangrausch/pulls). Es wird gelesen, unterschrieben und steht danach auf der [Webseite](https://kode7.github.io/klangrausch/module.html).
+- **Auf den eigenen Gaming-PC, vom Mac aus:** `tools/modul.sh pc mein-modul`, ohne die App neu zu bauen. Es erscheint beim nächsten Start.
 - **Fest eingebaut:** `./deploy-steamos.sh` und `./build.sh` nehmen alles aus `app/modules` mit.
 - **Als Paket ausprobieren:** `tools/modules.sh serve` packt alle Module und zeigt sie unter <http://localhost:8750/module.html>. Mit `KR_SHOP=http://127.0.0.1:8750/` holt die App sie von dort.
-- **In den Katalog für alle:** Schick es als [Pull Request](https://github.com/kode7/klangrausch/pulls). Es wird gelesen, unterschrieben und steht danach auf der [Webseite](https://kode7.github.io/klangrausch/module.html).
-
-Im VR-Menü zeigt „Visuals → Katalog“ alles, was dort steht, und holt es mit „Ansehen“.
 
 ## Dateien
 
@@ -51,7 +85,7 @@ Andere Dateien kommen nicht ins Paket. Formen und Muster entstehen also im Code,
 
 | Feld | Inhalt |
 | --- | --- |
-| `id` | wie der Ordner: Kleinbuchstaben, Ziffern, Bindestrich, 2 bis 40 Zeichen |
+| `id` | wie der Ordner: Kleinbuchstaben, Ziffern, Bindestrich, vorn ein Buchstabe, 2 bis 40 Zeichen |
 | `name`, `description`, `author` | was Menü und Katalog zeigen |
 | `license` | unter welcher Lizenz dein Modul steht, zum Beispiel `"MIT"` oder `"CC-BY-SA-4.0"`, siehe „Lizenz und Vorlagen“ |
 | `sources` | wessen Arbeit darin steckt, sonst `[]` |
@@ -121,6 +155,7 @@ Diese Werte setzt du in `build()`:
 | `pinned` | dieser Teil bleibt an seinem Platz und dreht sich um die eigene Mitte |
 | `hand_light` | wie stark das Handlicht einer Hand wird, die sich nur bewegt, sonst 0.5. Kleiner setzen, wenn der Blitztest mit `KR_BODY=2` nicht hält |
 | `roam` | wie viele Meter man sich im Stehmodus von der Mitte entfernen kann, bevor das Visual mitkommt, sonst 2. Kleiner setzen, wenn es von der Seite zerfällt. Prüfen mit `KR_HEAD=1.1,-0.35,-0.9` vor dem Bildtest |
+| `feels_grip` | `true`: Eine Simulation (`sim.gd`) erfährt vom gehaltenen Griff, `GpuSim.hands[i].on` ist dann 2 |
 | `settles` | wie schnell ein Schubs der Hände ausläuft |
 | `room` | `true`, sobald man mitten in der Szene steht: In der Brille dreht dann kein Griff mehr den Raum. Braucht `"api": 4` |
 
@@ -151,7 +186,9 @@ Diese Bausteine helfen:
 | Wert | Bedeutung |
 | --- | --- |
 | `Audio.bass`, `mid`, `treb`, `energy` | wie im Shader |
+| `Audio.calm` | langsamer Bass, wie `a_calm` im Shader. Für Helligkeit diesen nehmen |
 | `Audio.bands` | 64 Bänder von tief nach hoch |
+| `Audio.wave` | die Wellenform, Werte um 0 |
 | `Audio.beat` | springt beim Schlag auf 1 und klingt ab |
 | `Audio.beat_count` | zählt die Schläge. Hat sich die Zahl geändert, war gerade einer |
 | `Audio.phase` | Zeit, die mit der Musik schneller läuft |
@@ -427,7 +464,7 @@ Mehr als drei Blitze pro Sekunde können Anfälle auslösen. Helligkeit folgt de
 - **Das ganze Bild ist schwarz, ohne Meldung:** Meist hat ein Pixel keine gültige Zahl, und die breitet sich aus. `sqrt`, `pow` und `log` mit `max(x, 0.0001)` absichern, `normalize` nie auf einen Nullvektor. Am Rand von Formen können Werte auch knapp unter 0 oder über 1 liegen.
 - **Am Mac zu sehen, auf dem PC nicht:** `pow` einer negativen Zahl ist nicht definiert, auch bei `pow(x, 2.0)`. AMD-Karten lassen dann ganze Formen verschwinden. `x * x` oder `bump(x)` nehmen, sonst `pow(max(x, 0.0), …)`.
 - **In der leichten Fassung schwarz oder zu langsam:** Mit `rich` und `a_quality` weniger Schritte rechnen.
-- **Eine Verknüpfung tut nichts:** Die App nennt den Grund als Warnung in der `.log`: Quelle oder Ziel gibt es nicht, oder eine Zahl trifft auf einen Vektor. Bei einem Uniform kann auch der Shader selbst einen Fehler haben.
+- **Eine Verknüpfung tut nichts:** Die App nennt den Grund als Warnung in der `.log`, die fertige App in `logs/godot.log`: Quelle oder Ziel gibt es nicht, oder eine Zahl trifft auf einen Vektor. Bei einem Uniform kann auch der Shader selbst einen Fehler haben.
 - **Etwas ruckelt beim Erscheinen:** Langsames nach `ahead()` verlegen oder mit `once()` aufheben.
 
 Gute Vorbilder zum Abschauen: `kaleidoskop` (ein Shader), `trance` (geglättete Musik), `strange-attractor` (Form aus dem Code), `lichtrenner` (viele Dinge im Raum), `metaballs` (Greifen und Werfen), `tunnel` und `strange-attractor` (Verknüpfungen), `chladni-figuren` (Teilchen).

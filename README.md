@@ -22,12 +22,14 @@ Das Symbol auf dem Desktop öffnet Klangrausch [im Fenster](#im-fenster), dafür
 
 Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmpeg` für Radio und Audius. Die ZIP-Datei daneben ist dasselbe ohne Installation.
 
+**Neue Fassung:** Klangrausch beenden und auf jedem System einfach die neue über die alte installieren oder entpacken. Einstellungen, Playlists und eigene Module liegen woanders und bleiben.
+
 ### Linux
 
 1. `klangrausch-…-linux.tar.gz` dorthin entpacken, wo der Ordner bleiben soll, und darin einmal `./einrichten.sh` ausführen.
 2. Im Startmenü stehen danach „Klangrausch“ fürs Fenster und „Klangrausch in der Brille“. Läuft SteamVR beim Einrichten, steht es auch in der SteamVR-Bibliothek.
 
-Radio und Audius brauchen `ffmpeg` aus der Paketverwaltung, auf SteamOS ist es schon da. `./einrichten.sh --weg` nimmt die Einträge wieder heraus.
+Radio und Audius brauchen `ffmpeg` aus der Paketverwaltung, auf SteamOS ist es schon da. `./einrichten.sh --weg` nimmt die Einträge wieder heraus, den in der SteamVR-Bibliothek nur, wenn SteamVR läuft.
 
 ### macOS
 
@@ -38,11 +40,11 @@ Radio und Audius brauchen `ffmpeg` (`brew install ffmpeg`). Auf Intel-Macs über
 
 ### Quest 3 ohne PC
 
-1. In der Handy-App Meta Horizon den Entwicklermodus der Brille einschalten.
+1. Einmalig bei [Meta](https://developers.meta.com/horizon/) als Entwickler registrieren, das ist kostenlos. Danach in der Handy-App Meta Horizon den Entwicklermodus der Brille einschalten.
 2. `klangrausch-…-quest.apk` mit [SideQuest](https://sidequestvr.com) oder `adb install` auf die Brille spielen. Klangrausch liegt dann unter „Unbekannte Quellen“.
 3. Eigene Titel (MP3, OGG, WAV) in den Ordner `Music` der Brille legen. Radio und Audius gibt es dort nicht.
 
-Das ist ein Versuch: 18 der 21 Visuals in einfacherer Grafik, und wie flüssig sie laufen, ist noch nicht gemessen. Schöner ist es vom PC aus.
+Das ist ein Versuch: 18 der 21 Visuals in einfacherer Grafik, und diese Fassung lief bisher auf keiner echten Quest. Schöner ist es vom PC aus.
 
 ### Eine neue Fassung herausgeben
 
@@ -65,7 +67,7 @@ Das Log liegt in `~/Games/Klangrausch/klangrausch.log`.
 
 - `./build.sh` baut `build/klangrausch.apk` für die Quest, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
 - `tools/setup.sh` lädt die komplette Toolchain nach `.tools/`. Ordner löschen entfernt alles. Voraussetzung: Homebrew `openjdk@21`.
-- Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Tasten stehen unter [Im Fenster](#im-fenster)).
+- Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Tasten stehen unter [Im Fenster](#im-fenster)), nach dem Herunterladen einmal vorher dasselbe mit `--headless --import`.
 - Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.
 - Screenshots aller Visuals: dasselbe mit `-- --shots`, Ausgabe in `shots/`.
 
@@ -212,7 +214,7 @@ Unter Visuals liegen die eingeschalteten auf einer Linie, in dieser Reihenfolge 
 
 „Ruhe“ und „Abtauchen“ liegen schon bereit und lassen sich löschen wie jede andere. Neue Module kommen von selbst nur in die erste Playlist. Abgelaufene werden übersprungen.
 
-Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild steht genau mit dem nächsten Drop oder kommt am Anfang einer Phrase, ohne Takt sanft ein paar Sekunden später. Tunnel, Partikelgalaxie und Strange Attractor antworten selbst auf den Drop und bleiben, bis er vorbei ist. Solange eine Hand etwas hält, wartet der Wechsel.
+Die Zeit ist nur ein Richtwert, den Augenblick bestimmt die Musik: Das neue Bild steht genau mit dem nächsten Drop oder kommt am Anfang einer Phrase, ohne Takt sanft ein paar Sekunden später. Die Visuals antworten selbst auf den Drop und bleiben, bis er vorbei ist, Funkenflug bis zum Ende seiner Geschichte. Solange eine Hand etwas hält, wartet der Wechsel.
 
 Beim Start geht es weiter, wo man aufgehört hat: gleicher Sender, Titel oder eigene Datei, gleiche Lautstärke, Sets ab 20 Minuten an derselben Stelle. Beim Beenden blenden Bild und Ton aus, noch ein Druck beendet sofort. Läuft Klangrausch schon, sagt ein zweites es und beendet sich.
 
@@ -221,6 +223,7 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/director.gd`: wann das nächste Visual kommt, `tour.gd`: welches, `last_time.gd`: was beim letzten Mal lief. `tools/regietest.sh` prüft alles mit gemachten Stücken, in unter einer Minute
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
+- `tools/losttest.sh` prüft, was geschieht, wenn Hände oder Controller verloren gehen, und dass kein Griff den Raum dreht, in dem man steht
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen, dazu das Kneifen im Menü und den ruhigen Strahl (`app/scripts/steady.gd`)
 - `tools/make_body.sh` modelliert Hand und Arm neu (`app/meshes`, braucht Python mit numpy), `app/scripts/hand.gd` legt sie um die Gelenke der Brille
 - `tools/ridetest.sh` misst, wie schnell und wie weich der Lichtrenner seinen Fahrer dreht
@@ -240,7 +243,7 @@ Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt,
 - Während des Intros lädt der erste Titel schon, danach ist er sofort da
 - `tools/playertest.sh` prüft das alles in einer knappen Minute mit einem eigenen kleinen Webserver, der auf Befehl ausfällt
 - `app/scripts/score.gd`: schreibt mit, was gleich zu hören ist: Bassdrum, Snare, Hi-Hat, einsetzende Flächen, Drops, dazu Weite und Helligkeit des Klangs. Titel von Audius sind dafür bis zu 30 Sekunden im Voraus geladen, beim Radio sind es je nach Sender 2 bis 30. `beat_clock.gd` zählt damit den Takt mit, `audio.gd` gibt alles an die Visuals. `tools/scoretest.sh` prüft es mit einem künstlichen Stück
-- Tunnel, Partikelgalaxie und Strange Attractor nutzen das bisher: Weite Klänge öffnen den Raum, helle hellen die Farben auf, dunkle dämpfen sie, und vor einem Drop zieht sich alles zusammen
+- Alle Visuals nutzen das: Weite Klänge öffnen den Raum, helle hellen die Farben auf, dunkle dämpfen sie, und vor einem Drop zieht sich alles zusammen
 - `app/scripts/radio.gd`: die Sender. `tools/radiotest.sh` spielt jeden kurz und stumm an
 
 **Quest ohne PC:** Dort gibt es kein ffmpeg, also stattdessen eigene Titel (MP3, OGG, WAV) im Ordner `Music`:
@@ -265,18 +268,23 @@ Je Genre bis zu 300 Titel, eine Zeile je Titel. Ein Druck auf eine Spalte sortie
 
 ## Module
 
-Jedes Visual ist ein Modul: ein kleines Paket (3 bis 50 KB), das die App laden kann, ohne neu gebaut zu werden.
+Jedes Visual ist ein Modul: ein kleines Paket (9 bis 78 KB), das die App laden kann, ohne neu gebaut zu werden.
+
+**Einspielen:** *Visuals → Katalog* zeigt alles von der [Webseite](https://kode7.github.io/klangrausch/module.html), „Ansehen“ holt es. Ein Modul von anderen kommt als ZIP-Datei: im Fenster hineinziehen und bestätigen, danach läuft es auch in der Brille.
+
+**Selbst bauen:** *Visuals → Katalog → Eigene Module → Neues Modul* legt eins an, das schon läuft. Jedes Speichern ist sofort zu sehen, Fehler stehen mit Datei und Zeile da, „Weitergeben“ packt die ZIP-Datei für andere. Die [Anleitung](docs/module.md) erklärt alles.
 
 - `app/modules/<id>/`: Quelltext eines Moduls. `module.json` nennt Name, Beschreibung, Autor, Version, Datum und Ablaufdatum (`null` = nie), dazu kommen `main.gd`, Shader und `preview.png`. Diese Module liegen auch der App bei.
 - `app/scripts/visual.gd`: worauf ein Modul aufbaut, `app/scripts/modules.gd`: findet, holt und lädt sie. Die neueste passende Version gewinnt. Startet sie nicht, springt die davor ein.
 - `tools/modules.sh serve` packt alle Module nach `build/modules` und bietet sie zum Entwickeln unter `127.0.0.1:8750` an, nur für diesen Rechner und ohne Unterschrift. Die App nimmt sie von dort mit `KR_SHOP=http://127.0.0.1:8750/`, der Browser zeigt sie unter <http://localhost:8750/module.html>.
-- Eigene Module: `tools/modul.sh neu mein-modul "Mein Modul"` legt eins aus einer Vorlage an, `tools/modul.sh test mein-modul` prüft es. Die [Anleitung](docs/module.md) erklärt den Aufbau. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
+- `app/scripts/workshop.gd`: der Ordner mit eigenen Modulen. Er wird jede Sekunde angesehen, was neu ist, wird gepackt (`module_pack.gd`), probeweise geladen und erst dann gezeigt. Stürzt die App dabei ab, ruht das Modul beim nächsten Start. `workshop_page.gd` ist die Seite dazu, `app/vorlage` die Vorlage, `tools/workshoptest.sh` prüft den ganzen Weg, auch mit Abstürzen und bösartigen ZIP-Dateien.
+- Im Repo: `tools/modul.sh neu mein-modul "Mein Modul"` legt ein Modul in `app/modules` an, `tools/modul.sh test mein-modul` prüft es, auch auf Blitze. Für Claude Code liegt ein Skill bei (`.claude/skills/klangrausch-modul`), der nach einer Beschreibung ein Modul baut.
 - `tools/pages.sh` veröffentlicht `web/` als Webseite unter <https://kode7.github.io/klangrausch/>: Startseite mit Download, dazu alle Module mit unterschriebenem Katalog. `tools/pages.sh probe` macht alles bis auf den letzten Schritt. Es geht erst, wenn der Installer zur Version in `app/project.godot` öffentlich ist, sonst ginge der Knopf ins Leere.
 - Eine veröffentlichte Version ändert sich nicht mehr: Wer etwas ändert, erhöht die Versionsnummer. `tools/pages.sh` prüft das.
 - Module legen selbst fest, was Hände und Kopf an ihnen verändern: `app/scripts/body.gd` liest den Körper, `app/scripts/link.gd` verknüpft ihn, die [Anleitung](docs/module.md#der-körper-steuert) nennt alle Quellen und Algorithmen. `tools/linktest.sh` prüft beides.
 - `tools/moduletest.sh` prüft den ganzen Weg, auch mit kaputten, veränderten und falsch unterschriebenen Paketen.
 
-Ein Modul ist Programmcode und darf alles, was die App darf. Deshalb nimmt sie von der Webseite nur einen Katalog, der unterschrieben ist. Darin steht die Prüfsumme jedes Pakets und Bildes, also kann auch jemand, der die Webseite übernimmt, nichts unterschieben.
+Ein Modul ist Programmcode und darf alles, was die App darf. Was jemand ins Fenster zieht, kommt deshalb erst nach einer Rückfrage. Von der Webseite nimmt die App nur einen Katalog, der unterschrieben ist. Darin steht die Prüfsumme jedes Pakets und Bildes, also kann auch jemand, der die Webseite übernimmt, nichts unterschieben.
 
 - Der öffentliche Schlüssel steht in `app/scripts/modules.gd`, der geheime liegt außerhalb des Repos in `~/.config/klangrausch/unterschrift.pem`. Geht er verloren, braucht es einen neuen und eine neue Fassung der App. Wird er gestohlen, ebenso.
 - Module anderer kommen als Pull Request. Erst lesen, dann aufnehmen: Mit der Unterschrift bürgt der Herausgeber dafür.
