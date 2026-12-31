@@ -527,3 +527,5 @@ func _step_hands(v: Visual, delta: float) -> void:
 	elif v.pinned:
 		v.pinned.basis = v.grab
 	v.turned(delta)
+	if worn and v.room:  # nor does it run on, if one has only just come to stand in it
+		v.spin *= exp(-delta * 6.0)

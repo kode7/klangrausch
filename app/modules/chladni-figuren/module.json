@@ -4,10 +4,10 @@
 	"description": "Sand auf einer klingenden Kugel. Der Ton der Musik wählt die Figur, wie bei Ernst Chladni. Hände wischen den Sand weg, und wer zugreift und die Hand hebt, macht die Figur feiner. Vor einem Drop sammelt sich der Sand auf wenigen Linien, dann wirbelt er auf und fällt in eine neue.",
 	"author": "kode7",
 	"license": "MIT",
-	"version": "1.1.0",
-	"published": "2026-12-27",
+	"version": "1.2.0",
+	"published": "2026-12-31",
 	"expires": null,
-	"api": 3,
+	"api": 4,
 	"engine": "4.8",
 	"mood": "treibend",
 	"needs": [

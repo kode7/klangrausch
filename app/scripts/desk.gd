@@ -469,6 +469,8 @@ func _fit() -> void:
 	var scale := minf(dense * zoom, most)
 	menu.most = most / dense
 	if twin:
+	if OS.get_name() == "macOS":  # a Mac counts on every screen in the pixels of the finest one
+		return DisplayServer.screen_get_max_scale()
 		twin.fit(scale)
 	elif scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):
 		w.content_scale_factor = scale
@@ -477,9 +479,11 @@ func _fit() -> void:
 func _place_window(saved: Dictionary) -> void:
 	var w := get_window()
 	var density := _density()
+	var least := Vector2i(LEAST * DENSE * _density()).min(DisplayServer.screen_get_usable_rect(w.current_screen).size)
+	if w.min_size != least and DisplayServer.get_name() != "headless":  # another screen, another size
+		w.min_size = least
 	var first := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
 	var asked := w.size != first
-	w.min_size = Vector2i(LEAST * DENSE * density)
 	if asked or DisplayServer.get_name() == "headless":
 		return  # somebody asked for a size at the start
 	var here: Rect2i = saved.get("rahmen", Rect2i())

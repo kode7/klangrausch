@@ -66,6 +66,7 @@ func step(delta: float) -> void:
 	_dance = lerpf(_dance, Body.groove, 1.0 - exp(-delta / 3.0))
 	_globe.position = Vector3(0, 0, -AHEAD * pow(2.0, -0.6 * pull))
 	pinned = _globe if _shut < NEAR else null
+	room = pinned == null  # one stands among the mirrors
 
 
 ## What the hands turn is the ball while it is alone, and the room once the mirrors are near.

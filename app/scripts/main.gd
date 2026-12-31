@@ -69,6 +69,7 @@ var _was_pressed: Array[bool] = [false, false]
 var _hold := 0.0
 var _hold_armed := false
 var _grip: Array[bool] = [false, false]
+var _unseen: Array[float] = [9.0, 9.0]  # seconds since that hand was last tracked
 var _grip_wait := -1.0  # time since a single squeeze, or -1
 var _grip_hand := 0
 var _held := -1  # the hand whose grip holds on to the visual
@@ -636,7 +637,7 @@ func _during_intro(delta: float) -> void:
 		var c := hands[i]
 		if gestures.bare[i]:
 			down = down or gestures.on("trigger", i)  # a fist or a clap may be mere fidgeting
-		elif c.get_is_active():
+		elif _near(i):
 			for b: String in ["trigger_click", "grip_click", "ax_button", "by_button", "primary_click"]:
 				down = down or c.is_button_pressed(b)
 	if down and not _intro_held and _intro.visible:
@@ -1157,7 +1158,7 @@ func _held_things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [{}, {}]
 	for i in 2:
 		var c := hands[i]
-		if xr and c.get_is_active() and not gestures.bare[i]:
+		if _near(i) and not gestures.bare[i]:
 			var grabs := _grip_pull(i) > 0.7
 			out[i] = {"at": c.global_position - c.global_basis.z.normalized() * 0.03, "does": grabs or _trigger(i), "grabs": grabs}
 	return out
@@ -1167,7 +1168,7 @@ func _held_things() -> Array[Dictionary]:
 func _knock(delta: float) -> void:
 	var now := _pulse.beat(delta)
 	for i in 2:
-		if not hands[i].get_is_active() or gestures.bare[i]:
+		if not _near(i) or gestures.bare[i]:
 			continue
 		var held := _pulse.held(i, hands[i].global_position, delta)
 		if held and now.x > 0.0 and not _taken_off():
@@ -1219,7 +1220,7 @@ func _sense(delta: float) -> void:
 			for n in XRHandTracker.HAND_JOINT_MAX:
 				_skeletons[i][n] = at.call(n)
 		else:
-			_skeletons[i] = Figure.gripped(i, hands[i].global_transform) if hands[i].get_is_active() else PackedVector3Array()
+			_skeletons[i] = Figure.gripped(i, hands[i].global_transform) if _near(i) else PackedVector3Array()
 		# SteamVR invents joints for a hand on a controller too. Where the source is not told,
 		# the profile tells: bare hands come as a generic controller.
 		var c := XRServer.get_tracker(["left_hand", "right_hand"][i]) as XRPositionalTracker
@@ -1229,7 +1230,7 @@ func _sense(delta: float) -> void:
 			seen[i].pinch = hands[i].is_button_pressed("trigger_click")
 		var free := source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED \
 			or (source == XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN and ("generic" in profile or "hand_interaction" in profile))
-		gestures.feed(i, seen[i] if free else {}, camera.global_position, delta)
+		gestures.feed(i, seen[i] if free and ours else {}, camera.global_position, delta)
 		if free and not seen[i].is_empty():
 			var ahead: Vector3 = seen[i].palm - seen[i].wrist
 			var thumb: Vector3 = seen[i].knuckles[0] - seen[i].knuckles[3]
@@ -1243,7 +1244,18 @@ func _sense(delta: float) -> void:
 
 ## Is there a hand, or the mouse in its place?
 func _live(i: int) -> bool:
-	return mouse.live(i) if mouse else xr != null and hands[i].get_is_active()
+	return mouse.live(i) if mouse else _near(i)
+
+
+## Is that controller or hand being tracked? Asleep or out of sight the engine keeps the last place it
+## had, and get_is_active() stays true. A moment without does not count: hands cross in front of each other.
+func _near(i: int) -> bool:
+	return xr != null and _unseen[i] < 0.3
+
+
+func _look_for_hands(delta: float) -> void:
+	for i in 2:
+		_unseen[i] = 0.0 if hands[i].get_has_tracking_data() else _unseen[i] + delta
 
 
 func _trigger(i: int) -> bool:
@@ -1259,7 +1271,7 @@ func _pointers() -> void:
 	var states: Array[Dictionary] = []
 	for i in 2:
 		var c := hands[i]
-		states.append({"active": xr != null and open and c.get_is_active(),
+		states.append({"active": open and _near(i),
 			"from": c.global_position, "dir": -c.global_basis.z.normalized(),
 			"pressed": _trigger(i), "touch": false})
 		var was := _poke[i]
@@ -1304,6 +1316,9 @@ func _input(e: InputEvent) -> void:
 func _point_with(states: Array[Dictionary]) -> void:
 	for i in 2:
 		var other: Dictionary = states[1 - i]
+	_look_for_hands(delta)
+	# While the dashboard of SteamVR is open, what the hands do is meant for that.
+	var ours: bool = xr == null or xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED
 		if states[i].active and ((states[i].pressed and not _was_pressed[i]
 				and not (_was_pressed[1 - i] and other.pressed)) or not other.active):
 			_lead = i
@@ -1343,8 +1358,10 @@ func _auto_hide(delta: float) -> void:
 	if ui_open:
 		var used := dots[0].visible or dots[1].visible
 		_menu_idle = 0.0 if used else _menu_idle + delta
-		if _menu_idle > MENU_SECONDS:
-			_toggle_menu()
+		if _menu_idle > MENU_SECONDS:  # wherever it is: _toggle_menu() would bring it back in sight
+			ui_open = false
+			_hold_armed = false
+			menu.appear(false)
 		return
 	var down := 0
 	var low := true
@@ -1352,7 +1369,7 @@ func _auto_hide(delta: float) -> void:
 	for c in hands:
 		if visuals.holding(hands.find(c)) or gestures.bare[hands.find(c)]:
 			continue  # a ball in each hand is no gesture, and two fists only hold
-		if c.get_is_active() and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
+		if _near(hands.find(c)) and (c.is_button_pressed("grip_click") or c.get_float("grip") > 0.7):
 			var side: String = ["left", "right"][hands.find(c)]
 			down += 1
 			low = low and Body.read(side + ".raised") < 0.2
@@ -1513,7 +1530,7 @@ func _grips(delta: float) -> void:
 	var before := _held
 	var was := _grip.duplicate()
 	# Someone who has just turned something wants to take hold again, not to move on.
-	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand] and mouse == null:
+	if _squeezed(delta, pull, moved) and _since_grab > 1.2 and not gestures.bare[_grip_hand] and mouse == null and not ui_open:
 		_log_event("Weiter durch kurzen Griffdruck")
 		_glows.learn("button next")
 		_travel(1)
@@ -1602,6 +1619,8 @@ func _sticks(delta: float) -> void:
 		var v := Vector2.ZERO if gestures.bare[i] else hands[i].get_vector2("primary")
 		x = v.x if absf(v.x) > absf(x) else x
 		y = v.y if absf(v.y) > absf(y) else y
+		elif _grip[i]:
+			_grip_wait = -1.0  # lost, not let go: that means nothing
 	if ui_open and absf(y) > 0.2 and absf(y) > absf(x):
 		menu.leaf.wheel(-y * absf(y) * 1400.0 * delta)
 	if absf(x) < 0.4:

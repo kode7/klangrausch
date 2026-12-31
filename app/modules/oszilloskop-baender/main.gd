@@ -38,6 +38,7 @@ var _speed := 0.0  # of that
 
 func build() -> void:
 	whole = true
+	room = true
 	peaks = true
 	mesh(once("strips", _strips.bind(900 if rich else 400, 80 if rich else 28)), "scope").get_surface_override_material(0) \
 		.set_shader_parameter("N", 80.0 if rich else 28.0)
