@@ -61,3 +61,4 @@ a_centre={"type": "vec3", "value": Vector3(0, 0, 0)}
 a_quality={"type": "float", "value": 1.0}
 a_lamp0={"type": "vec4", "value": Vector4(0, 0, -1, 0)}
 a_lamp1={"type": "vec4", "value": Vector4(0, 0, -1, 0)}
+a_front={"type": "samplerCube", "value": "res://shaders/front.res"}

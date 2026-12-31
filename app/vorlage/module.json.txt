@@ -7,7 +7,7 @@
 	"version": "1.0.0",
 	"published": "DATUM",
 	"expires": null,
-	"api": 4,
+	"api": 5,
 	"engine": "4.8",
 	"mood": "ruhig",
 	"needs": [],

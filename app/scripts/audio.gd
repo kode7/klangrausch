@@ -92,6 +92,7 @@ var texture: ImageTexture
 var history: ImageTexture
 
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
+var _edges := PackedFloat32Array()  # hertz: band i lies between i and i + 1
 var _capture: AudioEffectCapture
 var _asked := INF  # seconds since the system was asked for the latency
 var _recent := PackedVector2Array()  # samples that were mixed last
@@ -124,6 +125,8 @@ func _ready() -> void:
 	track_changed.connect(func(t: String) -> void: title = t)
 	bands.resize(BANDS)
 	wave.resize(WAVE)
+	for i in BANDS + 1:
+		_edges.append(MIN_HZ * pow(MAX_HZ / MIN_HZ, float(i) / BANDS))
 	_data.resize(WAVE * 4)
 	_slow_bands.resize(BANDS)
 	_hist_data.resize(BANDS * 128)
@@ -503,6 +506,19 @@ static func sane(v: float, instead: float, what: String) -> float:
 	return instead
 
 
+static func _mend(all: PackedFloat32Array, what: String) -> void:
+	for i in all.size():
+		if not is_finite(all[i]):
+			all[i] = sane(all[i], 0.0, what)
+
+
+static func _mean(of: PackedFloat32Array, from: int, to: int) -> float:
+	var sum := 0.0
+	for i in range(from, to):
+		sum += of[i]
+	return sum / (to - from)
+
+
 ## Seconds of the track that reach the ear just now. The mixer works in blocks and ahead of time.
 func _heard() -> float:
 	return (net.position() if net.is_open() else _fed) + AudioServer.get_time_since_last_mix() - latency
@@ -530,20 +546,19 @@ func _process(delta: float) -> void:
 	_rise_avg = sane(_rise_avg, 0.0, "rise_avg")
 	var up := 1.0 - exp(-delta * 45.0)
 	var down := 1.0 - exp(-delta * 9.0)
-	var sums := [0.0, 0.0, 0.0]
-	for i in BANDS:
-		target[i] = sane(target[i], 0.0, "target")
-		bands[i] = sane(bands[i], 0.0, "bands")
-		_slow_bands[i] = sane(_slow_bands[i], 0.0, "slow_bands")
-		bands[i] += (target[i] - bands[i]) * (up if target[i] > bands[i] else down)
-		sums[0 if i < 14 else (1 if i < 40 else 2)] += bands[i]
-	bass = sums[0] / 14.0
 	var ease := 1.0 - exp(-delta / 0.7)
+	_mend(target, "target")
+	_mend(bands, "bands")
+	_mend(_slow_bands, "slow_bands")
 	for i in BANDS:
-		_slow_bands[i] += (bands[i] - _slow_bands[i]) * ease
+		var b := bands[i]
+		b += (target[i] - b) * (up if target[i] > b else down)
+		bands[i] = b
+		_slow_bands[i] += (b - _slow_bands[i]) * ease
+	bass = _mean(bands, 0, 14)
+	mid = _mean(bands, 14, 40)
+	treb = _mean(bands, 40, BANDS)
 	calm = lerpf(calm, bass, ease)
-	mid = sums[1] / 26.0
-	treb = sums[2] / 24.0
 	energy = lerpf(energy, bass * 0.45 + mid * 0.35 + treb * 0.2, 1.0 - exp(-delta * 4.0))
 	# A beat is a sudden rise in the kick range, so loud sustained bass cannot mask it.
 	var low := 0.0
@@ -737,16 +752,17 @@ func _act() -> void:
 
 
 func _publish(delta: float) -> void:
+	# Four rows: the spectrum, the wave, and twice the spectrum again, too slow to flash. That is for
+	# brightness, not for motion. A row has two texels for each band, the second halfway to the next.
+	for i in BANDS:
+		var next := mini(i + 1, BANDS - 1)
+		_data[i * 2] = int(bands[i] * 255.0)
+		_data[i * 2 + 1] = int((bands[i] + bands[next]) * 127.5)
+		_data[WAVE * 2 + i * 2] = int(_slow_bands[i] * 255.0)
+		_data[WAVE * 2 + i * 2 + 1] = int((_slow_bands[i] + _slow_bands[next]) * 127.5)
 	for i in WAVE:
-		var b := i * 0.5
-		var lo := mini(int(b), BANDS - 1)
-		var v := lerpf(bands[lo], bands[mini(lo + 1, BANDS - 1)], b - lo)
-		_data[i] = int(clampf(v, 0.0, 1.0) * 255.0)
-		# Rows 3 and 4: the same spectrum, too slow to flash. For brightness, not motion.
-		v = lerpf(_slow_bands[lo], _slow_bands[mini(lo + 1, BANDS - 1)], b - lo)
-		_data[WAVE * 2 + i] = int(clampf(v, 0.0, 1.0) * 255.0)
-		_data[WAVE * 3 + i] = _data[WAVE * 2 + i]
-		_data[WAVE + i] = int(clampf(wave[i] * 0.5 + 0.5, 0.0, 1.0) * 255.0)
+		_data[WAVE + i] = int(wave[i] * 127.5 + 127.5)
+	_data = _data.slice(0, WAVE * 3) + _data.slice(WAVE * 2, WAVE * 3)
 	texture.update(Image.create_from_data(WAVE, 4, false, Image.FORMAT_R8, _data))
 	_hist_clock += delta
 	if _hist_clock > 1.0 / 30.0:
@@ -754,7 +770,7 @@ func _publish(delta: float) -> void:
 		var row := PackedByteArray()
 		row.resize(BANDS)
 		for i in BANDS:
-			row[i] = int(clampf(bands[i], 0.0, 1.0) * 255.0)
+			row[i] = int(bands[i] * 255.0)
 		_hist_data = row + _hist_data.slice(0, BANDS * 127)
 		history.update(Image.create_from_data(BANDS, 128, false, Image.FORMAT_R8, _hist_data))
 	var rs := RenderingServer
@@ -818,9 +834,7 @@ func _when_heard(target: PackedFloat32Array, delta: float) -> PackedFloat32Array
 
 func _read_bands(target: PackedFloat32Array, from: AudioEffectSpectrumAnalyzerInstance) -> void:
 	for i in BANDS:
-		var lo := MIN_HZ * pow(MAX_HZ / MIN_HZ, float(i) / BANDS)
-		var hi := MIN_HZ * pow(MAX_HZ / MIN_HZ, float(i + 1) / BANDS)
-		var m := from.get_magnitude_for_frequency_range(lo, hi).length()
+		var m := from.get_magnitude_for_frequency_range(_edges[i], _edges[i + 1]).length()
 		# Tilt: music carries far less energy per band towards the top. All tracks come in at Level.GOAL.
 		target[i] = clampf((linear_to_db(m + 1e-7) + 67.0 + i * 0.3) / 56.0, 0.0, 1.0)
 

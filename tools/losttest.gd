@@ -39,7 +39,7 @@ func _run() -> void:
 	app = script(APP).new()
 	app._frozen = true
 	root.add_child(app)
-	app._picks = 1
+	app.jukebox.picks = 1
 	await create_timer(1.0).timeout
 	app.set_process(false)
 	app.xr = script(HEADSET).new()
@@ -96,7 +96,7 @@ func _menu() -> void:
 	await see(0, Transform3D(Basis.looking_at(app.menu.dock.global_position - from), from))
 	sense(0.05)
 	app._pointers()
-	expect("Der Strahl liegt auf dem Menü", app.dots[0].visible)
+	expect("Der Strahl liegt auf dem Menü", app.pointer.meets())
 	await lose(0)
 	sense(0.5)
 	for n in 60 * 90:
@@ -128,17 +128,17 @@ func _grip() -> void:
 	while visuals._next >= 0 or visuals.blending():
 		await process_frame
 	await see(0, Transform3D(Basis.IDENTITY, Vector3(-0.2, 1.5, -0.4)))
-	app._since_grab = 9.0
+	app.grips.rest = 9.0
 	var was: int = visuals._next if visuals._next >= 0 else visuals.index
 	await squeeze(0, 0.1)
 	var next: int = visuals._next if visuals._next >= 0 else visuals.index
 	expect("Kurz gedrückt: das nächste Visual", next != was)
-	app._since_grab = 9.0
+	app.grips.rest = 9.0
 	app.ui_open = true
 	await squeeze(0, 0.1)
 	expect("Bei offenem Menü nicht", (visuals._next if visuals._next >= 0 else visuals.index) == next)
 	app.ui_open = false
-	app._since_grab = 9.0
+	app.grips.rest = 9.0
 	_controllers[0].set_input("grip", 1.0)
 	await process_frame
 	for n in 9:
@@ -149,7 +149,7 @@ func _grip() -> void:
 		app._sense(D)
 		app._grips(D)
 	_controllers[0].set_input("grip", 0.0)
-	expect("Mitten im Druck verloren: auch nicht", (visuals._next if visuals._next >= 0 else visuals.index) == next and app._held < 0)
+	expect("Mitten im Druck verloren: auch nicht", (visuals._next if visuals._next >= 0 else visuals.index) == next and app.grips.held < 0)
 
 
 func _bare() -> void:

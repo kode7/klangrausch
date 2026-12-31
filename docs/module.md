@@ -1,7 +1,7 @@
 # Eigene Module bauen und einspielen
 
 Ein Modul ist ein Visual: ein Ordner mit etwas GDScript, Shadern und einem Vorschaubild. Zum Bauen genügt Klangrausch selbst und ein Texteditor, unter Windows, Linux und macOS.
-Diese Anleitung gilt für Schnittstelle 4 (`"api": 4`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung, Schnittstelle 4 `room`.
+Diese Anleitung gilt für Schnittstelle 5 (`"api": 5`) und Godot 4.8. Ältere Module laufen weiter. Schnittstelle 2 brachte `link()`, Schnittstelle 3 die Vorausschau und die Stimmung, Schnittstelle 4 `room`, Schnittstelle 5 `made_of`.
 
 ## Ein Modul einspielen
 
@@ -147,7 +147,8 @@ Diese Werte setzt du in `build()`:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. Unter 1 gibt es keine Kantenglättung an Dreiecken, dünne Linien brauchen also 1 |
+| `sharpness` | Anteil der vollen Auflösung. Weiche Bilder kommen mit 0.7 aus und laufen schneller. In der Brille bleibt dafür die Mitte scharf und der Rand wird gröber. Unter 1 gibt es keine Kantenglättung an Dreiecken, dünne Linien brauchen also 1 |
+| `made_of` | woraus das Bild besteht, danach spart die App in der Brille. `LINES` (so ist es, wenn nichts dasteht): dünne Linien und Punkte, alles wird voll gezeichnet. `SOLIDS`: Körper mit ruhigen Flächen, am Rand des Blickfelds dürfen sie gröber sein. `PIXELS`: Alles entsteht im Shader einer Kugel um dich herum, das spart zusätzlich die Kantenglättung an Dreiecken. Braucht `"api": 5` |
 | `edges` | `true`: Kanten entstehen erst im Shader, wie bei Kugeln aus Raymarching. Dann glättet ein Filter (SMAA) das fertige Bild. In der Brille bisher aus. Nicht für dünne Linien und Punkte |
 | `lasting` | Namen von Variablen, die weiterlaufen, wenn das Visual wiederkommt |
 | `peaks` | `true`, wenn das Visual selbst sichtbar auf Drops antwortet. Dann wechselt die App nicht kurz davor, sondern erst danach |

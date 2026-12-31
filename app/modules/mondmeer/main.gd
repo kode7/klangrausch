@@ -113,6 +113,7 @@ var _last_beat := 0
 
 func build() -> void:
 	room = true
+	made_of = SOLIDS
 	peaks = true
 	roam = 1.5
 	hand_light = 0.35

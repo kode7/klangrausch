@@ -10,7 +10,7 @@ extends Node
 signal changed  # a catalog arrived, or a module was installed
 signal failed(why: String)
 
-const API := 4  # what modules may expect from Visual, Audio and common.gdshaderinc; 2 brought link(), 3 strokes, tension and mood, 4 Visual.room
+const API := 5  # what modules may expect from Visual, Audio and common.gdshaderinc; 2 brought link(), 3 strokes, tension and mood, 4 Visual.room, 5 Visual.made_of
 const OLDEST := 1  # modules made for this one still run
 const OWN := "res://modules/"
 const LARGEST := 64 * 1024 * 1024

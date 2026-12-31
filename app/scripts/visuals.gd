@@ -27,6 +27,7 @@ var sim: GpuSim:
 var index := -1  # the one that is shown or on its way in
 var grips: Array[bool] = [false, false]
 var worst_ms := 0.0  # longest frame of the last blend
+var built_ms := 0.0  # what building the last one took
 var _next := -1
 var _late := -1  # one that is wanted, but not ready yet
 var _anew := false  # the one that is shown gives way to its own new version
@@ -39,9 +40,10 @@ var _pace := -1.0  # how long the graphics card takes: seconds for each shader
 var _cooking := ""  # the one that is being made ready
 var _urgent := ""  # and this one comes next, see ready_up()
 var _warming := false  # and is drawn just now
-var _trying := 0  # with edges smoothed in the finished picture (1) or before (2)
+var trying := -1  # one of Quality.ways() while a visual is made ready, because each is drawn once then
 var _now: Visual
 var _old: Visual
+var leaving := ""  # id of the one on its way out
 var _kept := {}  # folder of a module -> what it keeps
 var _lasting := {}  # id -> what it goes on with
 var _tasks := {}  # folder of a module -> its arithmetic on another thread
@@ -218,17 +220,20 @@ func _get_ready(id: String) -> void:
 	_warming = true
 	var t := Time.get_ticks_usec()
 	var longest := 0.0
-	for turn in (2 if at_once else 1):  # with both kinds of edge smoothing, if nobody is watching
-		_trying = turn + 1 if at_once else 0
+	var ways: Array[int] = [-1]
+	if at_once:  # nobody is watching
+		ways = Quality.ways(get_viewport().use_xr)
+	for way in ways:
+		trying = way
 		for i in 4:
 			var before := Time.get_ticks_usec()
 			await _frame()
 			longest = maxf(longest, (Time.get_ticks_usec() - before) * 1e-6)
-		if at_once and turn == 0:
+		if at_once and way == ways[0]:
 			_pace = maxf(_pace, (Time.get_ticks_usec() - t) * 1e-6 / weight)
 	if not at_once and longest > 0.12:  # it was not given enough time
 		_pace += longest / weight
-	_trying = 0
+	trying = -1
 	v.queue_free()
 	await _frame()
 	_fit[id] = true
@@ -364,24 +369,26 @@ func _process(delta: float) -> void:
 	rs.global_shader_parameter_set("a_centre", global_position)
 	for i in 2:
 		rs.global_shader_parameter_set("a_lamp%d" % i, lamps[i])
-	for v: Visual in [_old, _now]:
-		if v:
-			_mend(v)
-			if v == _now:  # the one on its way out stays as the body left it
-				for l in v.links:
-					l.follow(delta)
-			v.step(delta)
-			_step_hands(v, minf(delta, 0.05))
+	for v in on_stage():
+		_mend(v)
+		if v == _now:  # the one on its way out stays as the body left it
+			for l in v.links:
+				l.follow(delta)
+		v.step(delta)
+		_step_hands(v, minf(delta, 0.05))
 
 
 func _begin(i: int) -> void:
 	_old = _now
 	if _old:
-		_lasting[ids[index]] = _values(_old)
+		leaving = ids[index]
+		_lasting[leaving] = _values(_old)
 	_anew = false
 	index = i
 	modules.workshop.risk(modules.info(ids[i]).get("inside", ""), true)
+	var t := Time.get_ticks_usec()
 	_now = _build(i)
+	built_ms = (Time.get_ticks_usec() - t) / 1000.0
 	if _old == null:
 		print("Erstes Visual nach %.1f s: %s" % [Time.get_ticks_msec() * 0.001, names[i]])
 	appeared.emit(modules.info(ids[i]))
@@ -404,6 +411,7 @@ func _finish() -> void:
 		modules.workshop.risk(_old.folder(), false)
 		_old.queue_free()
 		_old = null
+		leaving = ""
 
 
 func _side(v: Visual, side: float) -> void:
@@ -413,22 +421,13 @@ func _side(v: Visual, side: float) -> void:
 		v.sim.mix_side(side)
 
 
-## Heavy pixel shaders without hard edges look the same at a lower resolution.
-func render_scale() -> float:
-	if _trying > 0:
-		return 0.7 if _trying == 1 else 1.0
-	var least := 1.0
+## Those that are to be seen: one, or two while one turns into the other.
+func on_stage() -> Array[Visual]:
+	var out: Array[Visual] = []
 	for v: Visual in [_old, _now]:
 		if v:
-			least = minf(least, v.sim.render_scale if v.sim else v.sharpness)
-	return least
-
-
-## Do outlines have to be smoothed in the finished picture? While warming up in the first round.
-func edges() -> bool:
-	if _trying > 0:
-		return _trying == 1
-	return (_now != null and _now.edges) or (_old != null and _old.edges)
+			out.append(v)
+	return out
 
 
 ## Has the visual come to an end of its own? Null if it has none.
@@ -455,11 +454,10 @@ var level := 1:  # effect strength: 0 low, 1 medium, 2 ultra
 
 
 func _light() -> void:
-	for v: Visual in [_old, _now]:
-		if v:
-			v.level = level
-			v.rays = rays
-			v.light()
+	for v in on_stage():
+		v.level = level
+		v.rays = rays
+		v.light()
 
 
 # --- Hands --------------------------------------------------------------------------------

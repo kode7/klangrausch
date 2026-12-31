@@ -4,10 +4,10 @@
 	"description": "Gewebte Muster in ruhigem Atem, ohne harte Wechsel. Wohin eine Hand zeigt, öffnet sich ein zweites Auge, und deine Finger formen es: Ausgestreckt greift es mit weiten Armen um sich, gespreizt wird es eine Blüte, zur Faust geschlossen ein Strudel. Langsam folgt ihm alles ringsum. Mit der Faust ziehst du den Strom auch heran oder schiebst ihn weg.",
 	"author": "kode7",
 	"license": "MIT",
-	"version": "1.1.0",
-	"published": "2026-12-27",
+	"version": "1.2.0",
+	"published": "2026-12-31",
 	"expires": null,
-	"api": 4,
+	"api": 5,
 	"engine": "4.8",
 	"mood": "ruhig",
 	"needs": []

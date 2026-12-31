@@ -41,6 +41,8 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_menu.call_deferred()
 	elif "--flash" in asked:
 		_film_flashes.call_deferred()
+	elif "--measure" in asked:
+		add_child(Measure.new(self))
 	elif "--shots" in asked:
 		_shoot.call_deferred()
 	elif "--test-intro" in asked:
@@ -112,7 +114,7 @@ func _test_radio() -> void:
 	if OS.has_environment("ONLY"):
 		stations = Array(OS.get_environment("ONLY").split(",")).map(func(s: String) -> int: return int(s))
 	for i: int in stations:
-		_pick({"radio": i})
+		jukebox.pick({"radio": i})
 		var first: float = await sounds.call()
 		var skips: int = Audio.net._out.get_skips()
 		await pause.call(4.0)
@@ -133,7 +135,7 @@ func _test_radio() -> void:
 	await sounds.call()
 	await pause.call(1.0)
 	expect.call("Verbindung gekappt: läuft nach %.1f s wieder" % ((Time.get_ticks_msec() - t0) / 1000.0), Audio.net.sounding() and Audio.bass + Audio.mid > 0.02)
-	_pick({"track": 0})
+	jukebox.pick({"track": 0})
 	await pause.call(0.5)
 	_inform()
 	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not Audio.net.is_open() and radio.current < 0 and Audio.player.playing)
@@ -444,7 +446,7 @@ func _test_audius() -> void:
 	await fetched.call()
 	audius.browse(0)
 	expect.call("Charts sofort wieder da (gemerkt)", audius.list.size() > 30 and audius.note == "")
-	_pick({"audius": 0})
+	jukebox.pick({"audius": 0})
 	_inform()
 	var first: float = await sounds.call()
 	expect.call("Ton nach %.1f s: %s · %s" % [first, menu.over, menu.title], first < 8.0)
@@ -489,13 +491,13 @@ func _test_audius() -> void:
 	expect.call("Titel zu Ende nach %.1f s, nächster läuft: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, audius.title()],
 		audius.current.id != before and audius._at == 1)
 	await sounds.call()
-	_skip(-1)
+	jukebox.skip(-1)
 	expect.call("Zurück zum ersten", audius._at == 0 and audius.current.id == before)
 	# What does not exist is passed over, and never ends the music.
 	var good: Dictionary = audius.current
 	audius._queue = [good, {"id": "gibtsnicht", "title": "Kaputt", "artist": "", "seconds": 100.0}, good]
 	audius._at = 0
-	_skip(1)
+	jukebox.skip(1)
 	t0 = Time.get_ticks_msec()
 	while audius._at == 1 and Time.get_ticks_msec() - t0 < 20000:
 		await get_tree().process_frame
@@ -505,11 +507,11 @@ func _test_audius() -> void:
 	Audio.current = -1
 	Audio.player.stop()
 	audius.browse(2)
-	_first_music()
+	jukebox.begin()
 	t0 = Time.get_ticks_msec()
 	while audius.current.is_empty() and Time.get_ticks_msec() - t0 < 8000:
 		await get_tree().process_frame
-	expect.call("Erste Musik kommt aus dem gemerkten Genre: %s" % audius.title(), _genre == 2 and audius.current in audius.list)
+	expect.call("Erste Musik kommt aus dem gemerkten Genre: %s" % audius.title(), jukebox.genre == 2 and audius.current in audius.list)
 	# A playlist with tracks of its own.
 	var wanted: Array[String] = [audius.list[7].id, audius.list[3].id]
 	var titles: Array = [audius.list[7].title, audius.list[3].title]
@@ -530,10 +532,10 @@ func _test_audius() -> void:
 		await get_tree().process_frame
 	await sounds.call()
 	expect.call("Auf Techno umgestellt, läuft sofort: %s" % audius.title(), audius.shelf == 1 and audius._queue.size() > 30 and Audio.net.position() > 0.0)
-	_pick({"audius": 2})
+	jukebox.pick({"audius": 2})
 	await sounds.call()
 	var pid: int = Audio.net._pipe.pid
-	_pick({"track": 0})
+	jukebox.pick({"track": 0})
 	await pause.call(0.5)
 	_inform()
 	expect.call("Eigene Musik gewählt, ffmpeg beendet: %s" % menu.title, not Audio.net.is_open() and audius.current.is_empty()
@@ -573,7 +575,7 @@ func _test_pointer() -> void:
 				var pair: Array[Dictionary] = [idle, use]
 				if not right:
 					pair = [use, idle]
-				_point_with(pair)
+				pointer.point(pair, _panes())
 				await get_tree().process_frame
 			print("ZEIGERTEST %s: %s, Klick mit %s -> %s" % ["ok" if log == ([case[3] + " druck", case[3] + " klick"] as Array[String]) else "FEHLER",
 				case[0], "rechts" if right else "links", log])
@@ -581,7 +583,7 @@ func _test_pointer() -> void:
 	log.clear()
 	for frame in 60:
 		var pair: Array[Dictionary] = [ray.call(key, frame >= 5 and frame < 15), ray.call(play, frame >= 25 and frame < 35)]
-		_point_with(pair)
+		pointer.point(pair, _panes())
 		await get_tree().process_frame
 	print("ZEIGERTEST %s: Handwechsel -> %s" % ["ok" if log == (["Stärke druck", "Stärke klick", "Play druck", "Play klick"] as Array[String]) else "FEHLER", log])
 	get_tree().quit()
@@ -624,9 +626,9 @@ func _test_notice() -> void:
 	var at: Vector3 = spot.call(0)
 	for frame in 20:
 		if _notice:
-			_point_with([{"active": false, "pressed": false}, {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": frame > 5 and frame < 12}] as Array[Dictionary])
+			pointer.point([{"active": false, "pressed": false}, {"active": true, "from": eye, "dir": (at - eye).normalized(), "pressed": frame > 5 and frame < 12}] as Array[Dictionary], _panes())
 		await get_tree().process_frame
-	tell.call("Strahl auf „Los“", _notice == null and not dots[1].visible and not Visual.gentle)
+	tell.call("Strahl auf „Los“", _notice == null and not pointer.meets() and not Visual.gentle)
 	_forewarn(true)
 	await get_tree().create_timer(0.3).timeout
 	at = spot.call(1)
@@ -636,7 +638,7 @@ func _test_notice() -> void:
 		if _notice:
 			var tip := at + out * absf(frame - 15.0) * 0.004
 			was = _notice.pane.poke(tip, was)
-			_point_with([{"active": false, "pressed": false}, {"active": was > 0, "from": tip + out * 0.1, "dir": -out, "pressed": was == 2, "touch": true}] as Array[Dictionary])
+			pointer.point([{"active": false, "pressed": false}, {"active": was > 0, "from": tip + out * 0.1, "dir": -out, "pressed": was == 2, "touch": true}] as Array[Dictionary], _panes())
 		await get_tree().process_frame
 	tell.call("Fingerspitze auf „Lieber ruhig“", _notice == null and Visual.gentle)
 	_forewarn(true)
@@ -768,13 +770,13 @@ func _test_menu() -> void:
 		for part: Array in step[1]:
 			for i in int(part[2]):
 				var pull: Array[float] = [part[0], part[1]]
-				n += int(_squeezed(1.0 / 90.0, pull))
-		print("MENUTEST %s: Griff %s -> %d mal weiter" % ["ok" if n == step[2] and _held == -1 else "FEHLER", step[0], n])
+				n += int(grips.squeezed(1.0 / 90.0, pull))
+		print("MENUTEST %s: Griff %s -> %d mal weiter" % ["ok" if n == step[2] and grips.held == -1 else "FEHLER", step[0], n])
 	for step: Array in [["ruhig, 0,2 s", 0.2, 0.0, -1], ["ruhig, 0,5 s", 0.5, 0.0, 1], ["bewegt, 0,1 s", 0.1, 1.5, 1]]:
 		for i in int(step[1] * 90.0):
-			_squeezed(1.0 / 90.0, [0.0, 1.0] as Array[float], step[2])
-		print("MENUTEST %s: Griff %s -> %s" % ["ok" if _held == step[3] else "FEHLER", step[0], "greift" if _held >= 0 else "greift nicht"])
-		_squeezed(1.0 / 90.0, [0.0, 0.0] as Array[float])
+			grips.squeezed(1.0 / 90.0, [0.0, 1.0] as Array[float], step[2])
+		print("MENUTEST %s: Griff %s -> %s" % ["ok" if grips.held == step[3] else "FEHLER", step[0], "greift" if grips.held >= 0 else "greift nicht"])
+		grips.squeezed(1.0 / 90.0, [0.0, 0.0] as Array[float])
 	# Pitch, yaw and roll of the head in degrees, and how far the menu may be tilted in the view.
 	for pose: Array in [["geradeaus", 0, 0, 0, 1], ["nach hinten", 0, 180, 0, 1], ["Kopf leicht schief", 5, 30, 12, 13],
 			["schräg nach unten", -40, -70, 0, 1], ["halb liegend", 50, 20, 8, 1], ["auf dem Rücken", 89, 0, 0, 1],
@@ -869,6 +871,17 @@ func _test_intro() -> void:
 	get_tree().quit()
 
 
+## What one eye gets to see, while both views are drawn at once.
+func eye_picture(eye: int) -> Image:
+	await RenderingServer.frame_post_draw
+	var rd := RenderingServer.get_rendering_device()
+	var rid := RenderingServer.texture_get_rd_texture(RenderingServer.viewport_get_texture(get_viewport().get_viewport_rid()))
+	var f := rd.texture_get_format(rid)
+	var img := Image.create_from_data(f.width, f.height, false, Image.FORMAT_RGBA8, rd.texture_get_data(rid, eye))
+	img.convert(Image.FORMAT_RGB8)
+	return img
+
+
 ## The opening for two eyes, on the way it takes in the headset, but without one: this interface
 ## draws both views at once just as OpenXR does. Pictures of each eye. Needs a shell without
 ## SteamVR, see tools/stereotest.sh.
@@ -887,19 +900,14 @@ func _test_stereo() -> void:
 	for beat: float in [3.0, 8.0, 16.3, 23.9]:
 		while _intro and _intro.t < beat:
 			await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		var rd := RenderingServer.get_rendering_device()
-		var rid := RenderingServer.texture_get_rd_texture(RenderingServer.viewport_get_texture(get_viewport().get_viewport_rid()))
-		var f := rd.texture_get_format(rid)
-		for eye in f.array_layers:
-			var img := Image.create_from_data(f.width, f.height, false, Image.FORMAT_RGBA8, rd.texture_get_data(rid, eye))
-			img.convert(Image.FORMAT_RGB8)
+		for eye in 2:
+			var img: Image = await eye_picture(eye)
 			img.save_png("%s/auge_%04.1f_%d.png" % [OS.get_environment("SHOT_DIR"), beat, eye])
 			img.resize(64, 64, Image.INTERPOLATE_TRILINEAR)
 			var lit := 0
 			for at in 4096:
 				lit += int(img.get_pixel(at % 64, at / 64).get_luminance() > 0.02)
-			print("STEREOTEST %s: Schlag %.1f, Auge %d, %d von 4096 Feldern hell, Format %d" % ["ok" if lit > (8 if beat > 4.0 else 0) else "FEHLER", beat, eye, lit, f.format])
+			print("STEREOTEST %s: Schlag %.1f, Auge %d, %d von 4096 Feldern hell" % ["ok" if lit > (8 if beat > 4.0 else 0) else "FEHLER", beat, eye, lit])
 	get_tree().quit()
 
 
@@ -1186,7 +1194,7 @@ func _test_clicks() -> void:
 			var idle := {"active": true, "from": eye, "pressed": false,
 				"dir": ((spot.call(menu.dock, Vector2(500, 60)) as Vector3) - eye).normalized()}
 			var pair: Array[Dictionary] = [idle, use]
-			_point_with(pair)
+			pointer.point(pair, _panes())
 			if frame == 5 and OS.has_environment("KR_BLUR"):  # the window loses the focus in mid-click
 				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 			await get_tree().process_frame
@@ -1245,7 +1253,7 @@ func _test_clicks() -> void:
 			if frame == 18 and OS.has_environment("KR_BLUR"):
 				get_window().propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false}, use]
-			_point_with(pair)
+			pointer.point(pair, _panes())
 			await get_tree().process_frame
 		_inform()
 		await wait.call()
@@ -1332,12 +1340,12 @@ func _test_clicks() -> void:
 	await wait.call()
 	var many: Array[Node] = keys.call()
 	expect.call("Radio aufgeklappt, %d Tasten" % many.size(), menu._folds[0].open and many.size() == few + Radio.STATIONS.size())
-	menu.picked.disconnect(_pick)
+	menu.picked.disconnect(jukebox.pick)
 	await click.call(menu.leaf, middle.call(many[few]))
 	expect.call("ByteFM", done[-1] == 'picked { "radio": 0 }')
 	await click.call(menu.leaf, middle.call(many[few + 1]))
 	expect.call("rechte Spalte oben", done[-1] == 'picked { "radio": %d }' % ceili(Radio.STATIONS.size() / 2.0))
-	menu.picked.connect(_pick)
+	menu.picked.connect(jukebox.pick)
 	await click.call(menu.leaf, middle.call(many[0]))
 	await wait.call()
 	expect.call("alles zugeklappt", keys.call().size() == few)
@@ -1469,12 +1477,11 @@ func _test_long() -> void:
 	get_tree().quit()
 
 
-## Pictures of the menu in both looks.
 ## The tracks of Audius: played, kept, rolled in every way there is, sorted, narrowed down, searched.
 func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callable, eye: Vector3) -> void:
 	var middle := func(k: Control) -> Vector2: return k.get_global_rect().get_center()
 	var picked: Array[int] = []
-	menu.picked.disconnect(_pick)
+	menu.picked.disconnect(jukebox.pick)
 	menu.picked.connect(func(what: Dictionary) -> void: picked.append(what.get("audius", -1)))
 	menu.choose(0)
 	await wait.call()
@@ -1502,7 +1509,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 			var at := from.lerp(to, smoothstep(8.0, 28.0, frame))
 			var pair: Array[Dictionary] = [{"active": false, "from": eye, "dir": Vector3.UP, "pressed": false},
 				{"active": true, "from": eye, "dir": ((spot.call(menu.leaf, at) as Vector3) - eye).normalized(), "pressed": pressed.call(frame)}]
-			_point_with(pair)
+			pointer.point(pair, _panes())
 			await get_tree().process_frame
 	var centre: Vector2 = middle.call(shelf.table.roll) - Vector2(100, 0)
 	await steer.call(centre + Vector2(0, 120), centre - Vector2(0, 120), func(f: int) -> bool: return f >= 4 and f < 34)
@@ -1603,7 +1610,7 @@ func _test_shelf(click: Callable, wait: Callable, expect: Callable, spot: Callab
 	expect.call("Gesucht: %s" % audius._what, audius.shelf == -1 and shelf.page == AudiusShelf.LIST and "relevant" in audius._what)
 	await press.call(shelf._body.get_child(0).get_child(0).get_child(2))
 	expect.call("Nach Herzen: Audius sucht nach Beliebtheit", "popular" in audius._what and audius.list[0].hearts == 622.0)
-	_ask_music()
+	jukebox.ask()
 	expect.call("Für die Playlist gelten Filter und Reihenfolge nicht", audius.order == "" and audius.sieve.is_empty())
 
 
@@ -1693,20 +1700,20 @@ func _test_lists(click: Callable, wait: Callable, keys: Callable, expect: Callab
 	expect.call("Mit jedem Titel, schaltet die Automatik ein", _auto and playlists.now.by_track)
 	visuals.show_visual(2)
 	audius.current = {"id": "eins"}
-	_heard = ""
-	_listen_for_next()
+	jukebox.heard = ""
+	jukebox.listen()
 	_auto_clock = director.pace + 1.0
 	expect.call("Derselbe Titel: kein Wechsel, auch nach langer Zeit", _wish() == Director.Wish.NONE)
 	audius.current = {"id": "zwei"}
-	_listen_for_next()
+	jukebox.listen()
 	expect.call("Nächster Titel: Wechsel", _wish() == Director.Wish.NOW)
 	_travel(1)
-	_listen_for_next()
+	jukebox.listen()
 	expect.call("Nur einmal", _wish() == Director.Wish.NONE)
 	audius.current = {}
-	_listen_for_next()
+	jukebox.listen()
 	_auto_clock = director.pace + 1.0
-	expect.call("Ohne Titel geht es nach der Zeit", visuals.ended() != null or _wish() == Director.Wish.SOON or _heard != "")
+	expect.call("Ohne Titel geht es nach der Zeit", visuals.ended() != null or _wish() == Director.Wish.SOON or jukebox.heard != "")
 	await press.call(6)
 	expect.call("Nach Zeit", _auto and not playlists.now.by_track)
 	await press.call(5)

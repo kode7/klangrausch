@@ -201,7 +201,7 @@ func _run(list: int, shader: String, key: String, x: int, y: int, z: int) -> voi
 
 
 func _process(delta: float) -> void:
-	if not _ready_gpu:
+	if not _ready_gpu or not is_visible_in_tree():
 		return
 	var dt := minf(delta, 0.03)
 	_time += dt

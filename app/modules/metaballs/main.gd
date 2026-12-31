@@ -24,6 +24,7 @@ func build() -> void:
 	_clock = chance * 600.0
 	_form = chance * 100.0
 	edges = true
+	made_of = PIXELS
 	peaks = true
 	settles = 1.2
 	pinned = mesh(ball(14.0), "metaballs")

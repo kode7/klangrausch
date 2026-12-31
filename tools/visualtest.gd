@@ -348,7 +348,7 @@ func outlines() -> void:
 	var wanted := {"metaballs": true, "kaleidoskop": true, "fraktal": true, "strange-attractor": false, "tunnel": false}
 	for id: String in wanted:
 		var v := made(id)
-		expect("Kantenglättung: %s" % id, host.edges() == wanted[id], host.edges())
+		expect("Kantenglättung: %s" % id, v.edges == wanted[id], v.edges)
 		v.free()
 	host._now = null
 

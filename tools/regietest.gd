@@ -32,7 +32,7 @@ func _open(id: String, fps: int) -> void:
 	audio = root.get_node("Audio")
 	m = load("res://scripts/main.gd").new()
 	m._frozen = true
-	m._picks = 1
+	m.jukebox.picks = 1
 	root.add_child(m)
 	m._lay_line([0, 1, 2, 3, 4, 5, 6] as Array[int])
 	m.visuals.show_visual(m.visuals.ids.find(id))
@@ -41,6 +41,7 @@ func _open(id: String, fps: int) -> void:
 
 
 func _play(piece: String) -> void:
+	m.jukebox.picks += 1  # what Audius answers later does not matter any more
 	m.audius.leave()
 	audio.play_net(OS.get_environment("SITE") + "/" + piece, LONG)
 
@@ -198,16 +199,19 @@ func _soft() -> void:
 		await process_frame
 	# A hand holds on.
 	OS.set_environment("KR_GRAB", "0.1,0,0")
+	m._puppet = load("res://scripts/puppet.gd").new(m.camera, m.visuals)
 	m._auto_clock = m.director.pace
 	while m._auto_clock > 1.0 and m._auto_clock < m.director.pace + 7.0:
 		await process_frame
 	expect("Solange eine Hand hält, bleibt es", m._auto_clock > 1.0)
 	OS.unset_environment("KR_GRAB")
+	m._puppet = null
 	await _wait(0.3)
 	expect("Losgelassen geht es weiter", m._auto_clock < 1.0)
 	while m.visuals.blending():
 		await process_frame
 	OS.set_environment("KR_GRAB", "0.1,0,0")
+	m._puppet = load("res://scripts/puppet.gd").new(m.camera, m.visuals)
 	m._auto_clock = m.director.pace
 	await _wait(0.2)
 	m.director._held = 89.0
@@ -217,6 +221,7 @@ func _soft() -> void:
 	await _wait(1.0)
 	expect("Aber höchstens 90 s", stays and m._auto_clock < 1.0)
 	OS.unset_environment("KR_GRAB")
+	m._puppet = null
 	while m.visuals.blending():
 		await process_frame
 	m._auto_clock = m.director.pace

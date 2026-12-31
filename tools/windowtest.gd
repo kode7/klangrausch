@@ -531,7 +531,7 @@ func _files() -> void:
 	audio.toggle()
 	root.files_dropped.emit(PackedStringArray([lost]))
 	expect("In der Pause spielt es", await until(func() -> bool: return audio.own[audio.own_current] == lost and audio.sounding(), 3.0))
-	app._pick({"own": 3})
+	app.jukebox.pick({"own": 3})
 	await until(func() -> bool: return audio.length() > 1300.0 and not audio.seeking(), 5.0)
 	audio.seek(700.0)
 	await until(func() -> bool: return not audio.seeking() and audio.where() > 700.5, 6.0)
@@ -546,7 +546,7 @@ func _files() -> void:
 	own._known.clear()
 	app.last.read(cfg)
 	expect("Neustart: %d Stücke, gespeichert sind nur Pfade" % audio.own.size(), audio.own.size() == 4 and JSON.parse_string(FileAccess.get_file_as_string(own.note)) == Array(audio.own))
-	app._first_music()
+	app.jukebox.begin()
 	expect("Es geht weiter bei %.0f s im Set" % audio.where(), await until(func() -> bool: return audio.net.has_begun() and menu.title == "Langes Set", 6.0) and absf(audio.where() - 700.0) < 4.0)
 	await until(func() -> bool: return "fehlt" in about.call()[2], 4.0)
 	await wait(0.3)
@@ -841,7 +841,7 @@ func _thrift() -> void:
 	var said := []
 	var feed := func(gpu: float, frame: float, seconds: float) -> void:
 		for i in int(seconds / 0.7):
-			t.weigh("a", gpu, frame, 0.7)
+			t.weigh("a", gpu, frame, 0.7, 1000.0 / 60.0)
 		said.append(t.scale("a"))
 	feed.call(12.0, 40.0, 10.0)  # something else is slow
 	feed.call(30.0, 33.0, 2.8)

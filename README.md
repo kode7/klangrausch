@@ -177,7 +177,8 @@ Das Visual füllt das Fenster, unten liegt ein Pult mit Titel, Fortschritt, Laut
 | Esc | Blatt schließen, dann Vollbild verlassen. Auf der 3D-Brille: Maus freigeben und zurückholen |
 
 - `app/scripts/desk.gd`: Pult, Blatt, Tasten und Fenster, `desk_bar.gd`: das Pult selbst, `pane_flat.gd`: das Blatt, `mouse_hand.gd`: die Maus als Hand. Sie bewegt dieselben Knoten wie die Controller, Module merken keinen Unterschied
-- `thrift.gd`: rechnet ein Visual gröber, solange die Grafikkarte keine 60 Bilder je Sekunde schafft. Hochgerechnet wird es mit MetalFX auf dem Mac, sonst mit FSR
+- `quality.gd`: wie fein ein Visual gezeichnet wird, wie Kanten geglättet werden und wie viele Teilchen es gibt, so viel eben, wie die Grafikkarte pünktlich schafft. In der Brille wird der Rand des Blickfelds gröber gerechnet, am stärksten, während ein Visual ins nächste übergeht. `thrift.gd` rechnet ein einzelnes Visual gröber, wenn das nicht reicht. Im Fenster wird es mit MetalFX auf dem Mac hochgerechnet, sonst mit FSR
+- `tools/perftest.sh` misst, was ein Bild mit jedem Visual kostet, `tools/perftest.sh pc` in der Auflösung der Brille auf dem Gaming-PC, mit `BLEND=1` die Übergänge
 - `handover.gd`: der Wechsel in die Brille. Eigene Dateien gehen nicht mit, dort spielt weiter, was zuletzt von Radio oder Audius lief
 - `tools/windowtest.sh` probiert alles mit künstlicher Maus und Tastatur und macht Bilder nach `shots/window_*.png`. `tools/windowtest.sh files` nur den Teil mit den eigenen Dateien, so geht es mit jedem
 - `--xr-mode off --fenster` startet unter Windows immer im Fenster, auch wenn SteamVR läuft
@@ -223,6 +224,7 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 - `app/scripts/playlists.gd`: was eine Playlist ist und wie sie gespeichert wird, `playlist_page.gd`: ihre Seite
 - `app/scripts/director.gd`: wann das nächste Visual kommt, `tour.gd`: welches, `last_time.gd`: was beim letzten Mal lief. `tools/regietest.sh` prüft alles mit gemachten Stücken, in unter einer Minute
 - `app/scripts/menu.gd`: Aufbau, `ui.gd`: Bausteine, `look.gd`: Farben, Schriften, Linien, `app/shaders/panel.gdshader`: Tafel und Neonröhren
+- `app/scripts/pointer.gd`: Strahl und Fingerspitze, mit denen man Tafeln im Raum bedient, `grips.gd`: was ein Griff oder eine Faust bedeutet, `puppet.gd`: gemachte Hände für Tests
 - `tools/losttest.sh` prüft, was geschieht, wenn Hände oder Controller verloren gehen, und dass kein Griff den Raum dreht, in dem man steht
 - `tools/gesturetest.sh` prüft die Handgesten mit künstlichen Händen, dazu das Kneifen im Menü und den ruhigen Strahl (`app/scripts/steady.gd`)
 - `tools/make_body.sh` modelliert Hand und Arm neu (`app/meshes`, braucht Python mit numpy), `app/scripts/hand.gd` legt sie um die Gelenke der Brille
@@ -236,6 +238,7 @@ Der Stil ist Neon. Einstellungen liegen in `user://klangrausch.cfg`.
 
 Radio und Audius laufen über denselben Player: ffmpeg lädt und entschlüsselt, die App spielt ab und hört dabei selbst mit. So bleiben Bild und Takt zusammen.
 
+- `app/scripts/jukebox.gd`: was gerade läuft und was als Nächstes, egal ob Sender, Audius, eigene Datei oder das eingebaute Stück
 - `app/scripts/net_player.gd`: spielt ein Stück ab, während es noch lädt, aus dem Netz oder von der Platte, und verbindet nach einem Abriss neu. ffmpeg nimmt dabei nur reine Tonformate an und folgt keinen Playlists zu fremden Adressen
 - `app/scripts/deck.gd`: reiht die Stücke ohne Loch aneinander. 20 Sekunden vor Schluss lädt das nächste schon mit und wird eingeblendet. Nach „Weiter“ und nach einem Sprung läuft der alte Ton, bis der neue da ist
 - `app/scripts/level.gd`: spielt alle Titel gleich laut (-14 LUFS, gemessen von ffmpeg nach EBU R 128). Die Visuals sehen den ausgeglichenen Pegel, aber nicht den Lautstärkeregler

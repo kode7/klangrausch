@@ -16,7 +16,12 @@ var rays := false  # ray tracing is wanted
 var chance := 0.0  # 0 to 1, another one each time it appears: may decide where it begins. Not in ahead()
 var kept := {}  # shaders and meshes that outlive the visual, so that no switch builds them again; see once()
 
+enum { LINES, SOLIDS, PIXELS }
+
 # --- Chosen in build()
+var made_of := LINES  # what the picture consists of, which decides where drawing can be saved: thin lines and points need
+	# all of it, bodies with calm surfaces may be coarser at the rim of the view, and PIXELS, where everything
+	# arises in the shader of a ball around the listener, have no edges to be smoothed either. Needs "api": 5
 var sharpness := 1.0  # share of the full resolution it needs; soft pictures get by with less
 var edges := false  # its outlines arise in the shader, where only a filter over the finished picture can smooth them
 var lasting: Array[String] = []  # numbers that go on where they were when the visual comes back

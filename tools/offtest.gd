@@ -130,10 +130,10 @@ func _app() -> void:
 	m = script(APP).new()
 	m._frozen = true
 	root.add_child(m)
-	m._picks = 1  # nothing of its own comes in between
+	m.jukebox.picks = 1  # nothing of its own comes in between
 	var station: Node = script(STATION).new()
-	m.radio.queue_free()
-	m.radio = station
+	m.jukebox.radio.queue_free()
+	m.jukebox.radio = station
 	m.add_child(station)
 	await create_timer(1.0).timeout
 	audio.play_net(OS.get_environment("DIR") + "/long.wav", 90.0)
@@ -177,7 +177,7 @@ func _app() -> void:
 	m.off = false
 	await wait(0.5)
 	expect("Selbst auf Pause gedrückt: bleibt still", not audio.sounding() and m.visuals.can_process())
-	m._pick({"radio": 0})
+	m.jukebox.pick({"radio": 0})
 	for long: float in [1.0, 25.0]:
 		await wait(2.0)
 		m.off = true
@@ -204,7 +204,7 @@ func _app() -> void:
 	audio.deck.close()
 	m.last.file = OS.get_environment("DIR") + "/long.wav"
 	m.last.station = "FM4"
-	m._first_music()
+	m.jukebox.begin()
 	m.menu.choose(0)
 	await wait(0.3)
 	expect("Zuletzt lief im Fenster eine eigene Datei: hier geht es mit dem Radio weiter, und im Menü steht nichts davon", station.current == 1 and audio.own_current < 0 and m.own == null and m.menu._folds.size() == 2)

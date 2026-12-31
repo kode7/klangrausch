@@ -68,14 +68,11 @@ float noise3(vec3 p) {
 	vec4 z = mix(a, b, f.z);
 	return mix(mix(z.x, z.y, f.x), mix(z.z, z.w, f.x), f.y);
 }
-// Two visuals share the space along a winding front. Both evaluate the same field, so
+// Two visuals share the space along a winding front. Both look it up in the same place, so
 // where one lets go the other is already there. What shines holds on longest and
-// breaks through first, so the shapes of both draw the border.
-float front(vec3 where) {
-	vec3 d = normalize(where) * 1.6 + 20.0;
-	d += 0.7 * vec3(noise3(d + 5.0), noise3(d + 9.0), noise3(d + 13.0));
-	return clamp((noise3(d) * 0.72 + noise3(d * 3.1) * 0.28 - 0.18) / 0.64, 0.0, 1.0);
-}
+// breaks through first, so the shapes of both draw the border. Baked by tools/make_front.gd.
+global uniform samplerCube a_front : filter_linear;
+float front(vec3 where) { return textureLod(a_front, where, 0.0).r; }
 float glowing(vec3 c) { return clamp(dot(c, vec3(0.45)), 0.0, 1.0); }
 const float EDGE = 0.16, HOLD = 0.35;
 bool gone(vec3 where) {
