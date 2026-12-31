@@ -42,7 +42,8 @@ jobs:
           $said
           if ($said -match '--enable-gpl|--enable-nonfree') { throw "ffmpeg: not the LGPL build" }
           $note = "`r`n=== FFmpeg (ffmpeg.exe, av*.dll, sw*.dll) ===`r`n`r`n$said`r`n`r`nUnverändert von https://github.com/BtbN/FFmpeg-Builds, dort liegt auch die Bauanleitung.`r`nQuelltext: https://git.ffmpeg.org/ffmpeg.git`r`n`r`n"
-          Add-Content out\Klangrausch\LIZENZEN.txt ($note + (Get-Content -Raw "ff\$env:FF\LICENSE.txt"))
+          # The LGPL 3 builds upon the GPL 3 and wants both texts to be there.
+          Add-Content out\Klangrausch\LIZENZEN.txt ($note + (Get-Content -Raw "ff\$env:FF\LICENSE.txt") + "`r`n" + ((Get-Content tools\windows\GPL-3.0.txt) -join "`r`n"))
       - name: Build the installer
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$($env:TAG.TrimStart('v'))" "/DFrom=$PWD\out\Klangrausch" "/O$PWD\up" tools\windows\setup.iss

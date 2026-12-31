@@ -40,7 +40,10 @@ mac() {
   ditto -c -k --norsrc --noextattr --keepParent $D "$Z"  # zip would break the signature
 }
 quest() {
-  ./build.sh > build/Quest.log 2>&1 || { tail -20 build/Quest.log; exit 1; }
+  mkdir -p app/lizenzen; cp LICENSE app/lizenzen/LICENSE.txt; cp "$R/LIZENZEN.txt" app/lizenzen/  # there is no folder beside an APK
+  ./build.sh > build/Quest.log 2>&1 || { rm -r app/lizenzen; tail -20 build/Quest.log; exit 1; }
+  rm -r app/lizenzen
+  unzip -l build/klangrausch.apk | grep -q "lizenzen/LIZENZEN.txt" || { echo "Die Lizenzen fehlen im APK"; exit 1; }
   cp build/klangrausch.apk "$R/klangrausch-$V-quest.apk"
 }
 [ $# -gt 0 ] || set -- windows linux mac quest

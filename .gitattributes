@@ -1,0 +1,10 @@
+# On Windows Git would otherwise change the ends of lines, and neither the scripts nor the checksums
+# of modules survive that.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.jpg binary
+*.mp3 binary
+*.woff2 binary
+*.ttf binary
+*.res binary

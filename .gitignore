@@ -3,6 +3,7 @@ build/
 shots/
 app/.godot/
 app/android/
+app/lizenzen/
 app/addons/godotopenxrvendors/
 *.aar
 *.apk
