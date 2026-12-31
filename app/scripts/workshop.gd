@@ -151,9 +151,7 @@ func rest() -> void:
 func _write(running: Array = _running.keys()) -> void:
 	if folder == "":
 		return
-	var f := FileAccess.open(_packs() + "stand.json", FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"gut": _good, "abgestürzt": _crashed, "lief": running}))
+	Safe.write(_packs() + "stand.json", JSON.stringify({"gut": _good, "abgestürzt": _crashed, "lief": running}))
 
 
 # --- Looking after the folder

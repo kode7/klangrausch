@@ -20,13 +20,14 @@ const STATIONS: Array[Array] = [
 	["Radio Swiss Jazz", "https://stream.srg-ssr.ch/srgssr/rsj/mp3/128"],
 	["FIP Jazz", "https://icecast.radiofrance.fr/fipjazz-hifi.aac"],
 ]
-const AGAIN := 4.0  # seconds before a lost station is tried again
+const AGAIN: Array[float] = [4.0, 8.0, 15.0, 30.0]  # seconds before a lost station is tried again
 
 var current := -1  # chosen station, also while paused
 var song := ""
 
 var _on := false
 var _retry := 0.0
+var _tries := 0
 
 
 static func available() -> bool:
@@ -35,11 +36,12 @@ static func available() -> bool:
 
 func _ready() -> void:
 	Audio.deck.told.connect(_read)
-	Audio.deck.ended.connect(func(_how: int) -> void:
+	Audio.deck.ended.connect(func(how: int) -> void:
 		if _on:
 			Audio.deck.close()
-			song = "Verbindung verloren, neuer Versuch …"
-			_retry = AGAIN)
+			song = "Der Sender antwortet nicht, neuer Versuch …" if how == NetPlayer.REFUSED else "Verbindung verloren, neuer Versuch …"
+			_retry = AGAIN[mini(_tries, AGAIN.size() - 1)]
+			_tries += 1)
 
 
 func playing() -> bool:
@@ -51,6 +53,7 @@ func play(i: int) -> void:
 	song = ""
 	_on = true
 	_retry = 0.0
+	_tries = 0
 	Audio.play_net(STATIONS[current][1], INF)
 
 
@@ -79,7 +82,11 @@ func _process(delta: float) -> void:
 	if _retry > 0.0:
 		_retry -= delta
 		if _retry <= 0.0:
+			var tries := _tries
 			play(current)
+			_tries = tries
+	elif _on and Audio.net.sounding() and not Audio.seeking():
+		_tries = 0
 
 
 func _read(line: String) -> void:

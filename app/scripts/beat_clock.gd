@@ -48,7 +48,7 @@ func advance(delta: float, heard: float, score: Score) -> void:
 			var job := _analyse.bind(score.low.slice(from - score.first, to - score.first), score.snap.slice(from - score.first, to - score.first),
 				from, clampi(now - from, 0, to - from - 1), period * HOPS if _found else 0.0)
 			if threaded:
-				_task = WorkerThreadPool.add_task(job)
+				_task = WorkerThreadPool.add_task(job, true)  # first in line, see Score
 			else:
 				job.call()
 				_apply()

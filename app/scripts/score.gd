@@ -106,7 +106,7 @@ func work(now: float, rate: float, far: float) -> void:
 	var late := maxi(wait, int(minf(far - 8.0, 6.0) * HOPS))
 	var job := _listen.bind(part, rate, wait, late)
 	if threaded:
-		_task = WorkerThreadPool.add_task(job)
+		_task = WorkerThreadPool.add_task(job, true)  # first in line, since the music does not wait and finish() does
 	else:
 		job.call()
 		_take()

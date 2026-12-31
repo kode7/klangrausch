@@ -54,9 +54,8 @@ func read(cfg: ConfigFile) -> void:
 
 func _keep() -> void:
 	_arrange()
-	var file := FileAccess.open(note, FileAccess.WRITE) if note != "" else null
-	if file:
-		file.store_string(JSON.stringify(Audio.own))
+	if note != "" and not Safe.write(note, JSON.stringify(Audio.own)):
+		tell("Die Liste ließ sich nicht speichern. Ist die Festplatte voll?")
 
 
 ## Files, folders and lists that somebody drops or opens, in the order of their names: the system hands
@@ -218,6 +217,7 @@ func look_again() -> void:
 	for path in Audio.own:
 		if _is_read(path) and _known[path].trouble != "":
 			_known.erase(path)
+		Audio.deck.refused.erase(path)
 	_rest = Audio.own.filter(func(p: String) -> bool: return not _is_read(p))
 	_rest.reverse()
 	_due = not _rest.is_empty()
@@ -279,16 +279,20 @@ func _look_into(paths: Array[String]) -> void:
 		else:
 			left.append(path)
 	while not left.is_empty() and not _leaving:
-		var parts := _ask(left).split("\nInput #")
+		var in_time := [true]
+		var parts := _ask(left, in_time).split("\nInput #")
 		for i in range(1, mini(parts.size(), left.size() + 1)):
 			_answer[left[i - 1]] = _complete(left[i - 1], understand(parts[i]))
 		left = left.slice(parts.size() - 1)
-		if not left.is_empty():  # ffmpeg gives up at the first one it cannot read
-			_answer[left[0]] = _complete(left[0], {"trouble": "Nicht abspielbar"})
-			left.pop_front()
+		if left.is_empty() or not in_time[0] and parts.size() > 1:  # a slow disk: the others are asked about anew
+			continue
+		# ffmpeg gives up at the first one it cannot read. One that only takes long may still play.
+		_answer[left[0]] = _complete(left[0], {"trouble": "Nicht abspielbar"} if in_time[0] else {})
+		left.pop_front()
 
 
-func _ask(paths: Array[String]) -> String:
+## What ffmpeg says about them. in_time[0] becomes false if it was stopped before it was through.
+func _ask(paths: Array[String], in_time: Array) -> String:
 	var how: PackedStringArray = ["-hide_banner", "-nostdin"]
 	for path in paths:
 		how.append_array(["-format_whitelist", NetPlayer.FORMATS, "-protocol_whitelist", "file", "-i", "file:" + path])
@@ -306,6 +310,7 @@ func _ask(paths: Array[String]) -> String:
 				return said.get_string_from_utf8()
 			OS.delay_msec(3)
 	OS.kill(pipe.pid)
+	in_time[0] = false
 	return said.get_string_from_utf8()
 
 

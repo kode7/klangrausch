@@ -23,6 +23,7 @@ var refused := {}  # what cannot be had
 var held := false  # what is wanted loads, but is not to be heard yet
 
 var _long := 0.0
+var _url := ""  # what is wanted
 var _same := false
 var _meet := false  # both are heard; half way through, the next one counts as the one that is heard
 var _patience := 0.0
@@ -53,9 +54,13 @@ func play(url: String, seconds: float, at := 0.0, over := false) -> void:
 
 ## To another place in the same track.
 func jump(to: float) -> void:
+	if asked and net.is_open() and net.url == _url and net.reaches(to):  # what is still here needs no connection
+		asked = false
 	if asked:  # it has not come yet
 		if next:
 			_want(next.url, _long, to)
+		else:
+			place = to  # for the next try
 	elif net.reaches(to):
 		_drop()
 		var old := net
@@ -76,6 +81,7 @@ func _want(url: String, seconds: float, at: float) -> void:
 	asked = true
 	place = at
 	_long = seconds
+	_url = url
 	if next == null or next.url != url or next.from != at:
 		_drop()
 		next = _make()
@@ -188,6 +194,7 @@ func _lead(same: bool) -> void:
 	next = null
 	asked = false
 	_meet = false
+	refused.erase(net.url)
 	begun.emit(same)
 
 
@@ -209,6 +216,7 @@ func _on_ended(how: int, url: String, at: float, p: NetPlayer) -> void:
 		if how != NetPlayer.WHOLE:
 			_drop()
 			_long = p.length()
+			_url = p.url
 			place = at
 			asked = true
 		ended.emit(how)

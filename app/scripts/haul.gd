@@ -53,7 +53,7 @@ func _folder(path: String, true_path: String, depth: int) -> void:
 		elif kind in LISTS:
 			lists.append(path.path_join(f))
 	for d in in_order(dir.get_directories()):
-		if not d.begins_with(".") and not d.ends_with("library"):
+		if not d.begins_with(".") and not d.get_extension().ends_with("library"):
 			_folder(path.path_join(d), _true_path(path.path_join(d)) if dir.is_link(d) else true_path.path_join(d), depth + 1)
 	if found.size() == before:  # otherwise they name what has been found, and often what the files were called long ago
 		for list in lists:
@@ -116,9 +116,17 @@ static func _named(line: String, base: String) -> String:
 		return line
 	for way: String in [line, line.replace("\\", "/"), line.uri_decode()]:
 		var file := way if way.is_absolute_path() else base.path_join(way).simplify_path()
+		if _strange(file, base):
+			continue
 		if FileAccess.file_exists(file) or DirAccess.dir_exists_absolute(file):
 			return file
 	return ""
+
+
+## On another computer than the list? Looking for it there would tell a stranger's server who is asking.
+static func _strange(file: String, base: String) -> bool:
+	file = file.replace("\\", "/")
+	return file.begins_with("//") and not base.replace("\\", "/").to_lower().begins_with("//%s/" % file.get_slice("/", 2).to_lower())
 
 
 ## Old lists are not in UTF-8.

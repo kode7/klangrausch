@@ -345,9 +345,9 @@ func step(by: int) -> void:
 		_anew()
 
 
-## The numbers of the track being played and of those that come after it.
+## The numbers of the track being played and of those that come after it, as many as Audius tells about at once.
 func coming() -> Array:
-	return _queue.slice(_at).map(func(t: Dictionary) -> String: return t.id)
+	return _queue.slice(_at, _at + 100).map(func(t: Dictionary) -> String: return t.id)
 
 
 func toggle() -> void:

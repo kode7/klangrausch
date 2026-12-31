@@ -805,13 +805,13 @@ func _dim(i: int) -> void:
 func _keep(section: String, key: String, value: Variant) -> void:
 	_cfg.set_value(section, key, value)
 	if not _frozen:
-		_cfg.save(CONFIG)
+		Safe.write(CONFIG, _cfg.encode_to_text())
 
 
 func _keep_last() -> void:
 	last.write(_cfg)
 	if not _frozen:
-		_cfg.save(CONFIG)
+		Safe.write(CONFIG, _cfg.encode_to_text())
 
 
 func _lay_line(line: Array[int]) -> void:
@@ -824,7 +824,7 @@ func _lay_line(line: Array[int]) -> void:
 func _keep_lists() -> void:
 	playlists.write(_cfg)
 	if not _frozen:
-		_cfg.save(CONFIG)
+		Safe.write(CONFIG, _cfg.encode_to_text())
 
 
 ## The playlist is another one, but nothing on stage changes yet.

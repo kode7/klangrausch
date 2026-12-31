@@ -421,6 +421,8 @@ func _go_on() -> void:
 	if i >= 0:
 		_own = i
 		play_own(i)
+	else:
+		deck.asked = false  # nothing is to come any more
 
 
 func end_opening() -> void:
@@ -438,7 +440,10 @@ func next(step: int) -> void:
 			_own = i
 			play_own(i)
 	elif not tracks.is_empty():
-		play_index(posmod(current + step, tracks.size()))
+		var from := current
+		for n in tracks.size():  # past those that cannot be read
+			if play_index(posmod(from + step * (n + 1), tracks.size())):
+				return
 
 
 func toggle() -> void:
@@ -576,7 +581,7 @@ func _count(delta: float) -> void:
 		clock.lead = offset
 		var heard := _heard()
 		if sounding():
-			score.work(heard, AudioServer.get_mix_rate(), net.ahead())
+			score.work(heard, net.rate if net.is_open() else AudioServer.get_mix_rate(), net.ahead())
 			clock.advance(delta, heard, score)
 	clock.position = sane(clock.position, 0.0, "clock.position")
 	clock.confidence = sane(clock.confidence, 0.0, "clock.confidence")

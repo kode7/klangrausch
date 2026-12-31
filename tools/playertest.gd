@@ -185,6 +185,101 @@ func _broken() -> void:
 	expect("Titel, den es nicht gibt: nach %.1f s läuft der nächste" % took, shop._at == 1 and shop.title() == "/two.wav")
 
 
+## Files that cannot be read, a net that is gone, and a computer that is busy.
+func _amiss() -> void:
+	var dir := OS.get_environment("DIR")
+	audio.play_net(site + "/long.wav", 90.0)
+	await until(func() -> bool: return not audio.seeking() and audio.net.ahead() > 25.0, 9.0)
+	await _tell("off")
+	audio.seek(80.0)
+	await until(func() -> bool: return audio.deck.asked and audio.deck.next == null, 9.0)
+	audio.seek(20.0)
+	expect("Ohne Netz zurück in den Vorrat: sofort bei %.1f s" % audio.where(), not audio.seeking() and absf(audio.where() - 20.0) < 0.3)
+	audio.seek(80.0)
+	await until(func() -> bool: return audio.deck.asked and audio.deck.next == null, 9.0)
+	audio.seek(70.0)
+	expect("Und weiter weg merkt es sich den neuen Ort: %.1f s" % audio.where(), audio.seeking() and absf(audio.where() - 70.0) < 0.1)
+	await _tell("on")
+	# Slow work in the background, as when files are read from a slow disk.
+	var busy: Array[int] = []
+	for i in 12:
+		busy.append(WorkerThreadPool.add_task(func() -> void: OS.delay_msec(1500)))
+	var longest := 0.0
+	for file: String in ["/one.wav", "/two.wav", "/one.wav"]:
+		audio.play_net(site + file, 40.0)
+		var end := Time.get_ticks_msec() + 1000
+		while Time.get_ticks_msec() < end:
+			var t := Time.get_ticks_usec()
+			await process_frame
+			longest = maxf(longest, (Time.get_ticks_usec() - t) * 1e-3)
+	expect("Weiter, während der Rechner beschäftigt ist: längstes Bild %.0f ms" % longest, longest < 200.0)
+	for task in busy:
+		while not WorkerThreadPool.is_task_completed(task):
+			await process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+	# A file that is broken, and later is not.
+	var file := dir + "/wird.mp3"
+	FileAccess.open(file, FileAccess.WRITE).store_string("kein Ton")
+	audio.own.assign([file])
+	audio.lay_own(audio.own)
+	audio.play_own(0)
+	await until(func() -> bool: return audio.deck.is_refused(file), 4.0)
+	await wait(0.2)
+	expect("Nichts Lesbares da: es sucht nicht ewig weiter", not audio.seeking())
+	DirAccess.copy_absolute("res://demo/klangrausch_demo.mp3", file)
+	audio.play_own(0)
+	await until(func() -> bool: return not audio.seeking() and audio.net.sounding(), 4.0)
+	expect("Heil geworden spielt sie und gilt nicht mehr als kaputt", audio.net.url == file and not audio.deck.is_refused(file))
+	audio.deck.close()
+	# Without ffmpeg.
+	OS.set_environment("KR_QUEST", "1")
+	audio._own = -1
+	FileAccess.open(dir + "/kaputt.mp3", FileAccess.WRITE).store_string("kein Ton")
+	audio.tracks.assign([dir + "/one.wav", dir + "/kaputt.mp3", dir + "/two.wav"])
+	audio.play_index(0)
+	audio.next(1)
+	expect("Ohne ffmpeg geht es an einer kaputten Datei vorbei: Titel %d" % audio.current, audio.current == 2 and audio.player.playing)
+	audio.next(-1)
+	expect("Auch zurück: Titel %d" % audio.current, audio.current == 0)
+	OS.unset_environment("KR_QUEST")
+	_kept_safe(dir)
+	# A slow disk: ffmpeg is stopped after two files each time, and at "4" before it has said anything.
+	var slow := GDScript.new()
+	slow.source_code = """extends OwnMusic
+func _ask(paths: Array[String], in_time: Array) -> String:
+	in_time[0] = false
+	var told := paths.slice(0, 2 if not paths[0].ends_with("fades.wav") else 0)
+	return "ffmpeg" + "".join(told.map(func(p: String) -> String: return "\\nInput #0, wav, from '%s':\\n  Duration: 00:00:10.00, start: 0\\n  Stream #0:0: Audio: pcm" % p))
+"""
+	slow.reload()
+	var own: Node = slow.new()
+	var files: Array[String] = []
+	for name in ["one", "two", "long", "loud", "fades", "soft"]:
+		files.append(dir + "/%s.wav" % name)
+	own._look_into(files)
+	expect("Von einer langsamen Platte: %d gelesen, kaputt %s" % [own._answer.size(), own._answer.values().filter(func(t: Dictionary) -> bool: return t.trouble != "").size()],
+		own._answer.size() == 6 and own._answer.values().all(func(t: Dictionary) -> bool: return t.trouble == ""))
+	own.free()
+
+
+func _kept_safe(dir: String) -> void:
+	var safe: GDScript = load("res://scripts/safe.gd")
+	var note := dir + "/liste.json"
+	expect("Geschrieben und ersetzt", safe.write(note, "alt") and safe.write(note, "neu") and FileAccess.get_file_as_string(note) == "neu" and not FileAccess.file_exists(note + ".neu"))
+	DirAccess.make_dir_absolute(note + ".neu")  # as if nothing more could be written
+	expect("Geht es nicht, bleibt das Alte", not safe.write(note, "weg") and FileAccess.get_file_as_string(note) == "neu")
+	var haul: GDScript = load("res://scripts/haul.gd")
+	for case: Array in [["\\\\fremd\\teil\\x.mp3", "C:/Musik", true], ["//fremd/teil/x.mp3", "/Users/x", true], ["//nas/musik/x.mp3", "//NAS/musik/listen", false], ["//nas2/x.mp3", "//nas/musik", true], ["/Users/x/y.mp3", "/Users/x", false], ["C:/Musik/y.mp3", "C:/Musik", false]]:
+		expect("%s in einer Liste aus %s: %s" % [case[0], case[1], "fremd" if case[2] else "erlaubt"], haul._strange(case[0], case[1]) == case[2])
+	var here := dir + "/sammlung"
+	for folder: String in ["library", "Bilder.photoslibrary"]:
+		DirAccess.make_dir_recursive_absolute(here.path_join(folder))
+		DirAccess.copy_absolute(dir + "/kaputt.mp3", here.path_join(folder) + "/a.mp3")
+	var all: RefCounted = haul.new()
+	all.gather([here])
+	expect("Ein Ordner namens library zählt, eine Fotomediathek nicht: %s" % [all.found.size()], all.found.size() == 1 and "/library/" in all.found[0])
+
+
 func _tell(what: String) -> void:
 	var http := HTTPRequest.new()
 	root.add_child(http)

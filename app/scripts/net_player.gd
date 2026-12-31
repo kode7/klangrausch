@@ -31,6 +31,8 @@ var clock := BeatClock.new()
 var level := Level.new()
 var leads := false  # it is the one that is shown; until then it writes down the music by itself
 var fader := 1.0  # 0..1
+## Samples a second, the same from beginning to end: with other headphones the mixer may take another.
+var rate := AudioServer.get_mix_rate()
 
 var _length := 0.0
 var _waits := false  # it loads, but stays silent until start()
@@ -84,7 +86,7 @@ static func _on_windows() -> Array[String]:
 
 func _ready() -> void:
 	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = AudioServer.get_mix_rate()
+	gen.mix_rate = rate
 	gen.buffer_length = AHEAD
 	stream = gen
 
@@ -145,10 +147,13 @@ func take_over(old: NetPlayer, to: float) -> void:
 	url = old.url
 	from = old.from
 	_length = old._length
+	if rate != old.rate:
+		rate = old.rate
+		(stream as AudioStreamGenerator).mix_rate = rate
 	_begin_to_play(to, true)
 	var at := old._loaded() - _seconds(old._passed)
 	for part: PackedByteArray in old._past + old._store:
-		var cut := clampi(roundi((to - at) * AudioServer.get_mix_rate()) * FRAME, 0, part.size())
+		var cut := clampi(roundi((to - at) * rate) * FRAME, 0, part.size())
 		at += _seconds(part.size())
 		if cut > 0:
 			_past.append(part.slice(0, cut) if cut < part.size() else part)
@@ -254,7 +259,7 @@ func _connect(at: float) -> void:
 			how.append_array(["-fflags", "+fastseek"])
 		how.append_array(["-ss", "%.3f" % at])
 	how.append_array(["-i", url if _from_net() else "file:" + url, "-vn", "-af", "ebur128=framelog=verbose",
-		"-ac", "2", "-ar", str(roundi(AudioServer.get_mix_rate())),
+		"-ac", "2", "-ar", str(roundi(rate)),
 		"-flush_packets", "0", "-f", "f32le", "-"])  # in large parts: a pipe of Windows holds only one at a time
 	_pipe = OS.execute_with_pipe(program(), how, false)
 
@@ -272,15 +277,15 @@ func _kill() -> void:
 
 ## Seconds of the file handed to the sound card.
 func _loaded() -> float:
-	return _begin + _frames / AudioServer.get_mix_rate()
+	return _begin + _frames / rate
 
 
 func _queued() -> float:
-	return (_room - _out.get_frames_available()) / AudioServer.get_mix_rate()
+	return (_room - _out.get_frames_available()) / rate
 
 
 func _seconds(bytes: int) -> float:
-	return bytes / (FRAME * AudioServer.get_mix_rate())
+	return bytes / (FRAME * rate)
 
 
 func _process(delta: float) -> void:
@@ -309,7 +314,7 @@ func _process(delta: float) -> void:
 	if not leads:
 		var heard := position() + AudioServer.get_time_since_last_mix() - Audio.latency
 		clock.lead = Audio.offset
-		score.work(heard, AudioServer.get_mix_rate(), ahead())
+		score.work(heard, rate, ahead())
 		clock.advance(delta, heard, score)
 	if _goes and fader <= 0.0:
 		queue_free()
@@ -402,7 +407,7 @@ func _fetch() -> int:
 		_dull = first < 0 and _begin < 10.0
 		if _dull:
 			first = frames.size()
-		_begin += first / AudioServer.get_mix_rate()
+		_begin += first / rate
 		part = part.slice(first * FRAME)
 	if not part.is_empty():
 		_store.append(part)
