@@ -419,6 +419,15 @@ func _music() -> Control:
 		chips.add_child(_chip("disc", "Eigene Musik", "1 Titel" if n == 1 else "%d Titel" % n, there, func() -> bool: return track >= 0))
 	for f in _folds:
 		col.add_child(f)
+	if flat and NetPlayer.program() == "":
+		var why := Label.new()
+		why.text = NetPlayer.missing()
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.custom_minimum_size.x = 1100
+		why.add_theme_font_override("font", Look.now.text)
+		why.add_theme_font_size_override("font_size", 22)
+		why.add_theme_color_override("font_color", Look.now.dim)
+		col.add_child(UI.inset(why, 0, 14))
 	return col
 
 

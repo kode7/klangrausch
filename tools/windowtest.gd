@@ -122,7 +122,7 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _workshop, _hauls, _files, _window, _sizes, _twin, _thrift]:
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _workshop, _lacking, _hauls, _files, _window, _sizes, _twin, _thrift]:
 		if OS.get_environment("ONLY") == "" or step.get_method().trim_prefix("_") in OS.get_environment("ONLY").split(" "):
 			await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
@@ -426,6 +426,19 @@ func _workshop() -> void:
 	expect("Ein Bild davon", await until(func() -> bool: return FileAccess.file_exists(music + "/module/wolke/preview.png"), 10.0))
 	menu.module_removed.emit("wolke")
 	expect("Und wieder weg", await until(func() -> bool: return shop.entries.is_empty() and "wolke" not in app.visuals.ids, 8.0))
+	await key(KEY_ESCAPE)
+	await wait(0.6)
+
+
+## Without ffmpeg it says why there is neither radio nor Audius.
+func _lacking() -> void:
+	OS.set_environment("KR_QUEST", "1")
+	app.menu.choose(0)
+	await wait(1.0)
+	var said: Array = app.desk.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return "ffmpeg" in l.text and l.is_visible_in_tree())
+	expect("Ohne ffmpeg steht da, was fehlt: %s" % [said.map(func(l: Label) -> String: return l.text)], said.size() == 1)
+	await shot("ohne_ffmpeg")
+	OS.unset_environment("KR_QUEST")
 	await key(KEY_ESCAPE)
 	await wait(0.6)
 

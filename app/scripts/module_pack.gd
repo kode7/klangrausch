@@ -31,6 +31,8 @@ static func complaints(folder: String, only_breaking := false) -> PackedStringAr
 			var seek := RegEx.create_from_string(rule[0])
 			var lines := FileAccess.get_file_as_string(folder.path_join(file)).split("\n")
 			for n in lines.size():
+				if lines[n].strip_edges().begins_with("#" if file.get_extension() == "gd" else "//"):
+					continue
 				if seek.search(lines[n]):
 					out.append("%s, Zeile %d: %s" % [file, n + 1, rule[2]])
 	return out

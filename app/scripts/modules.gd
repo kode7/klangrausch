@@ -75,6 +75,8 @@ func look_around() -> void:
 func _note(folder: String) -> void:
 	folder = folder.trim_suffix("/")
 	var info := read(FileAccess.get_file_as_string(folder + "/module.json"))
+	if info.is_empty():
+		push_warning("Modul %s: %s" % [folder.trim_prefix(OWN), Workshop.manifest(FileAccess.get_file_as_string(folder + "/module.json")).trouble])
 	if info.is_empty() or not fits(info):
 		return
 	for key: String in ["pack", "inside", "own", "stamp"]:  # not for a manifest to say

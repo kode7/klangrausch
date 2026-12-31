@@ -11,7 +11,7 @@ enum { WHOLE, BROKEN, REFUSED }  # how it ended: played to its end, cut off, or 
 signal ended(how: int, url: String, place: float)
 signal told(line: String)  # what ffmpeg says, such as the song a station is playing
 
-const PROGRAMS: Array[String] = ["/usr/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+const PROGRAMS: Array[String] = ["/usr/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"]
 const AHEAD := 1.0  # seconds handed to the sound card, so that a slow frame is not heard
 const RESERVE := 30.0  # seconds kept in memory
 const BACK := 12.0  # seconds kept of what was heard, for a small jump back
@@ -64,23 +64,41 @@ var _was := 0.0  # the place one frame before
 var _goes := false  # for good, once it is silent
 
 
+static var _found := ""
+
+
 static func program() -> String:
 	if OS.has_environment("KR_QUEST"):  # test hook: as on the headset alone
 		return ""
-	for p: String in _on_windows() if OS.get_name() == "Windows" else PROGRAMS:
-		if FileAccess.file_exists(p):
-			return p
-	return ""
+	if _found == "" or not FileAccess.file_exists(_found):
+		_found = ""
+		for p: String in _on_windows() if OS.get_name() == "Windows" else PROGRAMS + _in_the_path(":", "ffmpeg"):
+			if FileAccess.file_exists(p):
+				_found = p
+				break
+	return _found
+
+
+## How to get it, for whoever has neither radio nor Audius without knowing why.
+static func missing() -> String:
+	var how: String = {"Windows": "Eingabeaufforderung öffnen und eintippen: winget install ffmpeg", "macOS": "Im Terminal: brew install ffmpeg"} \
+		.get(OS.get_name(), "Es steckt in der Paketverwaltung, etwa: sudo apt install ffmpeg")
+	return "Für Radio, Audius und die meisten Dateien fehlt das Programm ffmpeg. %s. Danach Klangrausch neu starten." % how
 
 
 ## Next to the app, where winget puts it, or somewhere in the search path.
 static func _on_windows() -> Array[String]:
+	var found: Array[String] = [OS.get_executable_path().get_base_dir().path_join("ffmpeg.exe")]
+	if OS.has_environment("LOCALAPPDATA"):
+		found.append(OS.get_environment("LOCALAPPDATA").replace("\\", "/") + "/Microsoft/WinGet/Links/ffmpeg.exe")
+	return found + _in_the_path(";", "ffmpeg.exe")
+
+
+static func _in_the_path(between: String, name: String) -> Array[String]:
 	var found: Array[String] = []
-	var folders := [OS.get_executable_path().get_base_dir(), OS.get_environment("LOCALAPPDATA") + "/Microsoft/WinGet/Links"]
-	folders.append_array(OS.get_environment("PATH").split(";", false))
-	for folder: String in folders:
+	for folder in OS.get_environment("PATH").split(between, false):
 		if folder.is_absolute_path():
-			found.append(folder.replace("\\", "/").path_join("ffmpeg.exe"))
+			found.append(folder.replace("\\", "/").path_join(name))
 	return found
 
 

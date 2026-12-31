@@ -140,6 +140,8 @@ func follow(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05)
 	if _own:
 		_value = _of.get(target)
+		if _value is int:  # "var size := 0" is meant to glide as well
+			_value = float(_value)
 	var weight := _weight()
 	_in = lerpf(_in, 1.0, 1.0 - exp(-delta * 8.0)) if weight > 0.0 else 0.0
 	var goal: Variant = null
