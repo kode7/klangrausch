@@ -20,7 +20,8 @@
 	</div>
 </header>
 <main>
-	<p id="note" role="status">Katalog wird geladen …</p>
+	<noscript><p>Der Katalog braucht JavaScript. Alle Module stehen auch <a href="https://github.com/kode7/klangrausch/tree/main/app/modules">auf GitHub</a>.</p></noscript>
+	<p id="note" role="status" hidden>Katalog wird geladen …</p>
 	<section id="stage" class="pane" aria-live="polite" hidden>
 		<div class="cut"><img id="picture" alt=""></div>
 		<div>
@@ -29,7 +30,13 @@
 			<dl id="facts"></dl>
 		</div>
 	</section>
-	<div class="pane"><ul id="shelf"></ul><p><a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md" rel="noreferrer">Eigenes Modul bauen: zur Anleitung auf GitHub</a></p></div>
+	<div class="pane"><ul id="shelf"></ul></div>
+	<section class="pane">
+		<h2>So kommen Module in die App</h2>
+		<p><b>Diese hier:</b> In Klangrausch unter „Visuals“ den Katalog öffnen und auf „Ansehen“ gehen, auch mit der Brille auf dem Kopf.</p>
+		<p><b>Von Freunden:</b> Die ZIP-Datei ins Fenster von Klangrausch ziehen und bestätigen. Ein Modul ist ein Programm, nimm es nur von Leuten, denen du vertraust.</p>
+		<p><b>Deine eigenen:</b> „Eigene Module“ im Katalog, dann „Neues Modul“. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md" rel="noreferrer">Anleitung auf GitHub</a> erklärt den Rest.</p>
+	</section>
 </main>
 </body>
 </html>

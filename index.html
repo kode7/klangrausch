@@ -31,13 +31,14 @@
 	<h1>Klangrausch</h1>
 	<p>Musik-Visuals in VR, in der Tradition von MilkDrop. Einundzwanzig Räume bewegen sich zur Musik, und du greifst mit bloßen Händen hinein.</p>
 	<a class="get" href="#installieren">Herunterladen</a>
-	<p class="small">Vorabversion 0.3.0 für Windows, Linux, macOS und Quest 3, kostenlos und Open Source. Ohne Brille läuft es als Player im Fenster.</p>
+	<p class="small">Vorabversion 0.3.1 für Windows, Linux, macOS und Quest 3, kostenlos und Open Source. Ohne Brille läuft es als Player im Fenster.</p>
 	<p class="warn"><strong>Warnung:</strong> Klangrausch zeigt pulsierendes Licht im ganzen Blickfeld. Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.</p>
 </div>
 <main>
 	<section>
 		<h2>Einundzwanzig Visuals sind dabei</h2>
 		<ul id="shelf"></ul>
+		<noscript><p>Die Bilder dazu brauchen JavaScript.</p></noscript>
 		<p><a href="module.html">Alle Module mit Einzelheiten</a></p>
 	</section>
 
@@ -47,28 +48,29 @@
 			<article>
 				<h3>Windows</h3>
 				<p>Für SteamVR und fürs Fenster, alles dabei.</p>
-				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/Klangrausch-Setup.exe">Installer</a>
-				<p>Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“. Ohne Installation geht es mit der <a href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-windows.zip">ZIP-Datei</a>.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.1/Klangrausch-Setup.exe">Installer</a>
+				<p>Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“. Ohne Installation geht es mit der <a href="https://github.com/kode7/klangrausch/releases/download/v0.3.1/klangrausch-0.3.1-windows.zip">ZIP-Datei</a>.</p>
 			</article>
 			<article>
 				<h3>Linux</h3>
 				<p>Für SteamVR und fürs Fenster, auch auf SteamOS.</p>
-				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-linux.tar.gz">Archiv</a>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.1/klangrausch-0.3.1-linux.tar.gz">Archiv</a>
 				<p>Entpacken und einmal <code>./einrichten.sh</code> ausführen, danach steht Klangrausch im Startmenü. Radio und Audius brauchen <code>ffmpeg</code> aus der Paketverwaltung.</p>
 			</article>
 			<article>
 				<h3>macOS</h3>
 				<p>Fürs Fenster und für 3D-Brillen. VR gibt es am Mac nicht.</p>
-				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-mac.zip">ZIP-Datei</a>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.1/klangrausch-0.3.1-mac.zip">ZIP-Datei</a>
 				<p>macOS hält die App zuerst auf: einmal öffnen, die Meldung schließen, dann unter „Datenschutz &amp; Sicherheit“ auf „Dennoch öffnen“. Radio und Audius brauchen <code>brew install ffmpeg</code>.</p>
 			</article>
 			<article>
 				<h3>Quest 3 ohne PC</h3>
 				<p>Ein Versuch: 18 Visuals in einfacherer Grafik, nur mit eigener Musik.</p>
-				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.0/klangrausch-0.3.0-quest.apk">APK</a>
-				<p>Braucht den Entwicklermodus und SideQuest oder <code>adb install</code>. Danach liegt Klangrausch unter „Unbekannte Quellen“, deine MP3-Dateien kommen in den Ordner <code>Music</code>.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v0.3.1/klangrausch-0.3.1-quest.apk">APK</a>
+				<p>Lief bisher auf keiner echten Quest. Braucht den Entwicklermodus (dafür registriert man sich kostenlos bei Meta als Entwickler) und SideQuest oder <code>adb install</code>. Danach liegt Klangrausch unter „Unbekannte Quellen“, deine MP3-Dateien kommen in den Ordner <code>Music</code>.</p>
 			</article>
 		</div>
+		<p>Neue Fassungen meldet Klangrausch seit 0.3.1 beim Start selbst und spielt sie ein, wenn du zustimmst. Wer eine ältere hat, lädt sie einmal hier.</p>
 		<p>Ältere Fassungen und Prüfsummen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>.</p>
 	</section>
 
@@ -88,7 +90,8 @@
 			<dl>
 				<dt>Menü öffnen</dt><dd>Daumen und Mittelfinger eine halbe Sekunde halten</dd>
 				<dt>Auswählen</dt><dd>zeigen, dann Daumen und Zeigefinger zusammen</dd>
-				<dt>Raum ziehen</dt><dd>Faust machen und ziehen</dd>
+				<dt>Dinge greifen</dt><dd>Faust machen, heranziehen, wegschieben, loslassen</dd>
+				<dt>Energie geben</dt><dd>Daumen und Zeigefinger zusammenhalten</dd>
 				<dt>Nächstes Visual</dt><dd>zweimal klatschen</dd>
 				<dt>Voriges Visual</dt><dd>Daumen und kleinen Finger eine halbe Sekunde halten</dd>
 			</dl>
@@ -115,7 +118,8 @@
 
 	<section>
 		<h2>Bau dein eigenes Visual</h2>
-		<p>Jedes Visual ist ein Modul mit eigenen Regeln: was es zeichnet, wie es auf den Takt hört und was deine Hände bewirken. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md">Anleitung für Module</a> bringt eine Vorlage mit. Neue holst du dir in der App unter „Visuals“ im Katalog, auch mit der Brille auf dem Kopf.</p>
+		<p>Jedes Visual ist ein Modul mit eigenen Regeln: was es zeichnet, wie es auf den Takt hört und was deine Hände bewirken. In der App legt „Neues Modul“ eins an, das schon läuft, und jedes Speichern ist sofort zu sehen. Dafür reicht ein Texteditor. Die <a href="https://github.com/kode7/klangrausch/blob/main/docs/module.md">Anleitung für Module</a> erklärt den Rest.</p>
+		<p>Module anderer holst du dir in der App unter „Visuals“ im Katalog, auch mit der Brille auf dem Kopf. Hat dir jemand eine ZIP-Datei geschickt, zieh sie ins Fenster.</p>
 	</section>
 </main>
 <footer>

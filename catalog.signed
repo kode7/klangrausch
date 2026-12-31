@@ -1,7 +1,7 @@
-PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz29MfeV6S/2d9ClInjhdx5l+/ch1kyU61h1ZIE2PCpzhSOBfoPEGUaWzUtJtj/GBkRwHd+LfOABPk7UZ9K0zJx1F+X9sKpSix5KbKZbF/jbhJGfxcgGIaJ7ijhbODDe6iGpiL5G682h2XUIgLIzKaKIlEnlTpOxBe4KZn6kPzUmza12MoRrkPn91ApB4z7I3bVi7XYOKw4u04zNq31mYlAZO3bp0PXNKN70n92WDTxkZT1caDkjGgQ6attoN8VxplySsorQuClFbfC78pt4WFv1XcBtq9ry9jxw5rs6XShbw1xh6BNoZt1zmtMnr8zKW7aoS3csA4oNvkwCsVYasE/S9mlNab0eigDl0ZJqhfpyDkX0B2H5VLjLS2BSTDgrqgD2VxLxlk1fQyr511J821OJvsArivi3RHgAH9aznEYQGT2Hq90
+c4BeyextISkz6bVuiBkkkA8ZwXxYo/5DJOwl7r0ytv7BgOfLr89swuVeaGsTDJVXgz9TzYEElE23GnCSepLcYVexz3NXh/1WXcLZwOa/IqdvOCjpQ8EYxa+WC1ygh7fQV7PUx0rH4+CRxSd0Bl/gOyT5pVVvj9mUdU28scMaC3TuS+EkI6gaoLwK3K4ZbJCLnYYcVxqaJbv0hfZF7fZYkSY5nw5okJlqD17Ik9XhRe4TchVW6qPY7hXWVKkbxhrT+jMicqN07HYcwF/pfy32Wy7g35/pGJET7yx3drbM+tzPUntRKKtEs85nT7ysQQLEtGbFyNcbrr7Do1Gj8zKf2y366EBgRdauNKjkC2Zk+CBmbK1Lmla2OVNBWmYyd76khPy3VXfWkjry1wLgE2my0YARQbi2sMX1V1RPjWUOig8cgmk5mtVy/DiR3ie/wEdzN0CFmRVEfLiqND4nICUbYOajcQ+YtNib/zpcaYVLqVNLDAT6h7KtpJG11Gsc0c4Z
 [
 	{
-		"api": 4.0,
+		"api": 5.0,
 		"author": "kode7",
 		"description": "Du tanzt in einer Höhle aus sechseckigen Basaltsäulen, in deren Fugen noch Glut steckt. Unter jedem Schritt leuchten sie auf, und rundum stehen die Säulen wie Orgelpfeifen so hoch, wie ihr Ton laut ist. Heb einen Arm, und seine Seite wächst. Kneif, und wohin du zeigst, sinkt der Stein in eine stille Kuhle. Greif nach einer Säule, und du ziehst eine ganze Traube aus dem Boden oder von der Decke, und gegenüber weicht der Stein zurück. Greif den Boden vor deinen Füßen und zieh ihn hoch: Dann fährst du mit nach oben und siehst über die Halle.",
 		"engine": "4.8",
@@ -12,14 +12,14 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 		"name": "Basalt",
 		"needs": [],
 		"picture": "25e394f9716a71d2daaa9871994c25a6fd7cb9018148dbf57813e9fbaae133d3",
-		"published": "2026-12-27",
-		"sha256": "e5f342d16e5f53752898e98c7ae3aae4f8e51ebecc37955ba52d90254f2a5f62",
+		"published": "2026-12-31",
+		"sha256": "f4842ea68b31f51038bf44f09451a82468bf282815414b15c97f10e5c5f180f7",
 		"size": 36508,
 		"sources": [],
-		"version": "1.0.0"
+		"version": "1.1.0"
 	},
 	{
-		"api": 3.0,
+		"api": 4.0,
 		"author": "kode7",
 		"description": "Sand auf einer klingenden Kugel. Der Ton der Musik wählt die Figur, wie bei Ernst Chladni. Hände wischen den Sand weg, und wer zugreift und die Hand hebt, macht die Figur feiner. Vor einem Drop sammelt sich der Sand auf wenigen Linien, dann wirbelt er auf und fällt in eine neue.",
 		"engine": "4.8",
@@ -32,13 +32,13 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 			"compute"
 		],
 		"picture": "58a931bf38817b0e745331a3e7583701470285573e6d68ef8e7f840c0c8008a5",
-		"published": "2026-12-27",
-		"sha256": "672e84885fba89f796d7e3a8b941c4e869ba5ee63d6c7358d2fe986989c08e79",
-		"size": 43604,
-		"version": "1.1.0"
+		"published": "2026-12-31",
+		"sha256": "89dfa6bfb9e9411fe12f79cc46a338694cd9881f4db155fd226a14c4cd51ad87",
+		"size": 43668,
+		"version": "1.2.0"
 	},
 	{
-		"api": 4.0,
+		"api": 5.0,
 		"author": "kode7",
 		"description": "Nacht auf einem fremden Planeten: Du stehst auf einem zugefrorenen See unter drei Monden. Rundum wachsen gläserne Schneeflocken auf langen Stielen und weiße Kristalle voller Noppen mit der Musik. Kneif, und ein blauer Strahl aus deiner Hand lässt sie hochschießen. Greif nach einer Flocke oder nach einem Mond, und du holst sie zu dir. Unter deinen Schritten leuchtet das Eis.",
 		"engine": "4.8",
@@ -49,11 +49,105 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 		"name": "Drei Monde",
 		"needs": [],
 		"picture": "70c5a77a0117c280be0e359d08a546ef61a75294da2306d54a14099529974043",
-		"published": "2026-12-27",
-		"sha256": "0c4d9de627a8b292ef587421c434ea856555d06090098ef40132323b4f706fc5",
-		"size": 51548,
+		"published": "2026-12-31",
+		"sha256": "86908932aa22ef5c85cb9069d75e8ba8932b4d502cdd709a02ceddfa0aaf91f0",
+		"size": 51580,
 		"sources": [],
-		"version": "1.0.0"
+		"version": "1.1.0"
+	},
+	{
+		"api": 4.0,
+		"author": "kode7",
+		"description": "Eine zerklüftete Kugel schwebt vor dir, bis Spiegel aus allen Richtungen näher rücken. Mit dem Griff drehst du sie, zwei erhobene Hände drücken sie zusammen und ziehen sie auseinander.",
+		"engine": "4.8",
+		"expires": null,
+		"id": "fraktal",
+		"license": "MIT",
+		"mood": "ruhig",
+		"name": "Fraktal",
+		"needs": [],
+		"picture": "1858a47fc2b1538f0bba5775e80bb8c3e5e295576e18ed3cdf3e9ab7b5cf7ca9",
+		"published": "2026-12-31",
+		"sha256": "0577108f505276a77ea05275a902efad544f0588f986803d64a84ca0936c1e2f",
+		"size": 12956,
+		"version": "1.2.0"
+	},
+	{
+		"api": 5.0,
+		"author": "kode7",
+		"description": "Flüssiges Metall, das mit der Musik verschmilzt. Blas mit dem Trigger eigene Kugeln auf und wirf sie hinein.",
+		"engine": "4.8",
+		"expires": null,
+		"id": "metaballs",
+		"license": "MIT",
+		"mood": "ruhig",
+		"name": "Metaballs",
+		"needs": [],
+		"picture": "fe8f518cd84c277638e3694762d46f2bc104fde6513c209385fa47cc17edba89",
+		"published": "2026-12-31",
+		"sha256": "63ecde25c8a56183a080830d1c749b21bd30b3c9ffebd4722cea8e0141a01b58",
+		"size": 14580,
+		"version": "1.2.0"
+	},
+	{
+		"api": 5.0,
+		"author": "kode7",
+		"description": "Du reitest auf einem Gleiter in Mantaform über das Nachtmeer. Vor dem Drop wächst deine Welle immer höher, dann stürzt du hinab, und Neon-Delfine springen neben dir. Lehnen lenkt. Zieh mit der Faust die Welle selbst hoch. Kneif, dann springen die Delfine über dich hinweg.",
+		"engine": "4.8",
+		"expires": null,
+		"id": "mondmeer",
+		"license": "MIT",
+		"mood": "ruhig",
+		"name": "Mondmeer",
+		"needs": [],
+		"picture": "9ddaa66a4dd6c2af59293a0c4b6d18806d05938c415c69a93286435e22632a3d",
+		"published": "2026-12-31",
+		"sha256": "8ba5c3294a62ea8189231537e8a0b8a22028f1c24d4894cf7a20600158c71b6c",
+		"size": 58180,
+		"sources": [
+			{
+				"author": "iq",
+				"license": "CC-BY-NC-SA-3.0",
+				"title": "Music - Pirates",
+				"url": "https://www.shadertoy.com/view/ldXXDj",
+				"use": "idea"
+			}
+		],
+		"version": "1.1.0"
+	},
+	{
+		"api": 4.0,
+		"author": "kode7",
+		"description": "Leuchtende Bänder tragen die Wellenform durch einen Raum, in dem hauchdünne Sechs- und Fünfecke schweben. Hände zupfen sie, dann schwingen sie nach.",
+		"engine": "4.8",
+		"expires": null,
+		"id": "oszilloskop-baender",
+		"license": "MIT",
+		"mood": "treibend",
+		"name": "Oszilloskop-Bänder",
+		"needs": [],
+		"picture": "a4763dcaeb8ee8785f1cd2ae67ea2ff5a08142025e8da1af512d6738acc4e050",
+		"published": "2026-12-31",
+		"sha256": "b6f154c41b28c579ff13a72f0a976e53f1c15801df5b816223f81688aad6cf41",
+		"size": 16104,
+		"version": "1.2.0"
+	},
+	{
+		"api": 5.0,
+		"author": "kode7",
+		"description": "Gewebte Muster in ruhigem Atem, ohne harte Wechsel. Wohin eine Hand zeigt, öffnet sich ein zweites Auge, und deine Finger formen es: Ausgestreckt greift es mit weiten Armen um sich, gespreizt wird es eine Blüte, zur Faust geschlossen ein Strudel. Langsam folgt ihm alles ringsum. Mit der Faust ziehst du den Strom auch heran oder schiebst ihn weg.",
+		"engine": "4.8",
+		"expires": null,
+		"id": "trance",
+		"license": "MIT",
+		"mood": "ruhig",
+		"name": "Trance",
+		"needs": [],
+		"picture": "5b3ba7a9d579643a25fd81aa6e0b4a2966092ad8435ffea295d6ebfccfc2b828",
+		"published": "2026-12-31",
+		"sha256": "1b62d1ba9abed78d7139bf6a172a86d3a80ee5ecca7d18e088dde7fc2e0173fd",
+		"size": 13588,
+		"version": "1.2.0"
 	},
 	{
 		"api": 4.0,
@@ -123,23 +217,6 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 			}
 		],
 		"version": "1.0.0"
-	},
-	{
-		"api": 3.0,
-		"author": "kode7",
-		"description": "Eine zerklüftete Kugel schwebt vor dir, bis Spiegel aus allen Richtungen näher rücken. Mit dem Griff drehst du sie, zwei erhobene Hände drücken sie zusammen und ziehen sie auseinander.",
-		"engine": "4.8",
-		"expires": null,
-		"id": "fraktal",
-		"license": "MIT",
-		"mood": "ruhig",
-		"name": "Fraktal",
-		"needs": [],
-		"picture": "1858a47fc2b1538f0bba5775e80bb8c3e5e295576e18ed3cdf3e9ab7b5cf7ca9",
-		"published": "2026-12-27",
-		"sha256": "35fa79f4253c6990bbba265d5233253432bea320f2bc67fea84a1fc9a1f8a995",
-		"size": 12892,
-		"version": "1.1.0"
 	},
 	{
 		"api": 4.0,
@@ -232,66 +309,6 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 	{
 		"api": 3.0,
 		"author": "kode7",
-		"description": "Flüssiges Metall, das mit der Musik verschmilzt. Blas mit dem Trigger eigene Kugeln auf und wirf sie hinein.",
-		"engine": "4.8",
-		"expires": null,
-		"id": "metaballs",
-		"license": "MIT",
-		"mood": "ruhig",
-		"name": "Metaballs",
-		"needs": [],
-		"picture": "fe8f518cd84c277638e3694762d46f2bc104fde6513c209385fa47cc17edba89",
-		"published": "2026-12-27",
-		"sha256": "1cee0b3155a426649967e28ffb748ca6e729f6a54136834941b3dd60fba7f8e9",
-		"size": 14548,
-		"version": "1.1.0"
-	},
-	{
-		"api": 4.0,
-		"author": "kode7",
-		"description": "Du reitest auf einem Gleiter in Mantaform über das Nachtmeer. Vor dem Drop wächst deine Welle immer höher, dann stürzt du hinab, und Neon-Delfine springen neben dir. Lehnen lenkt. Zieh mit der Faust die Welle selbst hoch. Kneif, dann springen die Delfine über dich hinweg.",
-		"engine": "4.8",
-		"expires": null,
-		"id": "mondmeer",
-		"license": "MIT",
-		"mood": "ruhig",
-		"name": "Mondmeer",
-		"needs": [],
-		"picture": "9ddaa66a4dd6c2af59293a0c4b6d18806d05938c415c69a93286435e22632a3d",
-		"published": "2026-12-27",
-		"sha256": "904c8d506df8997f9c1ab4df1d4419e001b01a26b7b70e20ddf1f589ead21235",
-		"size": 58148,
-		"sources": [
-			{
-				"author": "iq",
-				"license": "CC-BY-NC-SA-3.0",
-				"title": "Music - Pirates",
-				"url": "https://www.shadertoy.com/view/ldXXDj",
-				"use": "idea"
-			}
-		],
-		"version": "1.0.0"
-	},
-	{
-		"api": 3.0,
-		"author": "kode7",
-		"description": "Leuchtende Bänder tragen die Wellenform durch einen Raum, in dem hauchdünne Sechs- und Fünfecke schweben. Hände zupfen sie, dann schwingen sie nach.",
-		"engine": "4.8",
-		"expires": null,
-		"id": "oszilloskop-baender",
-		"license": "MIT",
-		"mood": "treibend",
-		"name": "Oszilloskop-Bänder",
-		"needs": [],
-		"picture": "a4763dcaeb8ee8785f1cd2ae67ea2ff5a08142025e8da1af512d6738acc4e050",
-		"published": "2026-12-27",
-		"sha256": "3554fb7e8999e731182fc0bd336abc83e4b74d2e9dc0ed582188799625cff949",
-		"size": 16072,
-		"version": "1.1.0"
-	},
-	{
-		"api": 3.0,
-		"author": "kode7",
 		"description": "Zwei Galaxien ziehen aneinander vorbei. Jeder Stern folgt der Schwerkraft beider. Bassdrum und Snare schicken Wellen durch die Sterne, weite Klänge treiben sie auseinander. Eine Faust zieht die Sterne an wie eine eigene Masse: Sie strömen herbei und kreisen um deine Hand, bis du loslässt. Mit beiden Fäusten rührst du alles um, und beim Kneifen entstehen neue Sterne. Beweg dich im Takt, dann öffnen sich die Arme und färben sich golden.",
 		"engine": "4.8",
 		"expires": null,
@@ -341,23 +358,6 @@ PFy5IBWGs6xDMvR11CCdQrtx8oQT27x+J8ofKEd1+eFPYcnMrBT1dgCvM610eW1bqy7nXPH4Oc0osbz2
 		"sha256": "93d59928756bb39c63d742867f8d605145ff317efb7125160148834ff9fb57a8",
 		"size": 62460,
 		"version": "1.2.0"
-	},
-	{
-		"api": 4.0,
-		"author": "kode7",
-		"description": "Gewebte Muster in ruhigem Atem, ohne harte Wechsel. Wohin eine Hand zeigt, öffnet sich ein zweites Auge, und deine Finger formen es: Ausgestreckt greift es mit weiten Armen um sich, gespreizt wird es eine Blüte, zur Faust geschlossen ein Strudel. Langsam folgt ihm alles ringsum. Mit der Faust ziehst du den Strom auch heran oder schiebst ihn weg.",
-		"engine": "4.8",
-		"expires": null,
-		"id": "trance",
-		"license": "MIT",
-		"mood": "ruhig",
-		"name": "Trance",
-		"needs": [],
-		"picture": "5b3ba7a9d579643a25fd81aa6e0b4a2966092ad8435ffea295d6ebfccfc2b828",
-		"published": "2026-12-27",
-		"sha256": "ff1d777ff118f450eecd49a0e749f0ea375a50be41b95c4afa65416ec7bddba7",
-		"size": 13588,
-		"version": "1.1.0"
 	},
 	{
 		"api": 4.0,

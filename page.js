@@ -70,6 +70,7 @@ async function load() {
 	$("note").textContent = "Noch keine Module im Katalog.";
 }
 
+$("note").hidden = false;
 $("all").onclick = () => { questOnly = false; fill(); };
 $("quest").onclick = () => { questOnly = true; fill(); };
-load().catch(() => { $("note").textContent = "Der Katalog ist nicht erreichbar. Lade die Seite später noch einmal."; });
+load().catch(() => { $("note").hidden = false; $("note").textContent = "Der Katalog ist nicht erreichbar. Lade die Seite später noch einmal."; });
