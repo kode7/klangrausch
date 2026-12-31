@@ -34,7 +34,7 @@ Radio und Audius brauchen `ffmpeg` aus der Paketverwaltung, auf SteamOS ist es s
 1. `klangrausch-…-mac.zip` entpacken, die App in den Ordner „Programme“ ziehen und öffnen. macOS hält sie auf: Meldung schließen.
 2. *Systemeinstellungen → Datenschutz & Sicherheit*, unten bei Klangrausch „Dennoch öffnen“.
 
-Radio und Audius brauchen `ffmpeg` (`brew install ffmpeg`). SteamVR gibt es am Mac nicht, nur [das Fenster](#im-fenster) und [3D-Brillen](#3d-brille).
+Radio und Audius brauchen `ffmpeg` (`brew install ffmpeg`). Auf Intel-Macs übersetzt Homebrew es selbst, das kann weit über eine Viertelstunde dauern. SteamVR gibt es am Mac nicht, nur [das Fenster](#im-fenster) und [3D-Brillen](#3d-brille).
 
 ### Quest 3 ohne PC
 

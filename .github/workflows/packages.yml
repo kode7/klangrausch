@@ -53,10 +53,12 @@ jobs:
           gh release download "$TAG" --repo "$REPO" --pattern "*-mac.zip"
           ditto -x -k ./*-mac.zip .; ls -l Klangrausch
           codesign --verify --deep --strict --verbose=2 Klangrausch/Klangrausch.app
-          [ -x "$(brew --prefix)/bin/ffmpeg" ] || brew install -q ffmpeg
-      - name: Radio
+          # For Intel, Homebrew compiles it and all it needs, which takes far too long.
+          [ "$(uname -m)" != arm64 ] || [ -x /opt/homebrew/bin/ffmpeg ] || brew install -q ffmpeg
+      - name: Start, and radio where there is ffmpeg
         run: |
           Klangrausch/Klangrausch.app/Contents/MacOS/Klangrausch --headless --xr-mode off --audio-driver Dummy -- --test-radio > radio.log 2>&1 &
           for _ in $(seq 75); do sleep 2; kill -0 $! 2> /dev/null || break; done; kill $! 2> /dev/null || true
           cat radio.log
-          [ "$(grep -c "RADIOTEST ok" radio.log)" -ge 2 ]; ! grep "SCRIPT ERROR" radio.log
+          grep "Erstes Visual" radio.log; ! grep "SCRIPT ERROR" radio.log
+          [ "$(uname -m)" != arm64 ] || [ "$(grep -c "RADIOTEST ok" radio.log)" -ge 2 ]
