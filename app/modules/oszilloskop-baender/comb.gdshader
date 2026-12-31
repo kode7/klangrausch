@@ -5,7 +5,6 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // lines that hang in the dark. Single ones come closer in waves, and with their own part of the
 // sound. See _fullerene in main.gd.
 const float RADIUS = 9.0;
-uniform float clock = 0.0;
 const float THIN = 0.004;  // metres to each side
 varying vec3 at;
 varying flat float own;
@@ -15,15 +14,10 @@ varying float hand;
 varying float across;
 varying float light;
 void vertex() {
-	vec3 middle = CUSTOM0.xyz, axis = normalize(middle);
+	vec3 middle = CUSTOM0.xyz;
 	own = COLOR.r;
 	five = COLOR.g;
-	// Each turns on the spot, once in one to four minutes, half of them the other way round.
-	float turn = clock * mix(0.025, 0.10, fract(own * 7.3)) * (own > 0.5 ? 1.0 : -1.0);
-	float co = cos(turn), si = sin(turn);
 	vec3 r = VERTEX - middle, way = NORMAL;
-	r = r * co + cross(axis, r) * si;
-	way = way * co + cross(axis, way) * si;
 	middle = grab * middle * RADIUS;
 	// Two trains of waves run around the room and pass through each other.
 	float a = atan(middle.x, -middle.z);

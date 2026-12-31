@@ -1,8 +1,8 @@
 extends Visual
-## Ribbons that carry the wave form, in a room of thin lines: the outlines of hexagons and pentagons,
-## each of which turns on its spot, so slowly that one has to look twice. Before a drop they are drawn
-## together into one taut cord, and when that falls they swing out wide. Hands pluck them: they
-## gather at the hand, follow it a little way, slip off and swing.
+## Ribbons that carry the wave form, in a room of thin lines: the outlines of hexagons and pentagons.
+## These never turn, so that the room stays calm. Before a drop the ribbons are drawn together into
+## one taut cord, and when that falls they swing out wide. Hands pluck them: they gather at the
+## hand, follow it a little way, slip off and swing.
 
 const KNOTS: Array[Vector2] = [Vector2(2, 3), Vector2(3, 4), Vector2(2, 5), Vector2(3, 2)]  # turns around the listener, waves up and down
 const TAKES := 3  # for each hand: while one place still swings, it takes hold of the next
@@ -30,7 +30,6 @@ var _plucks: Array[Pluck] = []
 var _pulls: Array[bool] = [false, false]  # that hand had its trigger pulled
 var _lets_go: Array[float] = [0.0, 0.0]  # seconds until it may take hold again
 var _dance := 0.0  # moves along with the beat, unhurried
-var _clock := 0.0
 var _taut := 0.0
 var _loose := 0.0  # how far the last drop has let them go
 var _spread := 1.0  # their distance from each other: 0 a cord
@@ -63,8 +62,6 @@ func step(delta: float) -> void:
 	_dance = lerpf(_dance, Body.groove, 1.0 - exp(-delta / 2.5))
 	mats[0].set_shader_parameter("dance", _dance)
 	mats[0].set_shader_parameter("sway", (1.0 - 0.6 * _taut + 1.1 * _loose) * (1.0 + 0.5 * _dance))
-	_clock += delta
-	mats[1].set_shader_parameter("clock", _clock)
 	_pluck(delta)
 
 
@@ -143,7 +140,7 @@ static func _strips(nu: int, layers: int) -> ArrayMesh:
 static func _fullerene() -> ArrayMesh:
 	const FINE := 3
 	const PARTS := 3  # of each side, so that the line is bent as finely as it moves
-	const SMALL := 0.80  # turning on the spot it never touches its neighbours
+	const SMALL := 0.80  # each stands for itself, also where one comes closer than the next
 	var g := (1.0 + sqrt(5.0)) / 2.0
 	var tips: Array[Vector3] = []
 	for a: float in [-1.0, 1.0]:
