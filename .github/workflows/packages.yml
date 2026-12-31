@@ -41,7 +41,11 @@ jobs:
           Klangrausch/einrichten.sh --weg
           ! ls ~/.local/share/applications/klangrausch*.desktop
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]  # the app carries both kinds of processor
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - name: Fetch and check the signature
@@ -49,7 +53,7 @@ jobs:
           gh release download "$TAG" --repo "$REPO" --pattern "*-mac.zip"
           ditto -x -k ./*-mac.zip .; ls -l Klangrausch
           codesign --verify --deep --strict --verbose=2 Klangrausch/Klangrausch.app
-          [ -x /opt/homebrew/bin/ffmpeg ] || brew install -q ffmpeg
+          [ -x "$(brew --prefix)/bin/ffmpeg" ] || brew install -q ffmpeg
       - name: Radio
         run: |
           Klangrausch/Klangrausch.app/Contents/MacOS/Klangrausch --headless --xr-mode off --audio-driver Dummy -- --test-radio > radio.log 2>&1 &
