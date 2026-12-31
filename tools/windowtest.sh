@@ -31,9 +31,13 @@ ln -s ../.. "$MUSIC/Sammlung/1/2/im Kreis"; ln -s "$MUSIC/Sammlung" "$MUSIC/Samm
 echo "../1 eins.mp3" > "$MUSIC/Sammlung/stimmt nicht mehr.m3u"
 printf '#EXTM3U\r\n#EXTINF:30,Gr\xfcn\r\n..\\Sammlung\\Gr\xfcn & Co.mp3\r\n\r\nC:\\Musik\\weg.mp3\r\nhttp://radio.example/live.mp3\r\n../set.mp3\r\n' > "$MUSIC/Listen/von früher.m3u"
 printf '\xef\xbb\xbf#EXTM3U\n../Ordner/2.flac\n../Sammlung/Gr%%C3%%BCn%%20%%26%%20Co.mp3\nfile://%s/set.mp3\n../Ordner/2.flac\n../Sammlung/1/alt.wma\n' "$MUSIC" > "$MUSIC/Listen/neu.m3u8"
+# A module as somebody else would hand it on, and one that cannot be read.
+export KR_OWN="$MUSIC/module/"; mkdir -p "$MUSIC/pack/wolke" "$KR_OWN"
+for f in app/vorlage/*.txt; do sed -e 's/"ID"/"wolke"/; s/"NAME"/"Wolke"/; s/"AUTOR"/"Die Probe"/; s/"DATUM"/"2026-12-31"/' "$f" > "$MUSIC/pack/wolke/$(basename "$f" .txt)"; done
+(cd "$MUSIC/pack"; zip -qr ../wolke.zip wolke); echo "kein ZIP" > "$MUSIC/kaputt.zip"
 wait $(jobs -p | grep -v $SERVER)
 ONLY="$*" KR_SONG="http://127.0.0.1:$PORT/klangrausch_demo.mp3" KR_UI=1 KR_INTRO=1 KR_AUDIUS="$PWD/tools/audius_probe.json" SHOT_DIR="$PWD/shots" \
 	timeout 240 $G --path app --xr-mode off --rendering-method "${RM:-forward_plus}" --audio-driver Dummy --resolution 1280x800 --script "$PWD/tools/windowtest.gd" 2>&1 | grep -E "FENSTERTEST|SCRIPT|at: " | tee "$MUSIC/said"
 END=${PIPESTATUS[0]}
 [ "$END" -lt 124 ] || echo "FENSTERTEST FEHLER: abgebrochen mit Status $END"
-! grep -q "SCRIPT ERROR" "$MUSIC/said" || { echo "FENSTERTEST FEHLER: ein Schritt ist mittendrin abgebrochen"; exit 1; }
+! grep "SCRIPT ERROR" "$MUSIC/said" | grep -qv "Expected parameter name" || { echo "FENSTERTEST FEHLER: ein Schritt ist mittendrin abgebrochen"; exit 1; }

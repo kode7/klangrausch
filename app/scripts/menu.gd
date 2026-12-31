@@ -26,12 +26,15 @@ signal pulse_set(i: int)
 signal gentle_set(on: bool)
 signal dimmed(i: int)
 signal module_viewed(m: Dictionary)  # its manifest; it may have to be fetched first
+signal module_removed(id: String)  # one's own, or a fetched one
+signal module_pictured(id: String)  # what is to be seen of it now becomes its preview
 signal list_started(i: int)  # playlists
 signal list_set(key: String, value: Variant)
 signal list_added
 signal list_removed
 signal track_kept(id: String)  # into the playlist or out of it
 signal files_wanted(folder: bool)  # to be chosen in the system's own dialog
+signal package_wanted  # there too: a module as a ZIP file
 signal zoom_set(to: float)  # in the window
 signal touched  # the pointer reached something new
 
@@ -40,14 +43,14 @@ const DOCK := 128
 const LEAF := 720
 const EDGE := 36
 const TABS: Array[Array] = [["Musik", 122.0], ["Visuals", 122.0], ["Einstellungen", 162.0]]  # name, width
-enum { LINE, CATALOG, LIST }  # the pages under Visuals
+enum { LINE, CATALOG, LIST, OWN }  # the pages under Visuals
 const SIZES: Array[Array] = [["Klein", 0.8], ["Normal", 1.0], ["Groß", 1.3], ["Sehr groß", 1.6]]
 const ICONS: Array[String] = ["bars", "swirl", "sliders"]
 const BY_HAND := [[["Griff kurz drücken", "nächstes Visual"], ["Griff halten", "festhalten, heranziehen, wegschieben; im Lichtrenner mit beiden: lenken"],
 	["Trigger halten", "Energie geben: Teilchen, Licht, Fäden, Kugeln"], ["Stick zur Seite", "vor und zurück"], ["B oder Y", "Menü; auch beide Griffe eine Sekunde, Hände unten"],
 	["Handfläche zum Gesicht, kneifen", "gehört SteamVR, hier passiert dann nichts"]]]
 const KEYS := [[["Ziehen", "greifen, drehen, werfen"], ["Rechte Maustaste", "Licht, Teilchen, Kugeln"], ["Mausrad", "näher und weiter"],
-	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["B", "3D-Brille an und aus"], ["Dateien ablegen", "eigene Musik spielen"]],
+	["Umschalt und Maus", "beide Hände"], ["Mittlere Maustaste", "umsehen, Pos1 zurück"], ["Doppelklick, F", "Vollbild"], ["Links, Rechts", "Visual"], ["A", "automatisch weiter"], ["M", "Leiste halten oder weg"], ["B", "3D-Brille an und aus"], ["Dateien ablegen", "Musik oder Module einspielen"]],
 	[["Leertaste", "Pause"], ["N, P", "nächster, voriger Titel"], ["Umschalt, Links, Rechts", "10 Sekunden"], ["Hoch, Runter", "Lautstärke, 0 stumm"],
 	["1, 2, 3", "das Menü öffnen"], ["Strg F", "suchen"], ["Strg O", "eigene Musik öffnen"], ["Strg + und –", "Größe der Schrift"], ["H", "diese Liste"], ["Esc", "schließen, Maus frei, Vollbild aus"]]]
 
@@ -305,6 +308,12 @@ func show_page(which: int) -> void:
 	if which == CATALOG:
 		modules.browse()
 	_unfold(1)
+
+
+## The same from anywhere.
+func open_page(which: int) -> void:
+	_wanted = 1
+	show_page(which)
 
 
 ## To the music, with the tracks of the playlist in front, or the charts to choose the first from.
@@ -587,6 +596,8 @@ func _visuals() -> Control:
 		g.chosen = looked_at
 		g.build()
 		return g
+	if _page == OWN:
+		return WorkshopPage.new(self)
 	var map := LoopMap.new()
 	map.menu = self
 	map.build()

@@ -40,6 +40,16 @@ func arrive(i: int) -> void:
 		_seen.pop_front()
 
 
+## A visual is gone for good, and the places behind it move up. lay() comes after this.
+func drop(i: int) -> void:
+	on = -1 if on == i else on - int(on > i)
+	for list: Array[int] in [_line, _left, _seen]:
+		while i in list:
+			list.erase(i)
+		for k in list.size():
+			list[k] -= int(list[k] > i)
+
+
 ## The one a playlist begins with.
 func first() -> int:
 	if mixed:

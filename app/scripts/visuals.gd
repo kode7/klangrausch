@@ -36,7 +36,8 @@ var all_first := false  # nothing is shown before every visual is ready, see _ge
 var resting := false  # none but the first is made ready: something is on that must not jerk
 var _fit := {}  # ids of those that are
 var _pace := -1.0  # how long the graphics card takes: seconds for each shader
-var _cooking := false  # one is being made ready
+var _cooking := ""  # the one that is being made ready
+var _urgent := ""  # and this one comes next, see ready_up()
 var _warming := false  # and is drawn just now
 var _trying := 0  # with edges smoothed in the finished picture (1) or before (2)
 var _now: Visual
@@ -53,13 +54,15 @@ func _init() -> void:
 			names.append(modules.info(id).name)
 	if not rich:
 		for id in ids:
-			_fit[id] = true
+			if not _own(id):
+				_fit[id] = true
 
 
 func _ready() -> void:
 	add_child(modules)
 	for id in ids:
-		_think_ahead(id)
+		if not _own(id):  # those wait until it is written down that they run, see workshop.gd
+			_think_ahead(id)
 
 
 func _exit_tree() -> void:
@@ -79,8 +82,12 @@ func count() -> int:
 	return ids.size()
 
 
-## A module that arrived while the app runs. Its place, -1 if it cannot be shown.
-func take_in(id: String) -> int:
+func _own(id: String) -> bool:
+	return modules.info(id).has("own")
+
+
+## A module that arrived while the app runs, or only what is said about it. Its place, -1 if it cannot be shown.
+func take_in(id: String, fresh := true) -> int:
 	var i := ids.find(id)
 	if modules.info(id).is_empty():
 		return i
@@ -89,8 +96,24 @@ func take_in(id: String) -> int:
 		ids.append(id)
 		names.append("")
 	names[i] = modules.info(id).name
-	_anew = _anew or i == index
+	_anew = _anew or (fresh and i == index)
 	return i
+
+
+## A module that is gone for good. Nobody may see it any more: the places behind it move up.
+func drop(i: int) -> void:
+	_fit.erase(ids[i])
+	_lasting.erase(ids[i])
+	ids.remove_at(i)
+	names.remove_at(i)
+	index -= int(index > i)
+	_next = -1 if _next == i else _next - int(_next > i)
+	_late = -1 if _late == i else _late - int(_late > i)
+
+
+## Is it on stage, or being made ready?
+func busy_with(i: int) -> bool:
+	return index == i or _next == i or blending() or _cooking == ids[i]
 
 
 ## Everything has been drawn once, so nothing stalls from here on.
@@ -170,7 +193,9 @@ static func _values(v: Visual) -> Dictionary:
 ## waits only for the first one. The others are built out of sight while it plays: nothing waits for
 ## the translation of what is not drawn, it runs on threads of its own.
 func _get_ready(id: String) -> void:
-	_cooking = true
+	_cooking = id
+	var inside: String = modules.info(id).get("inside", "")
+	modules.workshop.risk(inside, true)
 	_think_ahead(id)
 	var folder := await _fetch_shaders(id)
 	while _tasks.has(folder) and not WorkerThreadPool.is_task_completed(_tasks[folder].task):
@@ -207,8 +232,9 @@ func _get_ready(id: String) -> void:
 	v.queue_free()
 	await _frame()
 	_fit[id] = true
+	modules.workshop.risk(inside, false)
 	_warming = false
-	_cooking = false
+	_cooking = ""
 	if warmed_up():
 		print("Visuals vorbereitet nach %.1f s" % (Time.get_ticks_msec() * 0.001))
 
@@ -237,6 +263,8 @@ func _fetch_shaders(id: String) -> String:
 
 ## What is wanted comes first, then what follows in the line.
 func _unready() -> String:
+	if _urgent in ids and _urgent not in _fit:
+		return _urgent
 	if _next >= 0 and ids[_next] not in _fit:
 		return ids[_next]
 	for k in ids.size():
@@ -251,9 +279,8 @@ func ready_up(id: String) -> void:
 	if id not in ids:
 		return
 	_fit.erase(id)
-	if not rich:
-		await _get_ready(id)
-	while id not in _fit:
+	_urgent = id
+	while id in ids and id not in _fit:
 		await get_tree().process_frame
 
 
@@ -302,7 +329,7 @@ func _process(delta: float) -> void:
 	if not position.is_finite():
 		position = Vector3(Audio.sane(position.x, 0.0, "Mitte x"), Audio.sane(position.y, 0.0, "Mitte y"), Audio.sane(position.z, 0.0, "Mitte z"))
 	_mix = Audio.sane(_mix, 1.0, "mix")
-	if not _cooking and not warmed_up() and not (resting and is_ready(0)):
+	if _cooking == "" and not warmed_up() and not (resting and is_ready(0)):
 		_get_ready(_unready())
 	if _now == null and not warmed_up() and (all_first or _next < 0 or ids[_next] not in _fit):
 		return
@@ -353,6 +380,7 @@ func _begin(i: int) -> void:
 		_lasting[ids[index]] = _values(_old)
 	_anew = false
 	index = i
+	modules.workshop.risk(modules.info(ids[i]).get("inside", ""), true)
 	_now = _build(i)
 	if _old == null:
 		print("Erstes Visual nach %.1f s: %s" % [Time.get_ticks_msec() * 0.001, names[i]])
@@ -373,6 +401,7 @@ func _finish() -> void:
 	_side(_now, 0.0)
 	if _old:
 		print("BLENDE %s -> %s, laengstes Bild %.1f ms" % [_old.title, _now.title, worst_ms])
+		modules.workshop.risk(_old.folder(), false)
 		_old.queue_free()
 		_old = null
 
@@ -501,6 +530,8 @@ func holding(hand: int) -> bool:
 
 
 func _step_hands(v: Visual, delta: float) -> void:
+	if worn and v.room:  # nor does it run on, if one has only just come to stand in it
+		v.spin *= exp(-delta * 6.0)
 	if v.held:
 		v.spin = (v.spin + (v.band * BAND * BAND - v.spin * 2.0 * CALM * BAND) * delta).limit_length(6.0)
 		v.band -= v.spin * delta
@@ -527,5 +558,3 @@ func _step_hands(v: Visual, delta: float) -> void:
 	elif v.pinned:
 		v.pinned.basis = v.grab
 	v.turned(delta)
-	if worn and v.room:  # nor does it run on, if one has only just come to stand in it
-		v.spin *= exp(-delta * 6.0)

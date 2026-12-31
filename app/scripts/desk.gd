@@ -88,6 +88,7 @@ func open(m: Menu, saved: Dictionary) -> void:
 	mouse.did.connect(_did)
 	get_window().files_dropped.connect(brought.emit)
 	menu.files_wanted.connect(open_files)
+	menu.package_wanted.connect(open_package)
 	menu.zoom_set.connect(_zoom_to.bind(true))
 
 
@@ -167,10 +168,24 @@ func _hand_back_mouse() -> void:
 func open_files(folder := false) -> void:
 	if asks or _choosing:
 		return
+	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else []) + Haul.LISTS
+	_choose("Ordner mit Musik öffnen" if folder else "Musik öffnen", kinds, "Musik", Audio.music_dir(), folder)
+
+
+func open_package() -> void:
+	if not asks and not _choosing:
+		_choose("Modul öffnen", ["zip"], "Module", OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS))
+
+
+func _choose(title: String, kinds: Array, name: String, at: String, folder := false) -> void:
 	if _files == null:
 		_make_files()
-	_files.title = "Ordner mit Musik öffnen" if folder else "Musik öffnen"
+	if _files.filters.is_empty() or not _files.filters[0].ends_with(name):  # otherwise it stays where it was last
+		_files.current_dir = at
+	_files.title = title
 	_files.file_mode = FileDialog.FILE_MODE_OPEN_DIR if folder else FileDialog.FILE_MODE_OPEN_FILES
+	_files.clear_filters()
+	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), name)
 	_choosing = true
 	_files.popup_centered_ratio(0.7)
 
@@ -179,9 +194,6 @@ func _make_files() -> void:
 	_files = FileDialog.new()
 	_files.use_native_dialog = true
 	_files.access = FileDialog.ACCESS_FILESYSTEM
-	_files.current_dir = Audio.music_dir()
-	var kinds := Audio.EXTENSIONS + (Audio.MORE if NetPlayer.program() != "" else []) + Haul.LISTS
-	_files.add_filter(", ".join(kinds.map(func(kind: String) -> String: return "*." + kind)), "Musik")
 	_files.canceled.connect(func() -> void: _choosing = false)
 	_files.files_selected.connect(_chosen)
 	_files.dir_selected.connect(func(path: String) -> void: _chosen([path]))
@@ -457,6 +469,8 @@ func _density() -> float:
 	var screen := get_window().current_screen
 	if OS.get_name() == "Windows":  # there it is told as dots per inch
 		return clampf(DisplayServer.screen_get_dpi(screen) / 96.0, 1.0, 3.0)
+	if OS.get_name() == "macOS":  # a Mac counts on every screen in the pixels of the finest one
+		return DisplayServer.screen_get_max_scale()
 	return DisplayServer.screen_get_scale(screen)
 
 
@@ -465,12 +479,13 @@ func _fit() -> void:
 	var w := get_window()
 	var room := Vector2(twin.picture() if twin else w.size)
 	var dense := DENSE_TWIN * room.y / 1080.0 if twin else DENSE * _density()
+	var least := Vector2i(LEAST * DENSE * _density()).min(DisplayServer.screen_get_usable_rect(w.current_screen).size)
+	if w.min_size != least and DisplayServer.get_name() != "headless":  # another screen, another size
+		w.min_size = least
 	var most := minf(room.x / LEAST.x, room.y / LEAST.y)
 	var scale := minf(dense * zoom, most)
 	menu.most = most / dense
 	if twin:
-	if OS.get_name() == "macOS":  # a Mac counts on every screen in the pixels of the finest one
-		return DisplayServer.screen_get_max_scale()
 		twin.fit(scale)
 	elif scale > 0.0 and not is_equal_approx(w.content_scale_factor, scale):
 		w.content_scale_factor = scale
@@ -479,9 +494,6 @@ func _fit() -> void:
 func _place_window(saved: Dictionary) -> void:
 	var w := get_window()
 	var density := _density()
-	var least := Vector2i(LEAST * DENSE * _density()).min(DisplayServer.screen_get_usable_rect(w.current_screen).size)
-	if w.min_size != least and DisplayServer.get_name() != "headless":  # another screen, another size
-		w.min_size = least
 	var first := Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
 	var asked := w.size != first
 	if asked or DisplayServer.get_name() == "headless":

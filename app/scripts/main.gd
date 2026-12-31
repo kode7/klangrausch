@@ -357,6 +357,12 @@ func _sit_down() -> void:
 ## Files and folders for the window: the first one is heard at once, unless one of them is playing
 ## already. During the notice and before the opening they only become what is heard after it.
 func _bring(paths: PackedStringArray) -> void:
+	var shop := visuals.modules.workshop
+	paths = shop.bring(paths)
+	if not shop.offered.is_empty() or shop.word != "":
+		_ask_for_modules()
+	if paths.is_empty():
+		return
 	var first := await own.take(paths)
 	if menu.section == 0:
 		menu.open_shelf(OwnShelf)
@@ -373,6 +379,17 @@ func _bring(paths: PackedStringArray) -> void:
 	_pick({"own": first})
 
 
+## A module is a program, so it comes only after a question. That stands on the page of one's own modules.
+func _ask_for_modules() -> void:
+	while _notice:
+		await get_tree().process_frame
+	if _intro:
+		_intro.skip()
+	while _intro:
+		await get_tree().process_frame
+	menu.open_page(Menu.OWN)
+
+
 ## Into the headset, with the same music and the same visual.
 func _change_over() -> void:
 	var with := {"visual": visuals.ids[maxi(visuals.shown(), 0)], "stelle": Audio.where()}
@@ -380,6 +397,7 @@ func _change_over() -> void:
 		with.sender = radio.current
 	elif not audius.current.is_empty():
 		with.titel = audius.coming()  # only numbers, more of Audius may not be kept
+	visuals.modules.workshop.rest()  # the next one may look before this one is gone
 	if Handover.leave(with):
 		_quit("Weiter in der Brille")
 
@@ -708,6 +726,10 @@ func _wire_menu() -> void:
 	visuals.modules.changed.connect(menu.refresh)
 	visuals.modules.failed.connect(func(why: String) -> void: menu.trouble = why)
 	menu.module_viewed.connect(_view)
+	menu.module_removed.connect(_remove_module)
+	menu.module_pictured.connect(_picture_module)
+	visuals.modules.workshop.arrived = _welcome
+	visuals.modules.workshop.left = _part_with
 	menu.picked.connect(_pick)
 	menu.skipped.connect(_skip)
 	menu.play_pressed.connect(_toggle_play)
@@ -875,6 +897,88 @@ func _view(m: Dictionary) -> void:
 		_show_now(visuals.ids.find(m.id))
 		if not menu.flat:  # there the leaf leaves enough of the visual free
 			menu.fold_up()
+
+
+## One's own module is there for the first time, or has changed. What is new goes on stage at once.
+func _welcome(id: String, fresh: bool) -> void:
+	while not visuals.begun() or _intro:
+		await get_tree().process_frame
+	var first := id not in visuals.ids
+	visuals.modules.look_around()
+	visuals.take_in(id, fresh)
+	if first:
+		_lay_line(playlists.line(visuals.ids))
+	_inform()
+	menu.refresh()
+	if fresh:
+		await visuals.ready_up(id)
+		if id in visuals.ids:  # unless it is gone again
+			_show_now(visuals.ids.find(id))
+
+
+## One's own module is gone. If the app or the catalog have one of the same name, that one is back.
+func _part_with(id: String) -> void:
+	await _take_away(id, func() -> void:
+		visuals.modules.workshop.ready_made.erase(id)
+		visuals.modules.look_around())
+
+
+func _remove_module(id: String) -> void:
+	if visuals.modules.workshop.entry(id).is_empty():
+		_take_away(id, visuals.modules.forget.bind(id))
+	else:
+		visuals.modules.workshop.remove(id)
+
+
+func _take_away(id: String, gone: Callable) -> void:
+	var i := visuals.ids.find(id)
+	if i < 0:
+		gone.call()
+		menu.refresh()
+		return
+	var other := not visuals.modules.stands_in(id).is_empty()
+	while not other and (visuals.shown() == i or visuals.busy_with(i)):
+		if visuals.shown() == i:
+			_travel(1)
+			if visuals.shown() == i:  # nothing else is on the line
+				_show_now(posmod(i + 1, visuals.count()))
+		await get_tree().process_frame
+		i = visuals.ids.find(id)
+	gone.call()
+	if other:
+		visuals.take_in(id)
+		await visuals.ready_up(id)
+		if visuals.shown() == i:
+			_show_now(i)
+	else:
+		visuals.drop(i)
+		tour.drop(i)
+		_take_list()
+	_inform()
+	menu.refresh()
+
+
+## A picture of what is to be seen now, without anything before it, as the preview of one's own module.
+func _picture_module(id: String) -> void:
+	var at: String = visuals.modules.info(id).get("at", "")
+	if at == "" or not desk or id not in visuals.ids:
+		return
+	if visuals.shown() != visuals.ids.find(id):
+		_show_now(visuals.ids.find(id))
+	while visuals.index != visuals.ids.find(id) or visuals.blending():
+		if visuals.shown() != visuals.ids.find(id):  # another one has been chosen, or it is gone
+			return
+		await get_tree().process_frame
+	desk.visible = false
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var picture := _views()[0].get_texture().get_image()
+	desk.visible = true
+	var wide := mini(picture.get_width(), picture.get_height() * 8 / 5)
+	var part := Vector2i(wide, wide * 5 / 8)
+	picture = picture.get_region(Rect2i((picture.get_size() - part) / 2, part))
+	picture.resize(512, 320, Image.INTERPOLATE_LANCZOS)
+	picture.save_png(at + "/preview.png")
 
 
 ## On to the next visual of the line, or back. `lands`: see Visuals.show_visual.
@@ -1206,6 +1310,9 @@ func _walks(leash: float, delta: float) -> bool:
 func _sense(delta: float) -> void:
 	var seen: Array[Dictionary] = [{}, {}]
 	var sources: Array[String] = ["", ""]
+	_look_for_hands(delta)
+	# While the dashboard of SteamVR is open, what the hands do is meant for that.
+	var ours: bool = xr == null or xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED
 	for i in 2:
 		var t := XRServer.get_tracker(["/user/hand_tracker/left", "/user/hand_tracker/right"][i]) as XRHandTracker
 		if t and t.has_tracking_data:
@@ -1316,9 +1423,6 @@ func _input(e: InputEvent) -> void:
 func _point_with(states: Array[Dictionary]) -> void:
 	for i in 2:
 		var other: Dictionary = states[1 - i]
-	_look_for_hands(delta)
-	# While the dashboard of SteamVR is open, what the hands do is meant for that.
-	var ours: bool = xr == null or xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED
 		if states[i].active and ((states[i].pressed and not _was_pressed[i]
 				and not (_was_pressed[1 - i] and other.pressed)) or not other.active):
 			_lead = i
@@ -1520,6 +1624,8 @@ func _grips(delta: float) -> void:
 	for i in 2:
 		if _live(i):
 			pull[i] = _grip_pull(i)
+		elif _grip[i]:
+			_grip_wait = -1.0  # lost, not let go: that means nothing
 	var now := hands[_grip_hand].global_transform
 	var moved := 0.0
 	if _grip_wait >= 0.0:
@@ -1619,8 +1725,6 @@ func _sticks(delta: float) -> void:
 		var v := Vector2.ZERO if gestures.bare[i] else hands[i].get_vector2("primary")
 		x = v.x if absf(v.x) > absf(x) else x
 		y = v.y if absf(v.y) > absf(y) else y
-		elif _grip[i]:
-			_grip_wait = -1.0  # lost, not let go: that means nothing
 	if ui_open and absf(y) > 0.2 and absf(y) > absf(x):
 		menu.leaf.wheel(-y * absf(y) * 1400.0 * delta)
 	if absf(x) < 0.4:

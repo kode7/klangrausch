@@ -122,7 +122,7 @@ func _run() -> void:
 	audio.volume = 1.0
 	audio.muted = false
 	app.desk._can.clear()
-	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _hauls, _files, _window, _sizes, _twin, _thrift]:
+	for step: Callable in [_hiding, _typing, _playing, _loudness, _keys, _hand, _catalogue, _workshop, _hauls, _files, _window, _sizes, _twin, _thrift]:
 		if OS.get_environment("ONLY") == "" or step.get_method().trim_prefix("_") in OS.get_environment("ONLY").split(" "):
 			await _try(step, 3)
 	print("FENSTERTEST fertig, %d Fehler" % bad)
@@ -207,11 +207,29 @@ func _typing() -> void:
 	await roll(middle(table._lines[0]), MOUSE_BUTTON_WHEEL_DOWN, 3)
 	await wait(0.3)
 	expect("Mausrad rollt die Liste", table.roll.scroll_vertical > rolled)
+	await key(KEY_F, KEY_MASK_CTRL)
+	await until(func() -> bool: return root.gui_get_focus_owner() is LineEdit, 4.0)
 	await key(KEY_ESCAPE)
+	expect("Esc verlässt das Feld, danach sind Tasten wieder Tasten", root.gui_get_focus_owner() == null)
 	if menu.section >= 0:
 		await key(KEY_ESCAPE)
 	await wait(0.6)
 	expect("Esc schließt das Blatt", menu.section < 0)
+	menu.choose(1)
+	for page in 4:  # the playlist with its name is on one of them
+		menu.show_page(page)
+		await wait(0.4)
+		var pages := root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_method("_name_done"))
+		if pages.is_empty():
+			continue
+		pages[0]._name()
+		await wait(0.4)
+		await key(KEY_BACKSPACE)
+		expect("Der Name ist gelöscht", menu.playlists.now.name == "")
+		menu.fold_up()
+		await wait(1.0)
+		expect("Blatt zu, und die Playlist hat wieder einen: %s" % menu.playlists.now.name, menu.playlists.now.name != "")
+		break
 
 
 ## The track chosen before is one that does not exist: the song takes its place.
@@ -362,7 +380,7 @@ func _catalogue() -> void:
 	for c in app.desk.find_children("*", "Control", true, false):
 		if c.get_script() == load("res://scripts/gallery.gd"):
 			gallery = c
-	var n: int = gallery._all.find_custom(func(m: Dictionary) -> bool: return m.id == "tunnel")
+	var n: int = gallery._all.find_custom(func(m: Dictionary) -> bool: return m.id == "tunnel") + gallery._first
 	for page in n / gallery.PAGE - gallery._page:
 		await click(middle(gallery._pages[1]))
 		await wait(0.3)
@@ -372,6 +390,42 @@ func _catalogue() -> void:
 	expect("Klick im Katalog zeigt das Modul sofort, das Blatt bleibt", visuals.ids[visuals.shown()] == "tunnel" and app.menu.section == 1)
 	await until(func() -> bool: return visuals._next < 0 and visuals._old == null, 12.0)
 	await shot("katalog")
+	await key(KEY_ESCAPE)
+	await wait(0.6)
+
+
+## A module of somebody else's: dropped, asked about, let in, broken, mended, removed.
+func _workshop() -> void:
+	var menu: Node = app.menu
+	var shop: Node = app.visuals.modules.workshop
+	var music := OS.get_environment("MUSIC")
+	load("res://scripts/workshop.gd").wastebasket = func(path: String) -> Error: return DirAccess.rename_absolute(path, music + "/weg-%d" % Time.get_ticks_usec())
+	root.files_dropped.emit(PackedStringArray([music + "/kaputt.zip"]))
+	await wait(0.8)
+	expect("Kein Modul: %s" % shop.word, "kein Modul" in shop.word)
+	await shot("module_leer")
+	root.files_dropped.emit(PackedStringArray([music + "/wolke.zip"]))
+	await wait(0.8)
+	expect("Es fragt erst", shop.offered.size() == 1 and shop.entries.is_empty() and menu.section == 1)
+	await shot("module_frage")
+	shop.accept()
+	expect("Eingespielt und zu sehen", await until(func() -> bool: return app.visuals.ids[app.visuals.shown()] == "wolke" and app.visuals._old == null and app.visuals._next < 0, 25.0))
+	await shot("module_laeuft")
+	var code := music + "/module/wolke/main.gd"
+	var good := FileAccess.get_file_as_string(code)
+	FileAccess.open(code, FileAccess.WRITE).store_string(good.replace("func step(", "func step(:"))
+	expect("Kaputt steht es da: %s" % [shop.entries], await until(func() -> bool: return shop.entries[0].trouble != "", 10.0))
+	await wait(0.4)
+	await shot("module_kaputt")
+	FileAccess.open(code, FileAccess.WRITE).store_string(good)
+	await until(func() -> bool: return shop.entries[0].trouble == "", 10.0)
+	menu.show_page(1)
+	await wait(0.8)
+	await shot("module_katalog")
+	menu.module_pictured.emit("wolke")
+	expect("Ein Bild davon", await until(func() -> bool: return FileAccess.file_exists(music + "/module/wolke/preview.png"), 10.0))
+	menu.module_removed.emit("wolke")
+	expect("Und wieder weg", await until(func() -> bool: return shop.entries.is_empty() and "wolke" not in app.visuals.ids, 8.0))
 	await key(KEY_ESCAPE)
 	await wait(0.6)
 

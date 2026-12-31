@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes and checks a module of one's own; docs/module.md explains what goes into it.
-#   tools/modul.sh neu <id> "<Name>" [author]   a new one from tools/vorlage, in app/modules/<id>
+#   tools/modul.sh neu <id> "<Name>" [author]   a new one from app/vorlage, in app/modules/<id>
 #   tools/modul.sh test <id>                    errors, pictures and flashes, as the finished package; under a minute
 #   tools/modul.sh bild <id> [seconds]          takes the preview anew, that long after it appeared
 #   tools/modul.sh pc <id>                      onto the gaming PC, without building the app again
@@ -39,7 +39,7 @@ picture() { sips -z 320 512 "$(ls "$T/$1"/*.png | head -1)" --out "$M/preview.pn
 case $what in
 neu)
   [ -e "$M" ] && { echo "$M gibt es schon"; exit 1; }
-  cp -R tools/vorlage "$M"
+  mkdir "$M"; for f in app/vorlage/*.txt; do cp "$f" "$M/$(basename "$f" .txt)"; done
   python3 -I - "$M/module.json" "$id" "${3:-$id}" "${4:-$(git config user.name)}" <<'P'
 import datetime, json, sys
 p, id, name, author = sys.argv[1:]; m = json.load(open(p))
@@ -51,9 +51,6 @@ bild)
   import; LATE="${3:-4}" shot voll forward_plus WAIT="${3:-4}"; [ -e "$T/voll.hing" ] && { echo "Das Fenster hing, bitte nochmal"; exit 1; }; picture voll ;;
 test)
   bad=0; fail() { echo "FEHLER: $*"; bad=1; }
-  grep -nE "^class_name" "$M"/*.gd && fail "class_name geht nicht: Zwei Versionen eines Moduls hätten denselben Namen."
-  grep -nE "res://modules/" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null && fail "Dateien des Moduls relativ laden (preload(\"sim.gd\"), folder()): Im Paket liegen sie woanders."
-  grep -nE "exp\(-pow\(" "$M"/*.{gdshader,gdshaderinc,glsl} 2>/dev/null && fail "pow() mit negativer Zahl lässt auf AMD ganze Formen verschwinden: bump(x) nehmen."
   grep -hoE "https?://(www\.)?shadertoy\.com/view/[A-Za-z0-9]+" "$M"/*.{gd,gdshader,gdshaderinc,glsl} 2>/dev/null | sort -u | while read -r u; do grep -q "$u" "$M/module.json" || echo "$u"; done | grep . && fail "Diese Vorlagen stehen im Code, aber nicht unter \"sources\" in module.json."
   light=1; grep -q '"compute"' "$M/module.json" && light=0
   # With a simpler version for those without compute shaders it needs nothing; "leicht" then shows whether that is true.
@@ -62,7 +59,7 @@ test)
   # As a package, and newer than the one lying in the project: this is what others will get.
   mkdir "$T/from"; cp -R "$M" "$T/from/$id"; [ -f "$M/preview.png" ] || cp app/icon.png "$T/from/$id/preview.png"
   sed -i '' -E 's/("version": *)"[^"]*"/\1"9999.0.0"/' "$T/from/$id/module.json"
-  KR_FROM="$T/from" KR_TO="$T/shop" tools/modules.sh | grep -E "^MODUL .*falsch|SCRIPT ERROR"
+  KR_FROM="$T/from" KR_TO="$T/shop" tools/modules.sh | grep -E "^MODUL .*(falsch|kommt vor)|SCRIPT ERROR"
   [ -f "$T/shop/$id-9999.0.0.pck" ] || { fail "Es ließ sich nicht packen."; exit 1; }
   put "$T/shop" "$T/here"; export KR_MODULES="$T/here/"
   take() { case $1 in

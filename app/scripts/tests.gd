@@ -23,6 +23,8 @@ func _run_test(asked: PackedStringArray) -> bool:
 		_test_radio.call_deferred()
 	elif "--test-modules" in asked:
 		_test_modules.call_deferred()
+	elif "--test-workshop" in asked:
+		_test_workshop.call_deferred()
 	elif "--test-audius" in asked:
 		_test_audius.call_deferred()
 	elif "--test-pointer" in asked:
@@ -135,6 +137,129 @@ func _test_radio() -> void:
 	await pause.call(0.5)
 	_inform()
 	expect.call("Eingebautes Stück gewählt, Sender zu: %s" % menu.title, not Audio.net.is_open() and radio.current < 0 and Audio.player.playing)
+	get_tree().quit()
+
+
+## Modules of one's own, from the first line to the ZIP file for a friend; see tools/workshoptest.sh,
+## which starts it once for each STEP. One of them dies with a module on stage.
+func _test_workshop() -> void:
+	_auto = false
+	ui_open = false
+	menu.visible = false
+	Audio.source = Audio.Source.SYNTH
+	var shop := visuals.modules.workshop
+	var expect := func(what: String, good: bool) -> void:
+		print("WERKSTATT %s: %s" % ["ok" if good else "FEHLER", what])
+	var until := func(true_now: Callable, seconds := 25.0) -> bool:
+		var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+		while not true_now.call() and Time.get_ticks_msec() < end:
+			await get_tree().process_frame
+		return true_now.call()
+	var seen := func() -> String: return visuals._now.folder() if visuals._now and not visuals.blending() else ""
+	var write := func(id: String, file: String, from: String, to: String) -> void:
+		var path := Workshop.folder.path_join(id).path_join(file)
+		var text := FileAccess.get_file_as_string(path)
+		if from != "" and from not in text:
+			expect.call("%s enthält nicht: %s" % [file, from], false)
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(text.replace(from, to) if from != "" else to)
+	var copy := func(from: String, id: String) -> void:
+		DirAccess.make_dir_recursive_absolute(Workshop.folder.path_join(id))
+		for file in DirAccess.get_files_at(from):
+			DirAccess.copy_absolute(from.path_join(file), Workshop.folder.path_join(id).path_join(file))
+	var waste := Workshop.folder.path_join(".weg")
+	Workshop.wastebasket = func(path: String) -> Error:
+		DirAccess.make_dir_recursive_absolute(waste)
+		return DirAccess.rename_absolute(path, waste.path_join("%s-%d" % [path.get_file(), Time.get_ticks_usec()]))
+	for i in range(visuals.count() - 1, -1, -1):  # a few are enough, and the others take their time
+		if i != visuals.shown() and visuals.ids[i] not in ["trance", "kaleidoskop", "chladni-figuren", "mein-modul", "mein-modul-2"]:
+			visuals.drop(i)
+			tour.drop(i)
+	_take_list()
+	while not visuals.warmed_up() or visuals.index < 0 or visuals.blending():
+		await get_tree().process_frame
+	match OS.get_environment("STEP"):
+		"sterben":
+			expect.call("Nach dem Neustart gleich dabei: %s" % [visuals.names], "mein-modul" in visuals.ids and "mein-modul-2" in visuals.ids)
+			visuals.show_visual(visuals.ids.find("mein-modul"))
+			await until.call(func() -> bool: return "mein-modul/eigen-" in seen.call())
+			print("WERKSTATT ok: stirbt jetzt mit %s auf der Bühne" % seen.call())
+			OS.kill(OS.get_process_id())
+			return
+		"danach":
+			await until.call(func() -> bool: return not shop.entry("mein-modul").is_empty())
+			expect.call("Nach dem Absturz ruht es, die anderen nicht: %s" % shop.entry("mein-modul").trouble, shop.entry("mein-modul").trouble == Workshop.PAUSE
+				and "mein-modul" not in visuals.ids and "mein-modul-2" in visuals.ids)
+			write.call("mein-modul", "main.gd", "What it shows", "What it shows now")
+			expect.call("Geändert läuft es wieder", await until.call(func() -> bool: return "mein-modul/eigen-" in seen.call()))
+		"bauen":
+			var count := visuals.count()
+			var id := shop.begin_new()
+			expect.call("Neues Modul läuft: %s" % id, await until.call(func() -> bool: return "mein-modul/eigen-" in seen.call()))
+			expect.call("Es steht hinten auf der Linie", visuals.count() == count + 1 and _line[-1] == count and visuals.names[-1] == "Mein Modul")
+			var before: String = seen.call()
+			var t := Time.get_ticks_msec()
+			write.call(id, "look.gdshader", "vec3 sum = vec3(0.0);", "vec3 sum = vec3(0.0, 0.02, 0.05);")
+			var fresh: bool = await until.call(func() -> bool: return "mein-modul/eigen-" in seen.call() and seen.call() != before)
+			expect.call("Gespeichert und %.1f s später ganz zu sehen" % ((Time.get_ticks_msec() - t) / 1000.0), fresh)
+			before = seen.call()
+			for bad: Array in [["look.gdshader", "vec3 sum = vec3(0.0, 0.02, 0.05);", "vec3 sum = nix;", "look.gdshader, Zeile"],
+					["main.gd", "mats[0].set_shader_parameter(\"clock\", _time)", "gibts_nicht()", "main.gd, Zeile"], ["main.gd", "extends Visual", "extends Node3D", "main.gd"],
+					["module.json", "\"api\": 4,", "\"api\": 4", "module.json, Zeile"], ["module.json", "\"1.0.0\"", "\"eins\"", "version"],
+					["module.json", "\"4.8\"", "\"9.9\"", "Godot 9.9"]]:
+				write.call(id, bad[0], bad[1], bad[2])
+				var told: bool = await until.call(func() -> bool: return shop.entry(id).trouble != "")
+				expect.call("Kaputt: %s" % shop.entry(id).trouble, told and bad[3] in shop.entry(id).trouble and seen.call() == before)
+				write.call(id, bad[0], bad[2], bad[1])
+				expect.call("Wieder heil", await until.call(func() -> bool: return shop.entry(id).trouble == "") and seen.call() == before)
+			expect.call("Ohne Namen gibt es nichts weiterzugeben", shop.hand_out(id) == "" and "author" in shop.word)
+			write.call(id, "module.json", Workshop.NOBODY, "Die Probe")
+			Image.create_empty(512, 320, false, Image.FORMAT_RGB8).save_png(Workshop.folder.path_join(id) + "/preview.png")
+			await until.call(func() -> bool: return shop.entry(id).info.get("author") == "Die Probe")
+			var file := shop.hand_out(id)
+			expect.call("Zum Weitergeben: %s" % shop.word, FileAccess.file_exists(file) and seen.call() == before)
+			shop.remove(id)
+			expect.call("Entfernt, die Linie ist wie vorher", await until.call(func() -> bool: return visuals.count() == count) and _line.size() == count and visuals.ids[visuals.shown()] != id)
+			expect.call("Die ZIP-Datei wird erkannt, Musik nicht", shop.bring([file, "/tmp/lied.mp3"]) == PackedStringArray(["/tmp/lied.mp3"]) and shop.offered.size() == 1 and shop.offered[0].trouble == "")
+			await get_tree().create_timer(1.5).timeout
+			expect.call("Ohne Ja kommt nichts", not DirAccess.dir_exists_absolute(Workshop.folder.path_join(id)))
+			shop.accept()
+			expect.call("Eingespielt und zu sehen", await until.call(func() -> bool: return "mein-modul/eigen-" in seen.call()))
+			expect.call("Noch eins: %s" % shop.begin_new(), await until.call(func() -> bool: return "mein-modul-2/eigen-" in seen.call()))
+		"einspielen":
+			# From others: packed in other ways, broken, or up to no good.
+			var zips := OS.get_environment("KR_ZIPS")
+			for z: Array in [["leer.zip", 0, ""], ["kaputt.zip", 0, ""], ["zwei.zip", 2, ""], ["boese.zip", 1, ""], ["alt.zip", 1, "Schnittstelle"], ["weg.zip", 1, "id"]]:
+				shop.offered = []
+				shop.bring([zips.path_join(z[0])])
+				var said: String = shop.offered[0].trouble if not shop.offered.is_empty() else shop.word
+				expect.call("%s: %d Module, %s" % [z[0], shop.offered.size(), said if said != "" else "in Ordnung"], shop.offered.size() == z[1] and ("kein Modul" in said if z[1] == 0 else said == "" if z[2] == "" else z[2] in said))
+				if z[0] == "boese.zip":
+					expect.call("Sein Code greift nach: %s" % [", ".join(shop.reaches())], shop.reaches() == PackedStringArray(["Dateien", "Netz", "andere Programme"]))
+					shop.accept()
+					expect.call("Alles bleibt in seinem Ordner", not FileAccess.file_exists(Workshop.folder.path_join("../raus.gd")) and not FileAccess.file_exists(Workshop.folder.path_join("raus.gd"))
+						and DirAccess.get_directories_at(Workshop.folder.path_join("gliter")).is_empty())
+			shop.accept()  # with nothing but refused ones it does nothing
+			expect.call("Verweigertes liegt nicht im Ordner", Workshop._folders().all(func(name: String) -> bool: return name == "gliter"))
+			await until.call(func() -> bool: return "gliter/eigen-" in seen.call())
+		"ersetzen":
+			# In place of one the app brings along, and with compute shaders the app has to translate by itself.
+			var sources := OS.get_environment("KR_SOURCES")
+			var mirrors := visuals.ids.find("kaleidoskop")
+			copy.call(sources.path_join("kaleidoskop"), "kaleidoskop")
+			expect.call("Eigene Fassung geht vor", await until.call(func() -> bool: return "kaleidoskop/eigen-" in seen.call()) and visuals.ids.find("kaleidoskop") == mirrors)
+			shop.remove("kaleidoskop")
+			expect.call("Entfernt, die mitgelieferte ist zurück", await until.call(func() -> bool: return seen.call() == "res://modules/kaleidoskop") and visuals.ids.find("kaleidoskop") == mirrors)
+			if GpuSim.supported():
+				copy.call(sources.path_join("chladni-figuren"), "chladni-figuren")
+				var ran: bool = await until.call(func() -> bool: return "chladni-figuren/eigen-" in seen.call())
+				await get_tree().create_timer(1.0).timeout
+				expect.call("Compute-Shader selbst übersetzt: %s" % [shop.entry("chladni-figuren").trouble], ran and visuals.sim and visuals.sim._ready_gpu)
+				write.call("chladni-figuren", "chladni_sand.glsl", "void main() {", "void main() { nix = 1;")
+				await until.call(func() -> bool: return shop.entry("chladni-figuren").trouble != "")
+				expect.call("Kaputt: %s" % shop.entry("chladni-figuren").trouble, "chladni_sand.glsl, Zeile" in shop.entry("chladni-figuren").trouble)
+				shop.remove("chladni-figuren")
+				await until.call(func() -> bool: return seen.call() == "res://modules/chladni-figuren")
 	get_tree().quit()
 
 

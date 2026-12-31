@@ -1,7 +1,8 @@
 class_name Modules
 extends Node
 ## Visuals that come as packages. The ones shipped with the app lie in res://modules/<id>/,
-## fetched ones in user://modules/<id>/<version>/, and the newest that fits is shown.
+## fetched ones in user://modules/<id>/<version>/, and the newest that fits is shown. Those of the
+## listener's own go before them all, see workshop.gd.
 ## A module is code and may do whatever the app may. So a catalog counts only with the signature
 ## of the key below, and it holds the checksum of every package and picture. The one exception is
 ## a server on this very computer, for building modules.
@@ -34,7 +35,8 @@ var catalog: Array[Dictionary] = []  # newest first, only what this app can show
 var shop := OS.get_environment("KR_SHOP") if OS.has_environment("KR_SHOP") else SITE
 var fetched := OS.get_environment("KR_MODULES") if OS.has_environment("KR_MODULES") else "user://modules/"
 var keys: Array[String] = [KEY]  # any of them will do; another one only in tests
-var _here := {}  # id -> Array of manifests with "at" (folder), newest first
+var workshop := Workshop.new()
+var _here := {}  # id -> Array of manifests with "at" (folder), newest first. Packages have "pack" and "inside", too
 var _open := {}  # packages already loaded; Godot cannot unload them
 var _http := HTTPRequest.new()
 var _asking := false
@@ -43,6 +45,7 @@ var _pictures := {}  # "id-version" -> Texture2D, or null while it is on its way
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(fetched)
+	workshop.begin()
 	look_around()
 
 
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_http.timeout = 20.0
 	_http.body_size_limit = LARGEST
 	add_child(_http)
+	add_child(workshop)
 
 
 # --- What is here
@@ -64,6 +68,8 @@ func look_around() -> void:
 			_note(fetched + id + "/" + version)
 	for id: String in _here:
 		(_here[id] as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return newer(a.version, b.version))
+	for id: String in workshop.ready_made:
+		_here[id] = workshop.ready_made[id] + _here.get(id, [])
 
 
 func _note(folder: String) -> void:
@@ -71,7 +77,12 @@ func _note(folder: String) -> void:
 	var info := read(FileAccess.get_file_as_string(folder + "/module.json"))
 	if info.is_empty() or not fits(info):
 		return
+	for key: String in ["pack", "inside", "own", "stamp"]:  # not for a manifest to say
+		info.erase(key)
 	info.at = folder
+	if folder.begins_with(fetched):
+		info.pack = folder + "/module.pck"
+		info.inside = OWN + "%s/%s" % [info.id, info.version]
 	if not _here.has(info.id):
 		_here[info.id] = []
 	_here[info.id].append(info)
@@ -86,20 +97,43 @@ func info(id: String) -> Dictionary:
 	return _here[id][0] if _here.has(id) else {}
 
 
+## What would be shown if the listener's own, or the fetched ones, were gone: {} if nothing.
+func stands_in(id: String) -> Dictionary:
+	var own: bool = info(id).has("own")
+	for m: Dictionary in _here.get(id, []):
+		if not m.has("own") and (own or not m.has("pack")):
+			return m
+	return {}
+
+
 ## A manifest, or {} if something is wrong with it.
 static func read(text: String) -> Dictionary:
 	var found: Variant = JSON.parse_string(text) if text != "" else null
 	return found if found is Dictionary and sound(found) else {}
 
 
-## Id and version become folder names, so nothing else may be in them.
 static func sound(m: Dictionary) -> bool:
+	return wrong(m) == ""
+
+
+## What a manifest lacks, "" if nothing. Id and version become folder names, so nothing else may be in them.
+static func wrong(m: Dictionary) -> String:
 	for key: String in ["id", "name", "description", "author", "version", "published", "engine"]:
 		if not m.get(key) is String:
-			return false
-	return _is("^[a-z][a-z0-9-]{1,39}$", m.id) and _is("^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$", m.version) \
-		and _is("^\\d{4}-\\d\\d-\\d\\d$", m.published) and m.get("api") is float and m.get("needs") is Array \
-		and (m.get("expires") == null or (m.expires is String and _is("^\\d{4}-\\d\\d-\\d\\d$", m.expires))) and Licence.sound(m)
+			return "%s fehlt oder steht nicht in Anführungszeichen" % key
+	if not _is("^[a-z][a-z0-9-]{1,39}$", m.id):
+		return "id: nur Kleinbuchstaben, Ziffern und Bindestrich, vorn ein Buchstabe, 2 bis 40 Zeichen"
+	if not _is("^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$", m.version):
+		return "version: drei Zahlen wie 1.0.0"
+	if not _is("^\\d{4}-\\d\\d-\\d\\d$", m.published):
+		return "published: ein Datum wie 2026-12-25"
+	if not (m.get("expires") == null or (m.expires is String and _is("^\\d{4}-\\d\\d-\\d\\d$", m.expires))):
+		return "expires: ein Datum wie 2026-12-25 oder null"
+	if not m.get("api") is float:
+		return "api: eine Zahl, zurzeit %d" % API
+	if not m.get("needs") is Array:
+		return "needs: eine Liste, meist []"
+	return "" if Licence.sound(m) else "license oder sources: siehe „Lizenz und Vorlagen“ in der Anleitung"
 
 
 static func _is(pattern: String, text: String) -> bool:
@@ -107,8 +141,17 @@ static func _is(pattern: String, text: String) -> bool:
 
 
 static func fits(m: Dictionary) -> bool:
+	return misfit(m) == ""
+
+
+## Why this app cannot show it, "" if it can.
+static func misfit(m: Dictionary) -> String:
 	var v := Engine.get_version_info()
-	return int(m.api) >= OLDEST and int(m.api) <= API and m.engine == "%d.%d" % [v.major, v.minor] and ("compute" not in m.needs or GpuSim.supported())
+	if int(m.api) < OLDEST or int(m.api) > API:
+		return "Es braucht eine neuere Fassung von Klangrausch (Schnittstelle %d, hier %d)" % [int(m.api), API]
+	if m.engine != "%d.%d" % [v.major, v.minor]:
+		return "Es ist für Godot %s gebaut, hier läuft %d.%d" % [m.engine, v.major, v.minor]
+	return "Es braucht Compute-Shader, die kann diese Grafik nicht" if "compute" in m.needs and not GpuSim.supported() else ""
 
 
 ## The last day still counts.
@@ -132,11 +175,9 @@ func make(id: String) -> Visual:
 	for m: Dictionary in _here.get(id, []):
 		if m.get("broken", false):
 			continue
-		var folder: String = m.at
-		if folder.begins_with(fetched):
-			if not _load(m):
-				continue
-			folder = OWN + "%s/%s" % [m.id, m.version]
+		var folder: String = m.get("inside", m.at)
+		if m.has("pack") and not _load(m):
+			continue
 		var script := load(folder + "/main.gd") as GDScript
 		var visual: Object = script.new() if script and script.can_instantiate() else null
 		if visual is Visual:
@@ -149,10 +190,10 @@ func make(id: String) -> Visual:
 
 
 func _load(m: Dictionary) -> bool:
-	var file: String = m.at + "/module.pck"
+	var file: String = m.pack
 	if _open.has(file):
 		return true
-	if FileAccess.get_sha256(file) != m.get("sha256"):
+	if not m.has("own") and FileAccess.get_sha256(file) != m.get("sha256"):
 		push_warning("Modul %s %s ist beschädigt" % [m.id, m.version])
 		return false
 	# false: a package can add files, but never replace one of the app.
@@ -232,16 +273,30 @@ func install(m: Dictionary) -> bool:
 	return true
 
 
+## Takes a fetched one off the disk, all its versions. What is shown of it goes on until it is left.
+func forget(id: String) -> void:
+	for version in DirAccess.get_directories_at(fetched + id):
+		for file in DirAccess.get_files_at(fetched + "%s/%s" % [id, version]):
+			DirAccess.remove_absolute(fetched + "%s/%s/%s" % [id, version, file])
+		DirAccess.remove_absolute(fetched + "%s/%s" % [id, version])
+	DirAccess.remove_absolute(fetched + id)
+	look_around()
+
+
 # --- Pictures
 
 func picture_of(m: Dictionary) -> Texture2D:
-	return _pictures.get(m.id + "-" + m.version)
+	return _pictures.get(_name(m))
+
+
+static func _name(m: Dictionary) -> String:
+	return "%s-%s" % [m.id, m.get("stamp", m.version)]
 
 
 ## One after the other, so that the headset never waits for them.
 func load_pictures(list: Array[Dictionary]) -> void:
 	for m in list.duplicate():
-		var name := "%s-%s" % [m.id, m.version]
+		var name := _name(m)
 		if _pictures.has(name):
 			continue
 		_pictures[name] = null
