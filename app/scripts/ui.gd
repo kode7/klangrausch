@@ -178,6 +178,9 @@ static func typed_field(text: String, hint: String, changed: Callable, done: Cal
 	e.focus_entered.connect(back.queue_redraw)
 	e.focus_exited.connect(back.queue_redraw)
 	e.text_changed.connect(changed)
+	e.editing_toggled.connect(func(on: bool) -> void:
+		if not on and e.has_focus():  # Esc: without this the next letters would be shortcuts
+			e.release_focus())
 	e.text_submitted.connect(func(_said: String) -> void:
 		e.release_focus()
 		done.call())

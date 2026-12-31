@@ -64,7 +64,8 @@ static func _sound(p: Dictionary) -> Dictionary:
 	var music := str(p.get("music", FREE))
 	if music not in [FREE, TRACKS] and genre(music) < 0:
 		music = FREE
-	return {"name": str(p.get("name", "Playlist")).left(LONGEST), "line": words.call("line"), "off": words.call("off"),
+	var name := str(p.get("name", "")).strip_edges().left(LONGEST)
+	return {"name": name if name != "" else "Playlist", "line": words.call("line"), "off": words.call("off"),
 		"grows": p.get("grows") == true, "shuffle": p.get("shuffle") == true, "by_track": p.get("by_track") == true,
 		"music": music, "tracks": words.call("tracks")}
 

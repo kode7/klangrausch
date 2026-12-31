@@ -61,6 +61,8 @@ func _list() -> Dictionary:
 
 func _process(delta: float) -> void:
 	_sure = maxf(_sure - delta, 0.0)
+	if _naming.open and menu.section < 0:  # the sheet was shut without "Fertig"
+		_name_done()
 	if _gone:
 		_gone.visible = not _naming.open  # the keyboard has a key of that name
 	if _genres:
@@ -98,6 +100,10 @@ func _word(wide: float, text: Callable, icon: String, action: Callable) -> UI.Ta
 		look.write(k, Vector2(left, 35), text.call(), 22, look.lit if text.call().ends_with("?") else tone), action)
 	k.alive = true
 	return k
+
+
+func _exit_tree() -> void:
+	_name_done()
 
 
 func _name() -> void:
