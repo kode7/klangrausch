@@ -52,5 +52,14 @@ WENN ETWAS NICHT GEHT
                             (leichtere Fassung mit weniger Visuals)
 - Das Protokoll liegt hier: %APPDATA%\Godot\app_userdata\Klangrausch\logs\godot.log
 
-Alle 21 Visuals sind schon dabei. Neue kommen über den Katalog im Menü.
+MODULE
+Alle 21 Visuals sind schon dabei. Neue kommen über "Visuals" und "Katalog".
+Hat dir jemand ein Modul als ZIP-Datei geschickt: ins Fenster ziehen und
+bestätigen. Es ist ein Programm, nimm es nur von Leuten, denen du vertraust.
+Selbst bauen: im Katalog "Eigene Module", dann "Neues Modul".
+
+NEUE FASSUNG
+Einfach über die alte installieren oder entpacken. Einstellungen, Playlists
+und eigene Module bleiben.
+
 Quelltext und Lizenz: https://github.com/kode7/klangrausch

@@ -13,5 +13,5 @@ catalog().then((all) => {
 	own.className = "own";
 	own.href = "https://github.com/kode7/klangrausch/blob/main/docs/module.md";
 	add(own, "b", "Dein eigenes?");
-	add(own, "small", "Die Anleitung bringt eine Vorlage mit.");
+	add(own, "small", "„Neues Modul“ in der App legt eins an, das schon läuft. Die Anleitung erklärt den Rest.");
 }).catch(() => { $("shelf").hidden = true; });

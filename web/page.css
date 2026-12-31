@@ -56,6 +56,7 @@ li small { margin: 0 6px; font-size: 14px; color: var(--dim); }
 .expired img { filter: grayscale(1) brightness(.5); }
 .switch { --cut: 10px; }
 .pane > p { margin: 0; padding: 0 28px 22px; }
+.pane > h2 { margin: 0; padding: 22px 28px 14px; font-size: 26px; }
 a { color: var(--lit2); }
 @media (max-width: 860px) {
 	#stage { grid-template-columns: minmax(0, 1fr); }

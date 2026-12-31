@@ -32,6 +32,17 @@ Controller gehen auch. Im Fenster zeigt die Taste H alle Tasten.
 WENN ETWAS NICHT GEHT
 - Kein Bild oder Absturz:  ./fenster.sh --rendering-method gl_compatibility
                            (leichtere Fassung mit weniger Visuals)
-- In der Brille steht das Protokoll danach in klangrausch.log.
+- In der Brille steht das Protokoll danach in klangrausch.log. Darf in den
+  Ordner nicht geschrieben werden, liegt es in ~/.local/state/klangrausch.
+
+MODULE
+Alle 21 Visuals sind schon dabei. Neue kommen über "Visuals" und "Katalog".
+Hat dir jemand ein Modul als ZIP-Datei geschickt: ins Fenster ziehen und
+bestätigen. Es ist ein Programm, nimm es nur von Leuten, denen du vertraust.
+Selbst bauen: im Katalog "Eigene Module", dann "Neues Modul".
+
+NEUE FASSUNG
+Einfach über die alte entpacken. Einstellungen, Playlists und eigene Module
+bleiben.
 
 Quelltext und Lizenz: https://github.com/kode7/klangrausch

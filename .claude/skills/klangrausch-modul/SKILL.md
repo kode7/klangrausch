@@ -5,7 +5,9 @@ description: Baut ein neues Visual-Modul für Klangrausch (Musik-Visuals in VR, 
 
 # Modul für Klangrausch bauen
 
-Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung besteht und gut aussieht. Alle Befehle laufen im Hauptordner des Repos.
+Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung besteht und gut aussieht. Alle Befehle laufen im Hauptordner des Repos, die Skripte nur auf dem Mac.
+
+Ohne Repo oder auf einem anderen System entsteht das Modul in der App: *Visuals → Katalog → Eigene Module → Neues Modul*. Dann bearbeitest du den Ordner in `eigene-module` (Pfade in `docs/module.md`), und die App zeigt jedes Speichern sofort. Der Blitztest fehlt dort, sag das dazu.
 
 ## Ablauf
 
@@ -22,7 +24,7 @@ Aus einer Beschreibung wird ein Ordner in `app/modules/<id>`, der die Prüfung b
 5. **Bau es** in kleinen Schritten und prüfe nach jedem größeren: `tools/modul.sh test <id>`. Das dauert höchstens eine Minute und öffnet kurz Fenster.
 6. **Sieh dir die Bilder an** (`shots/<id>/voll.png`, `hand.png`, `koerper.png`, `leicht.png`). `ALLES OK` heißt nur, dass es läuft, nicht dass es gut aussieht. Verbessere, was nicht zur Idee passt. Was erst nach Minuten passiert, siehst du mit `tools/modul.sh bild <id> 60` oder indem du die Startzeit im Code kurz veränderst.
 7. **Erneuere das Vorschaubild:** `tools/modul.sh bild <id> <Sekunden>` zu einem Zeitpunkt, der das Modul gut zeigt. Sieh es dir an.
-8. **Zeig das Ergebnis:** Bild, was man sieht, was die Hände tun, was du selbst entschieden hast und was nicht geprüft ist. Wie es sich in der Brille anfühlt und wie schnell es dort läuft, weißt du nicht.
+8. **Zeig das Ergebnis:** Bild, was man sieht, was die Hände tun, was du selbst entschieden hast und was nicht geprüft ist. Wie es sich in der Brille anfühlt und wie schnell es dort läuft, weißt du nicht. Sag auch, wie es zu anderen kommt: Ordner nach `eigene-module` kopieren, dann in der App „Weitergeben“, oder ein Pull Request für den Katalog.
 
 ## Woran gute Module zu erkennen sind
 
