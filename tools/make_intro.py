@@ -1,18 +1,18 @@
 """Makes the relief of the opening's name, and cuts its music when given the song:
-tools/make_intro.py app/intro [2_starting_over.wav]
-The song: "Starting Over" by Tricks & Traps, CC0, 122 BPM, from
-https://opengameart.org/content/free-rhythm-game-music-pack-1"""
+tools/make_intro.py app/intro [junglone.mp3]
+The song: "junglone" by cinameng, CC0, 118 BPM, from https://opengameart.org/content/junglone"""
 import subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, maximum_filter1d
 from scipy.signal import butter, sosfilt, sosfiltfilt
 
-OUT, SR, BEAT, BEATS = sys.argv[1], 48000, 60 / 122, 24  # app/scripts/intro.gd counts the same beats
+OUT, SR, BEAT, BEATS = sys.argv[1], 48000, 60 / 118, 24  # app/scripts/intro.gd counts the same beats
 HIT, NAMED = 4, 16  # beats: the drop hits, the name stands
-CLIMAX = 79.158  # seconds into the song, falls on NAMED
-BASS = -5.0  # dB, at most, compared with all the rest. Headphones make more of it than speakers
+CLIMAX = 77.333  # seconds into the song, falls on NAMED: eight beats before the snares, which stay out
+BASS = 0.0  # dB, at most, compared with all the rest (the song has +9). Headphones make more of it than speakers
 LOUD = -16.0  # LUFS
+PEAK = .8
 NAME, FONT = "KLANGRAUSCH", "app/fonts/ChakraPetch-SemiBold.ttf"
 RAW = ["-f", "f32le", "-ar", str(SR), "-ac", "2"]
 
@@ -45,7 +45,10 @@ def music(song):
     x = far * (1 - near) + x * near
     x *= (np.clip(beat / 1.5, 0, 1) ** 1.5 * np.clip((BEATS - beat) / 4, 0, 1) ** 1.3)[:, None]  # the first track takes over
     x *= 10 ** ((LOUD - loudness(x)) / 20)
-    assert np.abs(x).max() < .9, "too loud, it would clip"
+    # A few hits stand far above the rest: they are turned down for a moment, 5 ms ahead.
+    over = maximum_filter1d(np.abs(x).max(1), int(.01 * SR)) / PEAK
+    x /= np.maximum(gaussian_filter1d(np.maximum(over, 1), .0025 * SR), over.clip(1))[:, None]
+    print("turned down at most %.1f dB, %.1f %% of the time" % (20 * np.log10(max(over.max(), 1)), 100 * (over > 1).mean()))
     ffmpeg([*RAW, "-i", "-", "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "192k", OUT + "/intro.mp3"], x.astype("<f4").tobytes())
 
 

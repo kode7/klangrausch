@@ -45,7 +45,7 @@ Beim Entwickeln fehlt es: aus dem Editor heraus, in Debug-Fassungen, in allen Te
 
 - `app/scripts/intro.gd`: Ablauf in Schlägen, `app/shaders/intro.gdshader`: 81 Linien, aus denen der Name tritt
 - `tools/make_intro.py app/intro [song.wav]`: erzeugt das Schriftrelief und schneidet die Musik zu, `tools/introtest.sh`: Bilder und Blitztest
-- Musik: „Starting Over“ von Tricks & Traps, [CC0](https://opengameart.org/content/free-rhythm-game-music-pack-1), gekürzt und mit weniger Bass
+- Musik: „junglone“ von cinameng, [CC0](https://opengameart.org/content/junglone), gekürzt und mit weniger Bass
 
 ## Steuerung
 

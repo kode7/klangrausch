@@ -6,7 +6,7 @@ extends Node3D
 signal handover  # the first visual may come up behind the last lines
 signal over
 
-const BEAT := 60.0 / 122.0
+const BEAT := 60.0 / 118.0
 const LEAVE := 20.0
 const LAST := 24.0
 
