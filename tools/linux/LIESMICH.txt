@@ -1,0 +1,37 @@
+KLANGRAUSCH - Musik-Visuals in VR und im Fenster (Linux, x86_64)
+
+WARNUNG
+Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld.
+Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.
+Wird dir unwohl: Brille abnehmen.
+
+DU BRAUCHST
+- eine Grafikkarte mit Vulkan
+- ffmpeg für Radio, Audius und die meisten eigenen Dateien
+  (Ubuntu, Debian: sudo apt install ffmpeg; auf SteamOS schon da)
+- für VR: Steam, SteamVR und eine Brille, zum Beispiel eine Quest 3 mit
+  der kostenlosen App "Steam Link"
+
+STARTEN
+Entpacke den Ordner dorthin, wo er bleiben soll, und führe einmal
+./einrichten.sh aus. Danach steht Klangrausch zweimal im Startmenü:
+für das Fenster und für die Brille. Läuft SteamVR dabei, steht es
+auch in der SteamVR-Bibliothek.
+Ohne Einrichten: ./fenster.sh oder ./klangrausch.sh (Brille).
+Für die Brille muss SteamVR schon laufen und die Brille verbunden sein.
+Wieder weg: ./einrichten.sh --weg und den Ordner löschen.
+
+STEUERN MIT BLOSSEN HÄNDEN
+- Menü auf und zu:    Daumen und Mittelfinger eine halbe Sekunde halten
+- Im Menü auswählen:  zeigen, dann Daumen und Zeigefinger zusammen
+- Dinge greifen:      Faust machen, heranziehen, wegschieben, loslassen
+- Energie geben:      Daumen und Zeigefinger zusammenhalten
+- Nächstes Visual:    zweimal schnell klatschen, dann kurz still
+Controller gehen auch. Im Fenster zeigt die Taste H alle Tasten.
+
+WENN ETWAS NICHT GEHT
+- Kein Bild oder Absturz:  ./fenster.sh --rendering-method gl_compatibility
+                           (leichtere Fassung mit weniger Visuals)
+- In der Brille steht das Protokoll danach in klangrausch.log.
+
+Quelltext und Lizenz: https://github.com/kode7/klangrausch

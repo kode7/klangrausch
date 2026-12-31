@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/klangrausch.apk. With --install it also goes onto the connected Quest.
+# Builds build/klangrausch.apk for the Quest. With --install it also goes onto the connected one.
 set -euo pipefail
 cd "$(dirname "$0")"
 R="$PWD"; T="$R/.tools"
@@ -17,8 +17,12 @@ grep -q "$ANDROID_HOME" "$S" 2>/dev/null || cat > "$S" <<X
 export/android/java_sdk_path = "$JAVA_HOME"
 export/android/android_sdk_path = "$ANDROID_HOME"
 X
+# Signed with the key that Godot has made on this Mac. It is no secret and vouches for nobody, but
+# Android wants the same one for every update: a build from another computer needs uninstalling first.
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$T/godot/editor_data/keystores/debug.keystore"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
 TPL=(); [ -d app/android/build ] || TPL=(--install-android-build-template)
-"$GODOT" --headless --path app ${TPL[@]+"${TPL[@]}"} --export-debug Quest "$R/build/klangrausch.apk"
+"$GODOT" --headless --path app ${TPL[@]+"${TPL[@]}"} --export-release Quest "$R/build/klangrausch.apk"
 ls -la build/klangrausch.apk
 if [ "${1:-}" = --install ]; then
   "$ANDROID_HOME/platform-tools/adb" install -r build/klangrausch.apk

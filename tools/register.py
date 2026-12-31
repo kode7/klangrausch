@@ -5,7 +5,7 @@ tells a running SteamVR about it, and ticks "Include in VR library" in Steam's o
 import ctypes, glob, json, os, shutil, struct, sys
 
 HOME = os.path.expanduser("~")
-DIR = HOME + "/Games/Klangrausch"
+DIR = os.path.dirname(os.path.abspath(__file__))
 KEY = "klangrausch.visualizer"
 
 manifest = DIR + "/klangrausch.vrmanifest"
@@ -41,7 +41,11 @@ def tick(path):
 for f in glob.glob(HOME + "/.local/share/Steam/userdata/*/config/shortcuts.vdf"):
     print("Steam:", tick(f))
 
-vr = ctypes.CDLL(HOME + "/.local/share/Steam/steamapps/common/SteamVR/bin/linux64/libopenvr_api.so")
+library = HOME + "/.local/share/Steam/steamapps/common/SteamVR/bin/linux64/libopenvr_api.so"
+if not os.path.exists(library):
+    print("SteamVR: nicht gefunden, Anmeldung übersprungen")
+    sys.exit(0)
+vr = ctypes.CDLL(library)
 err = ctypes.c_int(0)
 vr.VR_InitInternal2.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_char_p]
 vr.VR_InitInternal2(ctypes.byref(err), 4, None)  # 4: a utility, which never starts SteamVR

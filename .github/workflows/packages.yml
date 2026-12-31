@@ -1,0 +1,58 @@
+# Tries the packages for Linux and the Mac from a draft release on machines that have never seen
+# Klangrausch: unpack, set up, a radio station with sound, and on Linux a picture. No headset.
+# gh workflow run packages.yml -f tag=v0.3.0
+name: Packages
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release with the packages, may be a draft
+        required: true
+permissions:
+  contents: write  # drafts are hidden from those who may only read
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+  REPO: ${{ github.repository }}
+  ONLY: "0,1"
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch and set up
+        run: |
+          gh release download "$TAG" --repo "$REPO" --pattern "*-linux.tar.gz"
+          tar xzf ./*-linux.tar.gz; ls -l Klangrausch
+          sudo apt-get update -qq; sudo apt-get install -yqq ffmpeg xvfb mesa-vulkan-drivers desktop-file-utils > /dev/null
+          Klangrausch/einrichten.sh
+          desktop-file-validate ~/.local/share/applications/klangrausch*.desktop
+      - name: Radio
+        run: |
+          timeout 150 Klangrausch/klangrausch.x86_64 --headless --xr-mode off --audio-driver Dummy -- --test-radio 2>&1 | tee radio.log
+          [ "$(grep -c "RADIOTEST ok" radio.log)" -ge 2 ]; ! grep "SCRIPT ERROR" radio.log
+      - name: A picture, drawn without a graphics card
+        run: |
+          timeout -s TERM 90 xvfb-run -s "-screen 0 1280x720x24" Klangrausch/fenster.sh --audio-driver Dummy > window.log 2>&1 || true
+          cat window.log
+          grep -q "Vulkan" window.log; ! grep -E "SCRIPT ERROR|SHADER ERROR|crash" window.log
+      - name: And away again
+        run: |
+          Klangrausch/einrichten.sh --weg
+          ! ls ~/.local/share/applications/klangrausch*.desktop
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Fetch and check the signature
+        run: |
+          gh release download "$TAG" --repo "$REPO" --pattern "*-mac.zip"
+          ditto -x -k ./*-mac.zip .; ls -l Klangrausch
+          codesign --verify --deep --strict --verbose=2 Klangrausch/Klangrausch.app
+          [ -x /opt/homebrew/bin/ffmpeg ] || brew install -q ffmpeg
+      - name: Radio
+        run: |
+          Klangrausch/Klangrausch.app/Contents/MacOS/Klangrausch --headless --xr-mode off --audio-driver Dummy -- --test-radio > radio.log 2>&1 &
+          for _ in $(seq 75); do sleep 2; kill -0 $! 2> /dev/null || break; done; kill $! 2> /dev/null || true
+          cat radio.log
+          [ "$(grep -c "RADIOTEST ok" radio.log)" -ge 2 ]; ! grep "SCRIPT ERROR" radio.log

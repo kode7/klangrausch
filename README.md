@@ -3,14 +3,18 @@
 Musik-Visuals für PC-VR in der Tradition von MilkDrop: SteamVR unter Windows, Linux und SteamOS, gebaut mit Godot 4.8 und OpenXR.
 Ohne Brille läuft es als Player im Fenster, mit der Maus als Hand.
 Webseite mit Download: <https://kode7.github.io/klangrausch/>
-Eine schlankere Fassung läuft auch ohne PC direkt auf der Quest 3. Das Projekt hieß bis Dezember 2026 QuestDrop.
+Eine schlankere Fassung läuft auch ohne PC direkt auf der Quest 3, sie ist ein Versuch. Das Projekt hieß bis Dezember 2026 QuestDrop.
 
 **Warnung:** Die App zeigt bewegte Muster und pulsierendes Licht im ganzen Blickfeld. Bei Photosensitivität oder
 Epilepsie nicht benutzen. `tools/flash.sh` prüft die Visuals grob gegen die WCAG-Grenze von drei Blitzen pro Sekunde, ersetzt aber keine zertifizierte Prüfung.
 
-## Installieren unter Windows
+## Installieren
 
-1. [Klangrausch-Setup.exe herunterladen](https://github.com/kode7/klangrausch/releases) und öffnen. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
+Alles liegt unter [Releases](https://github.com/kode7/klangrausch/releases). Keine der Fassungen ist bei Microsoft, Apple oder Meta angemeldet, deshalb warnen die Systeme beim ersten Start.
+
+### Windows
+
+1. `Klangrausch-Setup.exe` öffnen. Windows warnt: „Weitere Informationen“, dann „Trotzdem ausführen“.
 2. Brille mit SteamVR verbinden, zum Beispiel eine Quest 3 über Steam Link.
 3. In der Brille die SteamVR-Bibliothek öffnen und Klangrausch starten.
 
@@ -18,9 +22,36 @@ Das Symbol auf dem Desktop öffnet Klangrausch [im Fenster](#im-fenster), dafür
 
 Der Installer braucht keine Administratorrechte und bringt alles mit, auch `ffmpeg` für Radio und Audius. Die ZIP-Datei daneben ist dasselbe ohne Installation.
 
-**Neue Fassung bauen:** `tools/release.sh` baut die ZIP-Datei auf dem Mac, sie kommt in einen Release-Entwurf. `gh workflow run windows.yml -f tag=<tag>` ergänzt dort `ffmpeg`, baut den Installer und probiert beides auf einem Windows-Rechner von GitHub aus (Installation, SteamVR-Bibliothek, Radio, ohne Brille).
+### Linux
 
-## SteamVR (SteamOS)
+1. `klangrausch-…-linux.tar.gz` dorthin entpacken, wo der Ordner bleiben soll, und darin einmal `./einrichten.sh` ausführen.
+2. Im Startmenü stehen danach „Klangrausch“ fürs Fenster und „Klangrausch in der Brille“. Läuft SteamVR beim Einrichten, steht es auch in der SteamVR-Bibliothek.
+
+Radio und Audius brauchen `ffmpeg` aus der Paketverwaltung, auf SteamOS ist es schon da. `./einrichten.sh --weg` nimmt die Einträge wieder heraus.
+
+### macOS
+
+1. `klangrausch-…-mac.zip` entpacken, die App in den Ordner „Programme“ ziehen und öffnen. macOS hält sie auf: Meldung schließen.
+2. *Systemeinstellungen → Datenschutz & Sicherheit*, unten bei Klangrausch „Dennoch öffnen“.
+
+Radio und Audius brauchen `ffmpeg` (`brew install ffmpeg`). SteamVR gibt es am Mac nicht, nur [das Fenster](#im-fenster) und [3D-Brillen](#3d-brille).
+
+### Quest 3 ohne PC
+
+1. In der Handy-App Meta Horizon den Entwicklermodus der Brille einschalten.
+2. `klangrausch-…-quest.apk` mit [SideQuest](https://sidequestvr.com) oder `adb install` auf die Brille spielen. Klangrausch liegt dann unter „Unbekannte Quellen“.
+3. Eigene Titel (MP3, OGG, WAV) in den Ordner `Music` der Brille legen. Radio und Audius gibt es dort nicht.
+
+Das ist ein Versuch: 18 der 21 Visuals in einfacherer Grafik, und wie flüssig sie laufen, ist noch nicht gemessen. Schöner ist es vom PC aus.
+
+### Eine neue Fassung herausgeben
+
+`tools/release.sh` baut auf dem Mac alle vier Pakete nach `build/release`, sie kommen in einen Release-Entwurf. Dann laufen zwei Prüfungen bei GitHub:
+
+- `gh workflow run windows.yml -f tag=<tag>` ergänzt in der ZIP-Datei `ffmpeg`, baut den Installer und probiert beides auf einem Windows-Rechner aus (Installation, SteamVR-Bibliothek, Radio, ohne Brille).
+- `gh workflow run packages.yml -f tag=<tag>` probiert Linux (Einrichten, Radio, ein Bild) und den Mac (Signatur, Radio).
+
+## Entwickeln für SteamVR auf SteamOS
 
 1. Einmalig `tools/setup.sh` (siehe unten). `./deploy-steamos.sh [user@host]` baut auf dem Mac und kopiert per ssh nach `~/Games/Klangrausch`. Eigene Adresse dauerhaft: `PC=user@host` in `tools/pc.env`.
 2. Quest per Steam Link verbinden, SteamVR starten, dann Klangrausch aus der VR-Bibliothek (`tools/register.py` meldet es dort an, das Deploy ruft es auf).
@@ -30,9 +61,9 @@ Am PC läuft Vulkan mit GPU-Simulation (Visuals "Supernova" und "Chladni-Figuren
 Startet kein Bild in der Brille: `./klangrausch.sh --rendering-method gl_compatibility` nutzt die leichte OpenGL-Fassung.
 Das Log liegt in `~/Games/Klangrausch/klangrausch.log`.
 
-## Quest direkt und Entwicklung
+## Entwickeln
 
-- `./build.sh` baut `build/klangrausch.apk`, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
+- `./build.sh` baut `build/klangrausch.apk` für die Quest, `./build.sh --install` spielt sie zusätzlich auf die Quest und startet sie.
 - `tools/setup.sh` lädt die komplette Toolchain nach `.tools/`. Ordner löschen entfernt alles. Voraussetzung: Homebrew `openjdk@21`.
 - Vorschau am Mac: `.tools/godot/Godot.app/Contents/MacOS/Godot --path app` (Tasten stehen unter [Im Fenster](#im-fenster)).
 - Blitzfrequenz messen: `SHOT_DIR=… Godot --path app --xr-mode off --fixed-fps 60 -- --flash`, dann `tools/flashcheck.py …/*.lum`.

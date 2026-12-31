@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Klangrausch: Musik-Visuals in VR</title>
-<meta name="description" content="Kostenlose Musik-Visuals für SteamVR, in der Tradition von MilkDrop. Mit Internetradio und Audius, gesteuert mit bloßen Händen.">
+<meta name="description" content="Kostenlose Musik-Visuals für VR und Bildschirm, in der Tradition von MilkDrop. Für Windows, Linux, macOS und Quest 3.">
 <meta property="og:title" content="Klangrausch: Musik-Visuals in VR">
-<meta property="og:description" content="Kostenlos für SteamVR. Mit Internetradio und Audius, gesteuert mit bloßen Händen.">
+<meta property="og:description" content="Kostenlos für Windows, Linux, macOS und Quest 3. In VR gesteuert mit bloßen Händen.">
 <meta property="og:image" content="https://kode7.github.io/klangrausch/vorschau.jpg">
 <meta property="og:url" content="https://kode7.github.io/klangrausch/">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,7 +21,7 @@
 	<img src="icon.png" alt="" width="40" height="40">
 	<b>Klangrausch</b>
 	<nav>
-		<a href="#installieren">Installieren</a>
+		<a href="#installieren">Herunterladen</a>
 		<a href="#steuern">Steuern</a>
 		<a href="module.html">Module</a>
 		<a href="https://github.com/kode7/klangrausch">GitHub</a>
@@ -30,8 +30,8 @@
 <div class="hero">
 	<h1>Klangrausch</h1>
 	<p>Musik-Visuals in VR, in der Tradition von MilkDrop. Einundzwanzig Räume bewegen sich zur Musik, und du greifst mit bloßen Händen hinein.</p>
-	<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/Klangrausch-Setup.exe">Für Windows herunterladen</a>
-	<p class="small">Vorabversion {{VERSION}}, kostenlos und Open Source. In VR brauchst du SteamVR und eine Brille, ohne läuft es als Player im Fenster.</p>
+	<a class="get" href="#installieren">Herunterladen</a>
+	<p class="small">Vorabversion {{VERSION}} für Windows, Linux, macOS und Quest 3, kostenlos und Open Source. Ohne Brille läuft es als Player im Fenster.</p>
 	<p class="warn"><strong>Warnung:</strong> Klangrausch zeigt pulsierendes Licht im ganzen Blickfeld. Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.</p>
 </div>
 <main>
@@ -42,13 +42,43 @@
 	</section>
 
 	<section id="installieren">
-		<h2>In drei Schritten in die Brille</h2>
+		<h2>Herunterladen</h2>
+		<div class="loads">
+			<article>
+				<h3>Windows</h3>
+				<p>Für SteamVR und fürs Fenster, alles dabei.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/Klangrausch-Setup.exe">Installer</a>
+				<p>Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“. Ohne Installation geht es mit der <a href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/klangrausch-{{VERSION}}-windows.zip">ZIP-Datei</a>.</p>
+			</article>
+			<article>
+				<h3>Linux</h3>
+				<p>Für SteamVR und fürs Fenster, auch auf SteamOS.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/klangrausch-{{VERSION}}-linux.tar.gz">Archiv</a>
+				<p>Entpacken und einmal <code>./einrichten.sh</code> ausführen, danach steht Klangrausch im Startmenü. Radio und Audius brauchen <code>ffmpeg</code> aus der Paketverwaltung.</p>
+			</article>
+			<article>
+				<h3>macOS</h3>
+				<p>Fürs Fenster und für 3D-Brillen. VR gibt es am Mac nicht.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/klangrausch-{{VERSION}}-mac.zip">ZIP-Datei</a>
+				<p>macOS hält die App zuerst auf: einmal öffnen, die Meldung schließen, dann unter „Datenschutz &amp; Sicherheit“ auf „Dennoch öffnen“. Radio und Audius brauchen <code>brew install ffmpeg</code>.</p>
+			</article>
+			<article>
+				<h3>Quest 3 ohne PC</h3>
+				<p>Ein Versuch: 18 Visuals in einfacherer Grafik, nur mit eigener Musik.</p>
+				<a class="get" href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/klangrausch-{{VERSION}}-quest.apk">APK</a>
+				<p>Braucht den Entwicklermodus und SideQuest oder <code>adb install</code>. Danach liegt Klangrausch unter „Unbekannte Quellen“, deine MP3-Dateien kommen in den Ordner <code>Music</code>.</p>
+			</article>
+		</div>
+		<p>Ältere Fassungen und Prüfsummen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>.</p>
+	</section>
+
+	<section>
+		<h2>Vom PC in die Brille</h2>
 		<ol class="steps">
-			<li><b>Installer öffnen</b> Lade <a href="https://github.com/kode7/klangrausch/releases/download/v{{VERSION}}/Klangrausch-Setup.exe">Klangrausch-Setup.exe</a> und öffne die Datei. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+			<li><b>Klangrausch installieren</b> Unter Windows oder Linux, auf dem Rechner mit SteamVR.</li>
 			<li><b>Brille verbinden</b> Verbinde sie mit SteamVR. Bei einer Quest 3 geht das ohne Kabel mit der kostenlosen App Steam Link.</li>
 			<li><b>In der Brille starten</b> Öffne die SteamVR-Bibliothek und wähle Klangrausch.</li>
 		</ol>
-		<p>Lieber ohne Installation? Die ZIP-Datei und ältere Fassungen liegen unter <a href="https://github.com/kode7/klangrausch/releases">Releases</a>. Für SteamOS und für die Quest ohne PC gibt es noch kein fertiges Paket, die <a href="https://github.com/kode7/klangrausch#readme">Anleitung zum Selbstbauen</a> steht auf GitHub.</p>
 	</section>
 
 	<section id="steuern" class="split">

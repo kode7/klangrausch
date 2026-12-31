@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Klangrausch"
-config/version="0.2.0"
+config/version="0.3.0"
 config/icon="res://icon.png"
 run/flush_stdout_on_print=true
 run/flush_stdout_on_print.release=true
@@ -30,6 +30,7 @@ openxr/enabled=true
 openxr/enabled.macos=false
 openxr/foveation_level=2
 openxr/foveation_dynamic=true
+openxr/foveation_eye_tracked=false
 openxr/startup_alert=false
 openxr/extensions/hand_tracking=true
 openxr/extensions/hand_tracking_unobstructed_data_source=true

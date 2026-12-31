@@ -1,0 +1,29 @@
+KLANGRAUSCH - Musik-Visuals im Fenster (macOS 11 oder neuer)
+
+WARNUNG
+Die App zeigt bewegte Muster und pulsierendes Licht.
+Bei Epilepsie oder Lichtempfindlichkeit bitte nicht benutzen.
+
+ZUM ERSTEN MAL STARTEN
+Die App ist nicht bei Apple angemeldet, deshalb hält macOS sie zuerst auf.
+1. Klangrausch in den Ordner "Programme" ziehen und doppelklicken.
+   Die Meldung schließen, ohne die App in den Papierkorb zu legen.
+2. Systemeinstellungen > Datenschutz & Sicherheit öffnen, nach unten
+   rollen und bei Klangrausch auf "Dennoch öffnen" klicken.
+Danach startet sie wie jede andere.
+
+RADIO UND AUDIUS
+Beides braucht ffmpeg. Mit Homebrew (https://brew.sh) im Terminal:
+brew install ffmpeg
+Ohne ffmpeg spielt Klangrausch das eingebaute Stück und eigene MP3-,
+OGG- und WAV-Dateien.
+
+STEUERN
+Ziehen greift ins Bild, die rechte Maustaste macht Licht, ein Doppelklick
+füllt den Bildschirm. Die Taste H zeigt alle Tasten.
+Eigene Musik: Dateien oder ganze Ordner ins Fenster ziehen.
+3D-Brille (XREAL und ähnliche): als eigenen Bildschirm anschließen, an ihr
+"Full SBS" einschalten, in Klangrausch die Taste B drücken.
+VR-Brillen unterstützt macOS nicht.
+
+Quelltext und Lizenz: https://github.com/kode7/klangrausch
