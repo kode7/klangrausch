@@ -48,10 +48,12 @@ Das ist ein Versuch: 18 der 21 Visuals in einfacherer Grafik, und diese Fassung 
 
 ### Eine neue Fassung herausgeben
 
-`tools/release.sh` baut auf dem Mac alle vier Pakete nach `build/release`, sie kommen in einen Release-Entwurf. Dann laufen zwei Prüfungen bei GitHub:
+Zuerst die Nummer in `app/project.godot` erhöhen, für die Quest auch `version/code` in `app/export_presets.cfg`, und in `NEUES.md` schreiben, was neu ist. `tools/release.sh` baut auf dem Mac alle vier Pakete nach `build/release`, sie kommen in einen Release-Entwurf. Dann laufen zwei Prüfungen bei GitHub:
 
 - `gh workflow run windows.yml -f tag=<tag>` ergänzt in der ZIP-Datei `ffmpeg`, baut den Installer und probiert beides auf einem Windows-Rechner aus (Installation, SteamVR-Bibliothek, Radio, ohne Brille).
 - `gh workflow run packages.yml -f tag=<tag>` probiert Linux (Einrichten, Radio, ein Bild) und den Mac (Signatur, Radio).
+
+Beide lassen das Paket auch sich selbst erneuern. Ist der Entwurf veröffentlicht, folgt `tools/pages.sh`: Erst damit erfahren die Apps draußen von der neuen Fassung.
 
 ## Entwickeln für SteamVR auf SteamOS
 
