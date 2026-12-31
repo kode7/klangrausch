@@ -19,6 +19,7 @@ const TRIES := 20  # on Windows something else may look into a file just now
 const STALLED := 30.0  # seconds without a single byte
 const PATIENCE := 60.0  # seconds the new one has to start
 const ALIVE := "--alive="
+const AFTER := "--after="
 const LISTED := "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6E0C4F5B-3A0D-4C39-9B53-0B7B0B6C5D21}_is1"  # see setup.iss
 
 ## Asked once: the system's answer follows a program that is moved aside.
@@ -50,6 +51,16 @@ static func said_hello() -> bool:
 			var file := FileAccess.open(arg.trim_prefix(ALIVE), FileAccess.WRITE)
 			if file:
 				file.store_string(here())
+			return true
+	return false
+
+
+## On Windows, for the one that starts the next: waits until the old one is gone. True: quit now.
+static func waited() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(AFTER):
+			OnlyOne.wait()
+			OS.create_process(_program, arg.trim_prefix(AFTER).split(" "))
 			return true
 	return false
 
@@ -283,11 +294,13 @@ func take_over() -> bool:
 		if good:
 			break
 		OS.delay_msec(100)
-	if not good:
-		return _give_up("Die alte Fassung ließ sich nicht ersetzen")
-	if FileAccess.file_exists(folder.path_join("unins000.exe")):  # what the system says about it
-		OS.create_process("reg", ["add", LISTED, "/v", "DisplayVersion", "/d", version, "/f"])
-	return true
+	return good or _give_up("Die alte Fassung ließ sich nicht ersetzen")
+
+
+## What the system's list of programs says about it, if the installer has put it there.
+static func enlist() -> void:
+	if OS.get_name() == "Windows" and FileAccess.file_exists(_folder().path_join("unins000.exe")):
+		OS.create_process("reg", ["add", LISTED, "/v", "DisplayVersion", "/d", here(), "/f"])
 
 
 ## All of it or nothing.
@@ -312,7 +325,6 @@ static func swap(from: String, to: String, old: String, items: Dictionary) -> bo
 ## The next one, in the headset or in the window like this one. It waits until this one is gone, because
 ## SteamVR knows only one at a time. Quit right after it.
 static func start(worn: bool) -> void:
-	OnlyOne.let_go()
 	var args := PackedStringArray(["--xr-mode", "on" if worn else "off", "--rendering-method", RenderingServer.get_current_rendering_method()])
 	if DisplayServer.get_name() == "headless":
 		args.append("--headless")
@@ -321,9 +333,9 @@ static func start(worn: bool) -> void:
 	if OS.get_name() == "Windows":
 		if not worn:
 			args.append("--fenster")
-		var quoted := func(text: String) -> String: return "'%s'" % text.replace("'", "''")
-		OS.create_process("powershell", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Wait-Process -Id %d -ErrorAction SilentlyContinue; Start-Process -FilePath %s -ArgumentList %s"
-			% [OS.get_process_id(), quoted.call(_program), ",".join(Array(args).map(quoted))]])
+		# Once its own file has been moved, a program can no longer start anything of the system's there, not even
+		# cmd. The new one it can.
+		OS.create_process(_program, ["--headless", "--xr-mode", "off", "--audio-driver", "Dummy", "--", AFTER + " ".join(args)])
 		return
 	var words := PackedStringArray([_program])
 	var script := _folder().path_join("klangrausch.sh")

@@ -121,6 +121,10 @@ try:
 
     unpack(T / "app")
     folder = T / "app" / "Klangrausch"
+    listed = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0C4F5B-3A0D-4C39-9B53-0B7B0B6C5D21}_is1"
+    installed = kind == "windows" and "CI" in os.environ  # it changes this computer's list of programs
+    if installed:
+        (folder / "unins000.exe").write_text("as if the installer had been here")
     (folder / "meins.txt").write_text("bleibt")  # somebody else's file beside it
     before = (folder / program).stat()
     env = os.environ | {"HOME": str(home), "XDG_DATA_HOME": str(home), "XDG_CONFIG_HOME": str(home), "APPDATA": str(home), "LOCALAPPDATA": str(home),
@@ -147,6 +151,9 @@ try:
         tell("Sie läuft dort, wo die alte war", ran and pathlib.Path(ran[1].strip()).resolve() == folder / program)
         tell("Fremde Dateien daneben sind noch da", (folder / "meins.txt").exists())
         tell("Nichts bleibt liegen", until(lambda: not [*folder.glob(".klangrausch-*")] and not [*home.rglob("update")], 45))
+        if installed:
+            tell("In der Programmliste steht die neue", until(lambda: version in subprocess.run(["reg", "query", listed, "/v", "DisplayVersion"], capture_output=True, text=True).stdout, 10))
+            subprocess.run(["reg", "delete", listed, "/f"], capture_output=True)
         if kind == "mac":
             tell("Die Unterschrift der App gilt", subprocess.run(["codesign", "--verify", "--deep", "--strict", folder / "Klangrausch.app"]).returncode == 0)
     finally:

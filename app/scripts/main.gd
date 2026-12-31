@@ -477,6 +477,8 @@ func _ask_for_update() -> void:
 
 
 func _tell_renewed(version: String) -> void:
+	if version == Updater.here():
+		Updater.enlist()
 	var said := "Klangrausch %s ist eingespielt" % version if version == Updater.here() else "Das Update auf %s hat nicht geklappt, die bisherige Fassung läuft weiter" % version
 	_log_event("%s, läuft aus %s" % [said, OS.get_executable_path()])
 	if desk:

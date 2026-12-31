@@ -8,13 +8,22 @@ const FIRST_PORT := 23710  # below those that systems hand out by themselves
 const PATIENCE := 1500  # milliseconds
 
 var _name := "Klangrausch %d\n" % OS.get_user_data_dir().hash()
-var _port := FIRST_PORT + OS.get_user_data_dir().hash() % 200
+static var _port := FIRST_PORT + OS.get_user_data_dir().hash() % 200
 static var _door := TCPServer.new()
 
 
 ## This one is about to leave and has started its successor, which must not take it for another.
 static func let_go() -> void:
 	_door.stop()
+
+
+## For whoever starts the next one: returns when the one before is gone, or after 20 seconds.
+static func wait() -> void:
+	var until := Time.get_ticks_msec() + 20000
+	while _door.listen(_port, "127.0.0.1") != OK and Time.get_ticks_msec() < until:
+		OS.delay_msec(100)
+	_door.stop()
+	OS.delay_msec(1000)  # the engine puts away the headset after the door is closed
 
 
 ## True if there is another one. If somebody else has the port, or nobody answers, there is none.
